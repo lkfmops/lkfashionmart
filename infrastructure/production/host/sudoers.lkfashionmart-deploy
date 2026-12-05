@@ -1,0 +1,9 @@
+# Install this file as /etc/sudoers.d/lkfashionmart-deploy with owner root:root and
+# mode 0440; validate it with visudo -cf. Deployment receives only the listed
+# service restart, validated migration start, and fixed Pathao env-file helper.
+# This stdin-only helper does not need a sudo PTY; avoid echoing its secret input.
+Defaults!/usr/local/sbin/lkfashionmart-configure-pathao.cjs !use_pty
+lkfashionmart-deploy ALL=(root) NOPASSWD: \
+  /usr/bin/systemctl restart lkfashionmart-pm2.service, \
+  /usr/local/sbin/lkfashionmart-start-migration *, \
+  /usr/local/sbin/lkfashionmart-configure-pathao.cjs ""

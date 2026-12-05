@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="304.16" viewBox="0 0 1000 304.16">
+  <g transform="translate(39.28 66) scale(1.04)" fill="none" stroke="#7d2220" stroke-width="13" stroke-linejoin="miter" stroke-miterlimit="2">
+    <path transform="translate(0 0)" d="M0 0V100H60"/>
+    <path transform="translate(90 0)" d="M0 0V100M64 0L0 62M24 40L68 100"/>
+    <path transform="translate(264 0)" d="M0 100V0H60M0 50H50"/>
+    <path transform="translate(354 0)" d="M0 100L41 0L82 100M16 66H66"/>
+    <path transform="translate(466 0)" d="M63 14C55 3 45 0 33 0C15 0 4 10 4 25C4 59 64 41 64 75C64 90 51 100 33 100C19 100 8 95 1 85"/>
+    <path transform="translate(562 0)" d="M0 0V100M70 0V100M0 50H70"/>
+    <path transform="translate(662 0)" d="M0 0V100"/>
+    <path transform="translate(692 0)" d="M46 0C18 0 0 20 0 50C0 80 18 100 46 100C74 100 92 80 92 50C92 20 74 0 46 0Z"/>
+    <path transform="translate(814 0)" d="M0 100V0L72 100V0"/>
+  </g>
+  <g transform="translate(348.68 220) scale(0.52)" fill="none" stroke="#7d2220" stroke-width="13" stroke-linejoin="miter" stroke-miterlimit="2">
+    <path transform="translate(0 0)" d="M0 100V0L45 70L90 0V100"/>
+    <path transform="translate(182 0)" d="M0 100L41 0L82 100M16 66H66"/>
+    <path transform="translate(356 0)" d="M0 100V0H36C54 0 64 10 64 26C64 42 54 52 36 52H0M34 52L66 100"/>
+    <path transform="translate(514 0)" d="M0 0H68M34 0V100"/>
+  </g>
+</svg>

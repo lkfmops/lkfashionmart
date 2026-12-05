@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 400 400">
+  <g transform="translate(47 110) scale(1.8)" fill="none" stroke="#7d2220" stroke-width="13" stroke-linejoin="miter" stroke-miterlimit="2">
+    <path transform="translate(0 0)" d="M0 0V100H60"/>
+    <path transform="translate(102 0)" d="M0 0V100M64 0L0 62M24 40L68 100"/>
+  </g>
+</svg>

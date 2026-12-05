@@ -1,0 +1,27 @@
+{
+  "name": "lkfashionmart",
+  "private": true,
+  "packageManager": "pnpm@12.15.0",
+  "engines": {
+    "node": ">=24.15.0 <25"
+  },
+  "scripts": {
+    "dev": "pnpm run dev:prepare && pnpm --parallel --filter @lkfashionmart/api --filter @lkfashionmart/web --filter @lkfashionmart/contracts --if-present run dev",
+    "dev:prepare": "pnpm run dev:infra && pnpm run build:packages && pnpm --filter @lkfashionmart/api run db:migrate",
+    "dev:infra": "docker compose --file infrastructure/local/compose.yaml --env-file infrastructure/local/.env.local up --detach --wait postgres redis-state",
+    "dev:infra:stop": "docker compose --file infrastructure/local/compose.yaml --env-file infrastructure/local/.env.local stop postgres redis-state",
+    "build:packages": "pnpm --filter @lkfashionmart/contracts run build",
+    "dev:web": "pnpm --filter @lkfashionmart/web dev",
+    "dev:api": "pnpm --filter @lkfashionmart/api dev",
+    "dev:contracts": "pnpm --filter @lkfashionmart/contracts dev",
+    "build": "pnpm -r --if-present run build",
+    "typecheck": "pnpm run build:packages && pnpm -r --if-present run typecheck",
+    "lint": "pnpm -r --if-present run lint",
+    "test": "pnpm -r --if-present run test",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,mjs,cjs,json,jsonc,yaml,yml,css,scss,html}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,mjs,cjs,json,jsonc,yaml,yml,css,scss,html}\""
+  },
+  "devDependencies": {
+    "prettier": "3.9.8"
+  }
+}

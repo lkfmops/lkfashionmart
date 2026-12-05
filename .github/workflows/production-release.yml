@@ -1,0 +1,344 @@
+name: LK Fashion Mart Production Deploy
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lkfashionmart-production
+  cancel-in-progress: false
+
+jobs:
+  deployment-gate:
+    runs-on: ubuntu-24.04
+    outputs:
+      commit: ${{ steps.deployment.outputs.commit }}
+      migration_baseline: ${{ steps.deployment.outputs.migration_baseline }}
+      release_tag: ${{ steps.deployment.outputs.release_tag }}
+    steps:
+      - name: Checkout deployment history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate main deployment commit
+        id: deployment
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/main ]]
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          baseline_tag="$(git tag --merged "$GITHUB_SHA" --list 'v[0-9]*' --sort=-version:refname \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+            | head -n 1 || true)"
+          [[ -n "$baseline_tag" ]] || {
+            echo 'A stable release baseline tag is required by the installed VPS migration validator.' >&2
+            exit 1
+          }
+          if [[ "$(git rev-parse "${baseline_tag}^{commit}")" == "$GITHUB_SHA" ]]; then
+            release_tag="$baseline_tag"
+          else
+            IFS=. read -r major minor patch <<< "${baseline_tag#v}"
+            release_tag="v${major}.${minor}.$((10#$patch + 1))"
+          fi
+          printf 'commit=%s\n' "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          printf 'migration_baseline=%s\n' "$baseline_tag" >> "$GITHUB_OUTPUT"
+          printf 'release_tag=%s\n' "$release_tag" >> "$GITHUB_OUTPUT"
+          {
+            echo '### Production deployment gate passed'
+            echo
+            echo "- Source: \`$GITHUB_EVENT_NAME\` on \`main\`"
+            echo "- Commit: \`$GITHUB_SHA\`"
+            echo "- Migration comparison baseline: \`$baseline_tag\`"
+            echo "- Release version: \`$release_tag\`"
+            echo '- A successful production deployment records this release tag as the next migration baseline.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  ci:
+    needs: deployment-gate
+    uses: ./.github/workflows/ci.yml
+
+  migration-policy:
+    needs: [deployment-gate, ci]
+    runs-on: ubuntu-24.04
+    outputs:
+      required: ${{ steps.policy.outputs.required }}
+    steps:
+      - name: Checkout deployment history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.deployment-gate.outputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Detect Drizzle migration changes
+        id: policy
+        env:
+          DEPLOYMENT_COMMIT: ${{ needs.deployment-gate.outputs.commit }}
+          MIGRATION_BASELINE: ${{ needs.deployment-gate.outputs.migration_baseline }}
+        run: |
+          set -euo pipefail
+          policy_file="$RUNNER_TEMP/lkfashionmart-migration-policy.json"
+          node infrastructure/production/check-migration-policy.mjs \
+            "$MIGRATION_BASELINE" "$DEPLOYMENT_COMMIT" > "$policy_file"
+          node - "$policy_file" "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY" "$MIGRATION_BASELINE" <<'NODE'
+          const fs = require("node:fs");
+          const [policyFile, outputFile, summaryFile, baseline] = process.argv.slice(2);
+          const policy = JSON.parse(fs.readFileSync(policyFile, "utf8"));
+          fs.appendFileSync(
+            outputFile,
+            `required=${policy.required}\n`,
+          );
+          const lines = [
+            "### Migration review policy",
+            "",
+            `- Baseline: ${baseline}`,
+            "- Each new immutable SQL migration must have an explicit impact class in `infrastructure/production/migration-impact.json`.",
+            "- Existing API CI runs fresh-schema and historical-upgrade migration compatibility checks.",
+          ];
+          for (const migration of policy.migrations) {
+            lines.push(`- \`${migration.file}\`: ${migration.impact}`);
+          }
+          lines.push(
+            "- Production deployment follows the validated main commit after CI and migration checks pass.",
+            "- Migration execution remains isolated on the VPS under the separate migration role; production database credentials stay on the VPS.",
+          );
+          fs.appendFileSync(summaryFile, `${lines.join("\n")}\n`);
+          NODE
+          {
+            echo
+            echo '#### Migration file summary'
+            git diff --stat "$MIGRATION_BASELINE" "$DEPLOYMENT_COMMIT" -- apps/api/drizzle
+            git diff --name-status "$MIGRATION_BASELINE" "$DEPLOYMENT_COMMIT" -- apps/api/drizzle
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    needs: [deployment-gate, ci, migration-policy]
+    if: >-
+      needs.deployment-gate.result == 'success' &&
+      needs.ci.result == 'success' &&
+      needs.migration-policy.result == 'success'
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: lkfashionmart_smoke
+          POSTGRES_USER: lkfashionmart_smoke
+          POSTGRES_PASSWORD: lkfashionmart_smoke
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lkfashionmart_smoke -d lkfashionmart_smoke"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    environment:
+      name: lkfashionmart-production
+    steps:
+      - name: Checkout exact deployment commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.deployment-gate.outputs.commit }}
+          persist-credentials: false
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .node-version
+
+      - name: Setup pnpm 12.15.0
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          version: 12.15.0
+          run_install: false
+
+      - name: Verify toolchain and install frozen dependencies
+        run: |
+          test "$(node --version)" = "v$(cat .node-version)"
+          test "$(pnpm --version)" = "12.15.0"
+          pnpm install --frozen-lockfile
+
+      - name: Build and package the deployment commit
+        env:
+          DEPLOYMENT_COMMIT: ${{ needs.deployment-gate.outputs.commit }}
+          RELEASE_TAG: ${{ needs.deployment-gate.outputs.release_tag }}
+        run: >-
+          node infrastructure/production/package-release.mjs
+          --tag "$RELEASE_TAG"
+          --commit "$DEPLOYMENT_COMMIT"
+          --out-dir "$RUNNER_TEMP/lkfashionmart-release"
+
+      - name: Verify and smoke-test the deployment package
+        env:
+          E2E_POSTGRES_HOST: 127.0.0.1
+          E2E_POSTGRES_PORT: 5432
+          E2E_POSTGRES_DATABASE: lkfashionmart_smoke
+          E2E_POSTGRES_USER: lkfashionmart_smoke
+          E2E_POSTGRES_PASSWORD: lkfashionmart_smoke
+          E2E_REDIS_URL: redis://127.0.0.1:6379/14
+          DEPLOYMENT_COMMIT: ${{ needs.deployment-gate.outputs.commit }}
+          RELEASE_TAG: ${{ needs.deployment-gate.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          node infrastructure/production/verify-release.mjs \
+            --archive "$RUNNER_TEMP/lkfashionmart-release/lkfashionmart-release.tar.gz" \
+            --commit "$DEPLOYMENT_COMMIT" \
+            --tag "$RELEASE_TAG" \
+            --smoke
+
+      - name: Validate and provision Pathao runtime configuration
+        env:
+          LKFASHIONMART_PUBLIC_BASE_URL: ${{ vars.LKFASHIONMART_PUBLIC_BASE_URL }}
+          LKFASHIONMART_DEPLOY_HOST: ${{ vars.LKFASHIONMART_DEPLOY_HOST }}
+          LKFASHIONMART_DEPLOY_PORT: ${{ vars.LKFASHIONMART_DEPLOY_PORT }}
+          LKFASHIONMART_DEPLOY_USER: ${{ vars.LKFASHIONMART_DEPLOY_USER }}
+          LKFASHIONMART_DEPLOY_SSH_KEY: ${{ secrets.LKFASHIONMART_DEPLOY_SSH_KEY }}
+          LKFASHIONMART_DEPLOY_KNOWN_HOSTS: ${{ secrets.LKFASHIONMART_DEPLOY_KNOWN_HOSTS }}
+          PATHAO_CLIENT_ID: ${{ secrets.PATHAO_CLIENT_ID }}
+          PATHAO_CLIENT_SECRET: ${{ secrets.PATHAO_CLIENT_SECRET }}
+          PATHAO_USERNAME: ${{ secrets.PATHAO_USERNAME }}
+          PATHAO_PASSWORD: ${{ secrets.PATHAO_PASSWORD }}
+          PATHAO_WEBHOOK_SECRET: ${{ secrets.PATHAO_WEBHOOK_SECRET }}
+        run: |
+          set -euo pipefail
+          [[ "$LKFASHIONMART_PUBLIC_BASE_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$ ]] || {
+            echo 'LKFASHIONMART_PUBLIC_BASE_URL must be an HTTPS origin without a path.' >&2
+            exit 2
+          }
+          node -e 'const { buildPayload } = require("./infrastructure/production/host/lkfashionmart-configure-pathao.cjs"); buildPayload(process.env);' >/dev/null
+          node <<'NODE' | bash infrastructure/production/deploy-release.sh pathao-apply
+          const { buildPayload } = require("./infrastructure/production/host/lkfashionmart-configure-pathao.cjs");
+          process.stdout.write(buildPayload(process.env));
+          NODE
+
+      - name: Stage and migrate LK Fashion Mart
+        env:
+          RELEASE_COMMIT: ${{ needs.deployment-gate.outputs.commit }}
+          MIGRATION_REQUIRED: ${{ needs.migration-policy.outputs.required }}
+          LKFASHIONMART_DEPLOY_HOST: ${{ vars.LKFASHIONMART_DEPLOY_HOST }}
+          LKFASHIONMART_DEPLOY_PORT: ${{ vars.LKFASHIONMART_DEPLOY_PORT }}
+          LKFASHIONMART_DEPLOY_USER: ${{ vars.LKFASHIONMART_DEPLOY_USER }}
+          LKFASHIONMART_DEPLOY_SSH_KEY: ${{ secrets.LKFASHIONMART_DEPLOY_SSH_KEY }}
+          LKFASHIONMART_DEPLOY_KNOWN_HOSTS: ${{ secrets.LKFASHIONMART_DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          artifact="$RUNNER_TEMP/lkfashionmart-release/lkfashionmart-release.tar.gz"
+          bash infrastructure/production/deploy-release.sh stage "$RELEASE_COMMIT" "$artifact"
+
+          if [[ "$MIGRATION_REQUIRED" == true ]]; then
+            {
+              echo "Migration-bearing release $RELEASE_COMMIT is staged. The production job is running its migration on the VPS."
+              echo
+              echo 'The release activates only after the migration service reports successful completion.'
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'No migration SQL changed; the VPS migration runner will verify schema history and reconcile runtime grants before activation.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          bash infrastructure/production/deploy-release.sh migrate "$RELEASE_COMMIT" "$artifact"
+
+      - name: Activate and verify LK Fashion Mart
+        env:
+          RELEASE_COMMIT: ${{ needs.deployment-gate.outputs.commit }}
+          MIGRATION_REQUIRED: ${{ needs.migration-policy.outputs.required }}
+          LKFASHIONMART_DEPLOY_HOST: ${{ vars.LKFASHIONMART_DEPLOY_HOST }}
+          LKFASHIONMART_DEPLOY_PORT: ${{ vars.LKFASHIONMART_DEPLOY_PORT }}
+          LKFASHIONMART_DEPLOY_USER: ${{ vars.LKFASHIONMART_DEPLOY_USER }}
+          LKFASHIONMART_DEPLOY_SSH_KEY: ${{ secrets.LKFASHIONMART_DEPLOY_SSH_KEY }}
+          LKFASHIONMART_DEPLOY_KNOWN_HOSTS: ${{ secrets.LKFASHIONMART_DEPLOY_KNOWN_HOSTS }}
+          LKFASHIONMART_PUBLIC_BASE_URL: ${{ vars.LKFASHIONMART_PUBLIC_BASE_URL }}
+        run: |
+          set -euo pipefail
+          artifact="$RUNNER_TEMP/lkfashionmart-release/lkfashionmart-release.tar.gz"
+          health_base="$LKFASHIONMART_PUBLIC_BASE_URL"
+          check_public_health() {
+            local storefront_status readiness_status
+            for _ in {1..30}; do
+              storefront_status="$(curl --silent --max-time 10 --output /dev/null --write-out '%{http_code}' "$health_base/" || true)"
+              readiness_status="$(curl --silent --max-time 10 --output "$health_body_file" --write-out '%{http_code}' "$health_base/api/health/ready" || true)"
+              if [[ "$storefront_status" == 200 && "$readiness_status" == 200 ]] && \
+                node --input-type=module -e '
+                  let body = "";
+                  for await (const chunk of process.stdin) body += chunk;
+                  try {
+                    const result = JSON.parse(body);
+                    if (result.status !== "ok" || result.database !== "ok" || result.redis !== "ok") process.exit(1);
+                  } catch {
+                    process.exit(1);
+                  }
+                ' < "$health_body_file"; then
+                return 0
+              fi
+              sleep 2
+            done
+            echo "Public health checks failed after 30 attempts (storefront HTTP ${storefront_status:-unknown}, readiness HTTP ${readiness_status:-unknown})." >&2
+            return 1
+          }
+
+          health_body_file="$(mktemp)"
+          trap 'rm -f -- "$health_body_file"' EXIT
+
+          activated=false
+          if bash infrastructure/production/deploy-release.sh activate "$RELEASE_COMMIT" "$artifact"; then
+            activated=true
+          fi
+          if [[ "$activated" == true ]] && check_public_health && \
+            node infrastructure/production/check-public-storefront.mjs "$health_base"; then
+            echo "LK Fashion Mart release $RELEASE_COMMIT passed public HTTPS, API, PostgreSQL, and Redis health checks." >> "$GITHUB_STEP_SUMMARY"
+            echo 'The storefront HTML, SEO metadata, canonical origin, manifest, and generated icons passed public checks.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          if [[ "$MIGRATION_REQUIRED" == true ]]; then
+            echo 'Migration-bearing release did not pass activation or health checks. Review the migration and service logs, then deploy a corrective release.' | tee -a "$GITHUB_STEP_SUMMARY" >&2
+            exit 1
+          fi
+
+          echo 'Release health checks failed. Review service logs, then deploy a corrective release.' | tee -a "$GITHUB_STEP_SUMMARY" >&2
+          exit 1
+
+  record-release:
+    needs: [deployment-gate, deploy]
+    if: needs.deploy.result == 'success'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout deployed commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.deployment-gate.outputs.commit }}
+
+      - name: Record successful production release
+        env:
+          RELEASE_TAG: ${{ needs.deployment-gate.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --tags origin
+          if git show-ref --verify --quiet "refs/tags/$RELEASE_TAG"; then
+            tagged_commit="$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")"
+            [[ "$tagged_commit" == "$GITHUB_SHA" ]] || {
+              echo "Release tag $RELEASE_TAG already points to a different commit." >&2
+              exit 1
+            }
+          else
+            git tag -a "$RELEASE_TAG" "$GITHUB_SHA" -m "LK Fashion Mart production release $RELEASE_TAG"
+            git push origin "refs/tags/$RELEASE_TAG"
+          fi
+          echo "Recorded successful production release $RELEASE_TAG as the next migration baseline." >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,12 @@
+node_modules/
+**/dist/
+**/build/
+**/.next/
+apps/web/.next-e2e/
+apps/web/.next-e2e-integration/
+**/out/
+**/coverage/
+.git-backups/
+**/next-env.d.ts
+apps/api/drizzle/meta/
+pnpm-lock.yaml
