@@ -16,12 +16,11 @@ The public settings projection must never include deployment values, secret mate
 
 ## Runtime configuration
 
-Production API credentials are supplied out of band through the protected host runtime environment file. The public, non-secret `CLIENT_URL` is supplied through the separate site environment file and is shared with the API and storefront. Local-only values are loaded by `loadLocalEnvironment`. Keep secrets out of source control and public APIs. Validate required values before the consuming integration is used; malformed integration configuration should fail clearly rather than being partially accepted.
+Production API credentials are supplied out of band through root-owned runtime environment files that `infrastructure/docker/init-server.sh` generates and the containers read as mounted secrets. The public, non-secret `CLIENT_URL` appears in both the API and storefront files. Local-only values are loaded by `loadLocalEnvironment`. Keep secrets out of source control and public APIs. Validate required values before the consuming integration is used; malformed integration configuration should fail clearly rather than being partially accepted.
 
 Current implementation examples:
 
-- [Production runtime environment template](../../../infrastructure/production/host/runtime.env.example)
-- [Production site environment template](../../../infrastructure/production/host/site.env.example)
+- [Production environment files (generated)](../../../infrastructure/docker/init-server.sh)
 - [Local environment template](../../../infrastructure/local/.env.example)
 - [Pathao configuration validation](../../../apps/api/src/delivery/pathao/pathao-config.ts)
 

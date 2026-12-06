@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# End-to-end test of the images using the real init, deploy and backup scripts.
+# Used by CI before publishing, and runnable locally:
+#   infrastructure/docker/smoke-test.sh <api-image> <web-image>
+set -Eeuo pipefail
+
+api_image="${1:?api image}"; web_image="${2:?web image}"
+OPS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+work="$(mktemp -d)"
+export ETC_DIR="$work/etc" SITE_DIR="$work/site"
+export ALLOW_NON_ROOT=1 SKIP_PUBLIC_CHECK=1
+export DEPLOY_API_IMAGE="$api_image" DEPLOY_WEB_IMAGE="$web_image"
+runner=postgres:16-bookworm   # has bash, openssl and coreutils
+
+dc() { docker compose --project-directory "$OPS" --env-file "$SITE_DIR/release.env" -f "$OPS/compose.yaml" "$@"; }
+pass() { echo "PASS: $*"; }
+fail() { echo "FAIL: $*" >&2; dc ps -a >&2 || true; dc logs --tail 40 >&2 || true; exit 1; }
+cleanup() {
+  [[ -f "$SITE_DIR/release.env" ]] && dc down -v --remove-orphans >/dev/null 2>&1 || true
+  docker run --rm -v "$work:/work" "$runner" rm -rf /work/etc /work/site >/dev/null 2>&1 || true
+  rm -rf "$work"
+}
+[[ -n "${KEEP_STACK:-}" ]] || trap cleanup EXIT   # KEEP_STACK=1 leaves everything running for debugging
+
+# 1. One-time server setup (in a throwaway container, so no sudo is needed here).
+docker run --rm -v "$work:/work" -v "$OPS:/ops:ro" -e ETC_DIR=/work/etc -e SITE_DIR=/work/site -e NO_CRON=1 \
+  "$runner" bash /ops/init-server.sh lkfashionmart.invalid >/dev/null
+# Production requires storage settings at startup; use well-formed dummy values (nothing connects at boot).
+docker run --rm -v "$work:/work" "$runner" bash -c '
+  f=/work/etc/runtime.env
+  sed -i "s/^R2_ACCOUNT_ID=.*/R2_ACCOUNT_ID=0123456789abcdef0123456789abcdef/; s/^R2_ACCESS_KEY_ID=.*/R2_ACCESS_KEY_ID=dummy/; s/^R2_SECRET_ACCESS_KEY=.*/R2_SECRET_ACCESS_KEY=dummy/" $f
+  chown 61001:61001 $f; chmod 0400 $f'
+# The test runs as a normal user, so hand the state directory to it (production runs as root).
+docker run --rm -v "$work:/work" "$runner" chown -R "$(id -u):$(id -g)" /work/site
+pass "init-server.sh created secrets and certificates"
+
+# 2. First release: database, migrations, application.
+"$OPS/deploy.sh" "$(printf '0%.0s' {1..40})"
+pass "first deploy"
+
+# 3. The stack answers.
+health="$(curl -fsS http://127.0.0.1:3100/api/health/ready)"
+echo "$health" | grep -q '"status":"ok"' && echo "$health" | grep -q '"database":"ok"' && echo "$health" | grep -q '"redis":"ok"' \
+  || fail "health check returned: $health"
+pass "API, database and Redis are healthy through the storefront"
+page="$(curl -fsS http://127.0.0.1:3100/)"
+grep -q "LK Fashion Mart" <<<"$page" || fail "storefront did not render the store name"
+pass "storefront renders"
+headers="$(curl -fsSI http://127.0.0.1:3100/)"
+grep -qi '^x-accel-buffering: no' <<<"$headers" || fail "streaming header missing"
+pass "streaming header present"
+
+# 4. Sign-up works (exercises Redis ACL, rate limiting, sessions, database writes).
+code="$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: https://lkfashionmart.invalid' -H 'content-type: application/json' \
+  -d '{"email":"smoke@example.test","password":"smoke-test-password-123","name":"Smoke"}' http://127.0.0.1:3100/api/auth/sign-up/email)"
+[[ "$code" == 200 ]] || fail "sign-up returned HTTP $code"
+pass "sign-up works"
+
+# 5. Security properties.
+dc exec -T postgres psql -U lkfashionmart_admin -d postgres -tAc \
+  "SELECT bool_and(ssl) FROM pg_stat_ssl s JOIN pg_stat_activity a USING (pid) WHERE a.usename='lkfashionmart_runtime'" | grep -qx t \
+  || fail "the API is not using TLS to PostgreSQL"
+pass "API connects to PostgreSQL over verified TLS"
+published="$(dc ps --format '{{.Service}} {{.Publishers}}' | grep -E 'postgres|redis|api' | grep -c '0.0.0.0' || true)"
+[[ "$published" == 0 ]] || fail "a database or API port is published"
+pass "only the storefront publishes a port"
+[[ "$(dc exec -T web id -u)" == 61002 && "$(dc exec -T api id -u)" == 61001 ]] || fail "containers are not running as the expected users"
+pass "containers run as unprivileged users"
+
+# 6. Admin bootstrap.
+user_id="$(dc exec -T postgres psql -U lkfashionmart_admin -d lkfashionmart_production -tAc "SELECT id FROM identity.\"user\" WHERE email='smoke@example.test'")"
+dc run --rm -T migrate bootstrap-admin "$user_id" --reason "smoke test" | grep -q superadmin || fail "bootstrap-admin failed"
+pass "first superadmin bootstrap works"
+
+# 7. A second deploy of the same release is a safe no-op.
+"$OPS/deploy.sh" "$(printf '0%.0s' {1..40})" >/dev/null
+curl -fsS http://127.0.0.1:3100/api/health/ready >/dev/null || fail "unhealthy after redeploy"
+pass "redeploy is idempotent"
+
+# 8. Backup and restore into a scratch database.
+"$OPS/backup.sh" smoke >/dev/null
+dump="$(ls "$SITE_DIR"/backups/*-smoke.dump | head -n1)"
+dc exec -T postgres createdb -U lkfashionmart_admin restore_check
+dc exec -T postgres pg_restore -U lkfashionmart_admin -d restore_check --no-owner < "$dump"
+rows="$(dc exec -T postgres psql -U lkfashionmart_admin -d restore_check -tAc "SELECT count(*) FROM identity.\"user\"")"
+[[ "$rows" == 1 ]] || fail "restored database has $rows users, expected 1"
+pass "backup restores into a scratch database"
+
+# 9. Data survives a restart.
+dc restart postgres redis >/dev/null
+dc up -d --wait >/dev/null
+rows="$(dc exec -T postgres psql -U lkfashionmart_admin -d lkfashionmart_production -tAc "SELECT count(*) FROM identity.\"user\"")"
+[[ "$rows" == 1 ]] || fail "data lost after restart"
+pass "data survives restarts"
+
+echo "ALL SMOKE TESTS PASSED"

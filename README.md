@@ -10,9 +10,9 @@ and profit reporting are outside the current implementation. See the
 [implementation roadmap](docs/architecture/ecommerce-implementation-roadmap.md)
 and [dashboard metric definitions](docs/architecture/commerce-dashboard-metrics.md).
 
-> **Status:** LK Fashion Mart has not been deployed or verified in production.
-> The local setup below is tested. The server setup is derived from the files in
-> `infrastructure/production/` and has not been run on a real host.
+> **Status:** not yet deployed. The local setup and the Docker images are tested
+> end to end (`infrastructure/docker/smoke-test.sh`). The server steps have not
+> been run on the real host yet.
 
 ## Contents
 
@@ -41,9 +41,9 @@ lkfashionmart/
 │   └── contracts/           # Shared schemas and DTOs (@lkfashionmart/contracts)
 ├── infrastructure/
 │   ├── local/               # Docker Compose for PostgreSQL and Redis, local env file
-│   └── production/          # Release packaging, deploy scripts, server templates
+│   └── docker/              # Dockerfile, production compose stack, server scripts, Nginx files
 ├── docs/                    # Architecture and engineering documentation
-├── .github/workflows/       # CI and production release
+├── .github/workflows/       # CI, and image build and publish
 └── package.json             # Root task runner
 ```
 
@@ -53,12 +53,12 @@ lkfashionmart/
 
 ### 1. Prerequisites
 
-| Tool | Version | Check |
-| --- | --- | --- |
-| Node.js | `>=24.15.0 <25` (CI and releases use the exact version in [`.node-version`](.node-version)) | `node --version` |
-| pnpm | `12.15.0` | `pnpm --version` |
-| Docker Engine with Compose | running, usable without `sudo` | `docker info` |
-| Git | any recent version | `git --version` |
+| Tool                       | Version                                                                                     | Check            |
+| -------------------------- | ------------------------------------------------------------------------------------------- | ---------------- |
+| Node.js                    | `>=24.15.0 <25` (CI and releases use the exact version in [`.node-version`](.node-version)) | `node --version` |
+| pnpm                       | `12.15.0`                                                                                   | `pnpm --version` |
+| Docker Engine with Compose | running, usable without `sudo`                                                              | `docker info`    |
+| Git                        | any recent version                                                                          | `git --version`  |
 
 Install pnpm once Node.js is available:
 
@@ -115,12 +115,12 @@ pnpm dev
 This starts PostgreSQL and Redis, waits for them to be healthy, builds the shared
 contracts, applies database migrations, and runs the API and storefront.
 
-| URL | What |
-| --- | --- |
-| <http://localhost:3000> | Storefront |
-| <http://localhost:3000/account> | Sign in and sign up |
-| <http://localhost:3000/admin> | Admin (requires a role, see below) |
-| <http://localhost:3000/api/health/ready> | Readiness: API, database, Redis |
+| URL                                      | What                               |
+| ---------------------------------------- | ---------------------------------- |
+| <http://localhost:3000>                  | Storefront                         |
+| <http://localhost:3000/account>          | Sign in and sign up                |
+| <http://localhost:3000/admin>            | Admin (requires a role, see below) |
+| <http://localhost:3000/api/health/ready> | Readiness: API, database, Redis    |
 
 Wait for Nest to report a successful start before opening the site. `Ctrl+C`
 stops the applications; the database containers keep running.
@@ -159,15 +159,15 @@ further roles at `/admin/users`. Do not edit role tables by hand. Details:
 
 ### Set up the store
 
-| Step | Where |
-| --- | --- |
+| Step                                                                   | Where                        |
+| ---------------------------------------------------------------------- | ---------------------------- |
 | Name, logo, favicon, share image, colours, contacts, social links, SEO | `/admin/settings/storefront` |
-| Delivery charges (seeded: BDT 80 Dhaka District, BDT 130 elsewhere) | `/admin/settings/delivery` |
-| Categories | `/admin/catalog/categories` |
-| Size guides | `/admin/catalog/size-guides` |
-| Products and combos | `/admin/catalog` |
-| Stock | `/admin/inventory` |
-| Home page banners | `/admin/storefront/banners` |
+| Delivery charges (seeded: BDT 80 Dhaka District, BDT 130 elsewhere)    | `/admin/settings/delivery`   |
+| Categories                                                             | `/admin/catalog/categories`  |
+| Size guides                                                            | `/admin/catalog/size-guides` |
+| Products and combos                                                    | `/admin/catalog`             |
+| Stock                                                                  | `/admin/inventory`           |
+| Home page banners                                                      | `/admin/storefront/banners`  |
 
 Image uploads need Cloudflare R2. The full catalog walkthrough is in the
 [web README](apps/web/README.md#first-catalog-setup).
@@ -178,16 +178,16 @@ These are the starting values. Everything marked "built in" already works on a
 fresh database; the rest is entered once in the admin after the first deployment.
 Business contact details are deliberately not stored in this repository.
 
-| Setting | Value | How it is set |
-| --- | --- | --- |
-| Store name | `LK Fashion Mart` | Built in |
-| Brand colour | `#7b2220` | Built in (the default) |
-| Logo, app icon, share image | The LK emblem in `apps/web/public/lkfashionmart-*` | In the repository |
-| Support email and phone | Kept outside the repository | Enter at `/admin/settings/storefront`. The phone must be in international format, for example `+8801XXXXXXXXX`; a local number such as `01XXXXXXXXX` is rejected |
-| Address, social links | Optional | Same page |
-| Delivery charge | BDT 80 Dhaka District, BDT 130 every other district | Built in (tariff `LKFASHIONMART_DELIVERY_2026_10_07_V1`); change at `/admin/settings/delivery` |
-| Payment | Cash on delivery only | Built in |
-| Pathao | Off until credentials arrive | Leave the five `PATHAO_*` secrets unset; see [Pathao](#pathao-courier) |
+| Setting                     | Value                                               | How it is set                                                                                                                                                    |
+| --------------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Store name                  | `LK Fashion Mart`                                   | Built in                                                                                                                                                         |
+| Brand colour                | `#7b2220`                                           | Built in (the default)                                                                                                                                           |
+| Logo, app icon, share image | The LK emblem in `apps/web/public/lkfashionmart-*`  | In the repository                                                                                                                                                |
+| Support email and phone     | Kept outside the repository                         | Enter at `/admin/settings/storefront`. The phone must be in international format, for example `+8801XXXXXXXXX`; a local number such as `01XXXXXXXXX` is rejected |
+| Address, social links       | Optional                                            | Same page                                                                                                                                                        |
+| Delivery charge             | BDT 80 Dhaka District, BDT 130 every other district | Built in (tariff `LKFASHIONMART_DELIVERY_2026_10_07_V1`); change at `/admin/settings/delivery`                                                                   |
+| Payment                     | Cash on delivery only                               | Built in                                                                                                                                                         |
+| Pathao                      | Off until credentials arrive                        | Leave the five `PATHAO_*` secrets unset; see [Pathao](#pathao-courier)                                                                                           |
 
 Settings are stored in the database, so they are not part of a deployment. If you
 later replace the logo through the admin, the uploaded image takes priority over
@@ -197,49 +197,54 @@ the files in `apps/web/public/`.
 
 ## Configuration reference
 
-Local values live in `infrastructure/local/.env.local`. Production values live in
-three files on the server, each created from a template in
-[`infrastructure/production/host/`](infrastructure/production/host/).
+Local values live in `infrastructure/local/.env.local`. In production,
+`init-server.sh` generates every secret and writes three files in
+`/etc/sites/lkfashionmart/` (`runtime.env` for the API, `migration.env` for
+migrations, `web.env` for the storefront). You only edit the few values marked
+"you add" below.
 
 ### Application settings
 
-| Variable | Local default | Production file | Notes |
-| --- | --- | --- | --- |
-| `BETTER_AUTH_SECRET` | you generate | `runtime.env` | At least 32 random bytes |
-| `BETTER_AUTH_URL` | `http://localhost:3001` | `runtime.env` | Production: `https://lkfashionmart.com` |
-| `CLIENT_URL` | `http://localhost:3000` | `site.env` | Public origin, no path or trailing slash |
-| `BETTER_AUTH_TRUSTED_PROXIES` | unset | `runtime.env` | `127.0.0.1` behind local Nginx |
-| `BETTER_AUTH_IP_ADDRESS_HEADER` | unset | `runtime.env` | Alternative to the above; production needs exactly one of the two |
-| `ORDER_PII_ENCRYPTION_KEY` | you generate | `runtime.env` | Canonical base64url of 32 bytes. Keep it stable and backed up |
-| `ORDER_PII_KEYRING` | unset | `runtime.env` | For key rotation. JSON with `activeKeyId` and `keys`, which must include `legacy`. Replaces the single key |
-| `API_INTERNAL_URL` | `http://localhost:3001` | set by PM2 | Where Next.js forwards `/api/*`. Required to build or run in production |
-| `GTM_CONTAINER_ID` | unset | `site.env` | Optional, for example `GTM-XXXXXXX`. Empty disables analytics |
+| Variable                        | Local default           | Production file          | Notes                                                                                                      |
+| ------------------------------- | ----------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `BETTER_AUTH_SECRET`            | you generate            | `runtime.env`            | At least 32 random bytes                                                                                   |
+| `BETTER_AUTH_URL`               | `http://localhost:3001` | `runtime.env`            | Production: `https://lkfashionmart.com`                                                                    |
+| `CLIENT_URL`                    | `http://localhost:3000` | `runtime.env`, `web.env` | Public origin, no path or trailing slash                                                                   |
+| `BETTER_AUTH_TRUSTED_PROXIES`   | unset                   | `runtime.env`            | Set automatically to the storefront container's address                                                    |
+| `BETTER_AUTH_IP_ADDRESS_HEADER` | unset                   | `runtime.env`            | Alternative to the above; production needs exactly one of the two                                          |
+| `ORDER_PII_ENCRYPTION_KEY`      | you generate            | `runtime.env`            | Canonical base64url of 32 bytes. Keep it stable and backed up                                              |
+| `ORDER_PII_KEYRING`             | unset                   | `runtime.env`            | For key rotation. JSON with `activeKeyId` and `keys`, which must include `legacy`. Replaces the single key |
+| `API_INTERNAL_URL`              | `http://localhost:3001` | `web.env`                | Where Next.js forwards `/api/*`. Fixed at build time (`http://api:3001` in the images)                     |
+| `GTM_CONTAINER_ID`              | unset                   | `web.env`                | Optional, for example `GTM-XXXXXXX`. Empty disables analytics                                              |
 
 ### Database and Redis
 
-| Variable | Local default | Production file | Notes |
-| --- | --- | --- | --- |
-| `POSTGRES_HOST`, `POSTGRES_PORT` | `127.0.0.1`, `5432` | `runtime.env`, `migration.env` | Production host name must match the TLS certificate |
-| `POSTGRES_DB` | `lkfashionmart_local` | `runtime.env`, `migration.env` | Production: `lkfashionmart_production` |
-| `POSTGRES_USER` | `lkfashionmart_local_admin` | `runtime.env`, `migration.env` | Production: the restricted runtime role |
-| `POSTGRES_PASSWORD` | in the example file | `runtime.env` | |
-| `MIGRATION_POSTGRES_USER`, `MIGRATION_POSTGRES_PASSWORD` | unset | `migration.env` | Separate role that owns the database |
-| `POSTGRES_SSL_CA_FILE` | unset | `runtime.env`, `migration.env` | CA certificate. TLS is always verified in production |
-| `REDIS_URL` | local password URL | `runtime.env` | |
-| `REDIS_PASSWORD`, `REDIS_PORT` | in the example file | — | Used by Docker Compose only |
-| `BETTER_AUTH_REDIS_KEY_PREFIX` | `better-auth:` | `runtime.env` | Template: `lkfashionmart:auth:` |
-| `CART_REDIS_KEY_PREFIX` | `lkfashionmart:cart:guest:` | `runtime.env` | Template: `lkfashionmart:cart:` |
-| `THROTTLER_REDIS_KEY_PREFIX` | `lkfashionmart:throttler:` | `runtime.env` | |
-| `CATALOG_CACHE_KEY_PREFIX` | built-in default | `runtime.env` | Template: `lkfashionmart:catalog:` |
+| Variable                                                 | Local default               | Production file                | Notes                                                                   |
+| -------------------------------------------------------- | --------------------------- | ------------------------------ | ----------------------------------------------------------------------- |
+| `POSTGRES_HOST`, `POSTGRES_PORT`                         | `127.0.0.1`, `5432`         | `runtime.env`, `migration.env` | Production: `postgres`, matching the database certificate               |
+| `POSTGRES_DB`                                            | `lkfashionmart_local`       | `runtime.env`, `migration.env` | Production: `lkfashionmart_production`                                  |
+| `POSTGRES_USER`                                          | `lkfashionmart_local_admin` | `runtime.env`, `migration.env` | Production: the restricted runtime role                                 |
+| `POSTGRES_PASSWORD`                                      | in the example file         | `runtime.env`                  |                                                                         |
+| `MIGRATION_POSTGRES_USER`, `MIGRATION_POSTGRES_PASSWORD` | unset                       | `migration.env`                | Separate role that owns the database                                    |
+| `POSTGRES_SSL_CA_FILE`                                   | unset                       | `runtime.env`, `migration.env` | CA certificate. TLS is always verified in production; generated for you |
+| `REDIS_URL`                                              | local password URL          | `runtime.env`                  |                                                                         |
+| `REDIS_PASSWORD`, `REDIS_PORT`                           | in the example file         | —                              | Used by Docker Compose only                                             |
+| `BETTER_AUTH_REDIS_KEY_PREFIX`                           | `better-auth:`              | `runtime.env`                  | Production: `lkfashionmart:auth:`                                       |
+| `CART_REDIS_KEY_PREFIX`                                  | `lkfashionmart:cart:guest:` | `runtime.env`                  | Production: `lkfashionmart:cart:`                                       |
+| `THROTTLER_REDIS_KEY_PREFIX`                             | `lkfashionmart:throttler:`  | `runtime.env`                  |                                                                         |
+| `CATALOG_CACHE_KEY_PREFIX`                               | built-in default            | `runtime.env`                  | Production: `lkfashionmart:catalog:`                                    |
 
 ### Integrations
 
-| Variable | Notes |
-| --- | --- |
-| `R2_ACCOUNT_ID` | 32-character hexadecimal Cloudflare account ID |
-| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | R2 API token credentials |
-| `R2_BUCKET_NAME` | `lkfashionmart-media` |
-| `PATHAO_CLIENT_ID`, `PATHAO_CLIENT_SECRET`, `PATHAO_USERNAME`, `PATHAO_PASSWORD`, `PATHAO_WEBHOOK_SECRET` | Set all five, or leave all five empty to disable Pathao |
+| Variable                                                                                                  | Notes                                                                  |
+| --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `R2_ACCOUNT_ID`                                                                                           | You add. 32-character hexadecimal Cloudflare account ID                |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`                                                                | You add. R2 API token credentials                                      |
+| `R2_BUCKET_NAME`                                                                                          | `lkfashionmart-media`                                                  |
+| `PATHAO_CLIENT_ID`, `PATHAO_CLIENT_SECRET`, `PATHAO_USERNAME`, `PATHAO_PASSWORD`, `PATHAO_WEBHOOK_SECRET` | You add later. Set all five, or leave all five empty to disable Pathao |
+
+**In production the API will not start without the four `R2_*` values.** The
+deploy script checks for them first and stops with a clear message.
 
 ---
 
@@ -249,7 +254,9 @@ three files on the server, each created from a template in
 
 1. Create a private bucket named `lkfashionmart-media`.
 2. Create an API token limited to reading and writing objects in that bucket.
-3. Set the four `R2_*` values and restart the API.
+3. Set the four `R2_*` values (locally in `.env.local`; on the server in
+   `/etc/sites/lkfashionmart/runtime.env`, see [Production deployment](#production-deployment))
+   and restart the API.
 4. Optionally check the connection. This writes and deletes temporary objects:
 
    ```bash
@@ -269,24 +276,26 @@ sandbox switch, so bookings made with real credentials are real.
 1. Get the merchant API credentials from the Pathao Merchant Panel.
 2. Register the webhook `https://lkfashionmart.com/api/v1/delivery/pathao/webhook`
    with a secret that matches `PATHAO_WEBHOOK_SECRET`.
-3. Locally, set the five values in `.env.local`. In production, set them as GitHub
-   secrets. **Every deployment rewrites the `PATHAO_*` lines in `runtime.env` from
-   GitHub**, so editing them on the server does not persist, and empty secrets
-   disable Pathao.
+3. Locally, set the five values in `.env.local`. On the server, set them in
+   `/etc/sites/lkfashionmart/runtime.env` and restart the API (see
+   [Changing settings](#changing-settings)). Set all five or none: a partial set
+   stops the API from starting.
 4. Verify a real booking, webhook delivery, and **Sync status** before relying on
    it. See [production readiness](docs/integrations/pathao-production-readiness.md).
 
 ### Google Tag Manager (optional)
 
-Set `GTM_CONTAINER_ID` in the server's `site.env` and restart the application
-service. The container loads only in production, on requests whose host matches an
+Set `GTM_CONTAINER_ID` in the server's `/etc/sites/lkfashionmart/web.env` and
+restart the storefront (see [Changing settings](#changing-settings)). The container loads only in production, on requests whose host matches an
 HTTPS `CLIENT_URL`. See the [GTM checklist](docs/analytics/gtm-production-checklist.md).
 
 ### Brand artwork
 
-The files in [`apps/web/public/`](apps/web/public/) are placeholders. Replace
-`lkfashionmart-logo.svg`, `lkfashionmart-icon.svg`, and `lkfashionmart-social.png`
-(1200 × 630), keeping the names, or upload images in the storefront settings.
+The LK emblem lives in [`apps/web/public/`](apps/web/public/):
+`lkfashionmart-logo.svg` (header and footer), `lkfashionmart-icon.svg` (app icon)
+and `lkfashionmart-social.png` (1200 × 630 share image). To change the logo,
+replace those files keeping the names, or upload images in the storefront
+settings, which take priority.
 
 ---
 
@@ -294,14 +303,14 @@ The files in [`apps/web/public/`](apps/web/public/) are placeholders. Replace
 
 Run from the repository root.
 
-| Command | Purpose |
-| --- | --- |
-| `pnpm dev` | Start infrastructure, migrate, run all apps |
-| `pnpm dev:infra` / `pnpm dev:infra:stop` | Start or stop PostgreSQL and Redis |
-| `pnpm dev:web` / `pnpm dev:api` | Run one app (infrastructure must be running) |
-| `pnpm build` | Production build; see the note below |
-| `pnpm typecheck` / `pnpm lint` / `pnpm test` | Static checks and unit tests |
-| `pnpm format` / `pnpm format:check` | Apply or verify Prettier formatting |
+| Command                                      | Purpose                                      |
+| -------------------------------------------- | -------------------------------------------- |
+| `pnpm dev`                                   | Start infrastructure, migrate, run all apps  |
+| `pnpm dev:infra` / `pnpm dev:infra:stop`     | Start or stop PostgreSQL and Redis           |
+| `pnpm dev:web` / `pnpm dev:api`              | Run one app (infrastructure must be running) |
+| `pnpm build`                                 | Production build; see the note below         |
+| `pnpm typecheck` / `pnpm lint` / `pnpm test` | Static checks and unit tests                 |
+| `pnpm format` / `pnpm format:check`          | Apply or verify Prettier formatting          |
 
 `pnpm build` needs `API_INTERNAL_URL`, and either at least one Git commit or
 `RELEASE_COMMIT_SHA` set to a full commit SHA:
@@ -327,7 +336,8 @@ pnpm --filter @lkfashionmart/web test:e2e:integration  # browser tests, real API
 API_INTERNAL_URL=http://127.0.0.1:3191 CLIENT_URL=https://lkfashionmart.invalid pnpm build
 API_INTERNAL_URL=http://127.0.0.1:3191 pnpm --filter @lkfashionmart/web test:e2e:production
 
-node --test infrastructure/production/host/*.test.cjs   # server helper tests
+# test the container images end to end (build them first; see the Dockerfile header)
+infrastructure/docker/smoke-test.sh <api-image> <web-image>
 ```
 
 ### Code style
@@ -343,10 +353,7 @@ shell quoting where behaviour depends on them. CI checks formatting.
 1. Edit the schema files in `apps/api/src/`.
 2. Generate a migration with `pnpm --filter @lkfashionmart/api db:generate`.
 3. Apply it locally with `pnpm --filter @lkfashionmart/api db:migrate`.
-4. Classify it as `compatible` or `maintenance` in
-   [`migration-impact.json`](infrastructure/production/migration-impact.json).
-   An unclassified new migration fails the release.
-5. When adding or removing tables, update `runtimeTableGrants` in
+4. When adding or removing tables, update `runtimeTableGrants` in
    `apps/api/src/platform/database/grant-runtime-privileges.ts`. If you add
    sequences, user-defined types, or `SECURITY DEFINER` routines, review the grant
    policy and revoke `PUBLIC` execution.
@@ -357,157 +364,184 @@ Never edit or delete a migration that has been released.
 
 ## Production deployment
 
-Target: one Ubuntu 24.04 x64 server with shared Nginx, PM2, PostgreSQL 16, and
-private Redis. GitHub Actions builds, tests, and deploys; nothing is built on the
-server. Read the
-[hosting architecture](docs/architecture/lkfashionmart-production-hosting.md)
-before starting. It explains the security boundaries behind these steps.
+**How it works.** On every push to `main`, GitHub runs CI, builds two container
+images (API and storefront), tests them end to end, and publishes them to the
+GitHub container registry tagged with the commit. Nothing deploys automatically.
+You release by running one command on the server, which pulls those exact images
+(pinned by digest), backs up the database, migrates, restarts, and checks health.
 
-> **A push to `main` starts a production deployment.** It stops at the first check
-> until a version tag exists. Create that tag only after steps 1 to 5.
->
-> The workflow has **no manual approval for `maintenance` migrations**: the
-> classification is recorded but does not pause the release, although the hosting
-> document describes a manual dispatch. To require approval, add required
-> reviewers to the GitHub environment, if your plan supports them.
+```text
+Internet -> host Nginx (80/443) -> 127.0.0.1:3100 -> web -> api -> postgres (TLS)
+                                                              \-> redis
+```
 
-### 1. Server software and DNS
+Only the storefront publishes a port, on loopback. The API, database and Redis
+stay on a private container network. Secrets are root-owned files mounted into
+containers read-only; the database and Redis run on their own volumes. The
+design follows Docker's and OWASP's container guidance (non-root users, dropped
+capabilities, read-only filesystems, no Docker socket, loopback-only publishing).
 
-- Point `lkfashionmart.com` and `www.lkfashionmart.com` at the server.
-- Install Node.js (the version in `.node-version`, available at `/usr/bin/node`),
-  PM2 (`/usr/local/bin/pm2-runtime`), PostgreSQL 16 with TLS, Redis, Nginx,
-  Certbot, and logrotate.
+The server in this project is shared with another site, so everything here is
+named `lkfashionmart` and nothing touches the other site's files or Nginx config.
 
-### 2. Users and directories (as root)
+### What you need first
+
+- DNS for `lkfashionmart.com` and `www` pointing at the server (done).
+- A **Cloudflare R2** bucket and token. Required: the API will not start without it.
+- A GitHub **classic token with only `read:packages`**, for the server to pull images.
+
+### Step 1: Install Docker Engine (once, on the server, as root)
+
+This is the official procedure from Docker's Ubuntu installation guide.
 
 ```bash
-groupadd --system lkfashionmart-code
-useradd --system --user-group --no-create-home --shell /usr/sbin/nologin lkfashionmart
-useradd --system --user-group --no-create-home --shell /usr/sbin/nologin lkfashionmart-migrate
-useradd --user-group --create-home --shell /bin/bash lkfashionmart-deploy
-for account in lkfashionmart lkfashionmart-migrate lkfashionmart-deploy; do
-  usermod -aG lkfashionmart-code "$account"
-done
-
-install -d -o root -g root -m 0755 /srv/sites /etc/sites /etc/sites/lkfashionmart
-install -d -o root -g lkfashionmart-code -m 2750 /srv/sites/lkfashionmart
-install -d -o lkfashionmart-deploy -g lkfashionmart-code -m 2750 /srv/sites/lkfashionmart/releases
-install -d -o root -g lkfashionmart-code -m 2750 /srv/sites/lkfashionmart/shared
-install -d -o root -g lkfashionmart -m 2770 /srv/sites/lkfashionmart/shared/next-cache
-install -d -o lkfashionmart-deploy -g lkfashionmart-deploy -m 0700 /srv/sites/lkfashionmart/incoming
-chmod g-s /srv/sites/lkfashionmart/incoming   # the deploy script requires exactly 0700
+apt-get update && apt-get install -y ca-certificates curl
+install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+chmod a+r /etc/apt/keyrings/docker.asc
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}") stable" > /etc/apt/sources.list.d/docker.list
+apt-get update
+apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+docker --version && docker compose version
 ```
 
-Create a dedicated deployment SSH key. Add the public key, prefixed with
-`restrict`, to `/home/lkfashionmart-deploy/.ssh/authorized_keys`, and keep the
-home directory, `.ssh`, and that file owned by `root` and not writable by the
-deploy account.
+Installing Docker adds its own firewall rules and turns on IP forwarding. This
+setup publishes only `127.0.0.1:3100`, so nothing new becomes reachable from the
+internet. Check afterwards that the other site still works.
 
-### 3. Database and Redis
+### Step 2: Copy the server files (from your computer)
 
-Create the two roles and the database, with your own strong passwords:
-
-```sql
-CREATE ROLE lkfashionmart_migrator LOGIN PASSWORD '<migration password>';
-CREATE ROLE lkfashionmart_runtime  LOGIN PASSWORD '<runtime password>';
-CREATE DATABASE lkfashionmart_production OWNER lkfashionmart_migrator;
-```
-
-Do not grant the runtime role any memberships or extra privileges. The release's
-migration step applies the table grants itself and rejects an over-privileged
-role.
-
-For Redis, create an ACL user `lkfashionmart` limited to the key prefixes listed
-above. The template uses Redis database 4.
-
-### 4. Server configuration files
-
-From a checkout of this repository on the server, as root:
+Only these files are needed on the server; the images carry everything else.
 
 ```bash
-cd infrastructure/production/host
-
-install -o root -g lkfashionmart         -m 0640 runtime.env.example   /etc/sites/lkfashionmart/runtime.env
-install -o root -g lkfashionmart         -m 0640 site.env.example      /etc/sites/lkfashionmart/site.env
-install -o root -g lkfashionmart-migrate -m 0640 migration.env.example /etc/sites/lkfashionmart/migration.env
-install -o root -g root -m 0644 ecosystem.config.cjs /etc/sites/lkfashionmart/ecosystem.config.cjs
-
-install -o root -g root -m 0644 lkfashionmart-pm2.service        /etc/systemd/system/
-install -o root -g root -m 0644 'lkfashionmart-migration@.service' /etc/systemd/system/
-install -o root -g root -m 0644 logrotate.lkfashionmart          /etc/logrotate.d/lkfashionmart
-
-bash install-migration-autostart.sh     # migration wrapper, Pathao helper, sudo rules
-systemctl daemon-reload
-systemctl enable lkfashionmart-pm2.service   # do not start it before the first release
+SERVER=root@<server-ip>
+ssh "$SERVER" mkdir -p /srv/sites/lkfashionmart/ops
+rsync -av --delete --exclude Dockerfile --exclude migrate.sh --exclude smoke-test.sh \
+  infrastructure/docker/ "$SERVER":/srv/sites/lkfashionmart/ops/
 ```
 
-Then:
+Repeat this command whenever files under `infrastructure/docker/` change.
 
-- Replace every `__PLACEHOLDER__` in the three `.env` files. The domain is
-  `lkfashionmart.com`. Run these `install` commands only once, because repeating
-  them overwrites your values.
-- Install the PostgreSQL CA certificate as
-  `/etc/sites/lkfashionmart/postgres-ca.pem`, readable by both service accounts.
-- Copy [`nginx/lkfashionmart.conf.template`](infrastructure/production/host/nginx/lkfashionmart.conf.template)
-  into your Nginx configuration, replace `__LKFASHIONMART_DOMAIN__`, obtain a
-  certificate covering the apex and `www`, then run `nginx -t` and reload.
-
-### 5. GitHub
-
-Create an environment named `lkfashionmart-production`, restricted to `main`.
-
-| Type | Name | Value |
-| --- | --- | --- |
-| Variable | `LKFASHIONMART_DEPLOY_HOST` | Server host name or IP address |
-| Variable | `LKFASHIONMART_DEPLOY_PORT` | SSH port, usually `22` |
-| Variable | `LKFASHIONMART_DEPLOY_USER` | `lkfashionmart-deploy` |
-| Variable | `LKFASHIONMART_PUBLIC_BASE_URL` | `https://lkfashionmart.com` |
-| Secret | `LKFASHIONMART_DEPLOY_SSH_KEY` | Private deployment key |
-| Secret | `LKFASHIONMART_DEPLOY_KNOWN_HOSTS` | Server host key line, verified through a trusted channel |
-| Secret | the five `PATHAO_*` names | Optional; all or none |
-
-Database passwords stay on the server and are never stored in GitHub.
-
-### 6. First release
-
-The release needs a baseline version tag. Tag the commit you want to release and
-push the tag **before** pushing `main`:
+### Step 3: Create secrets and certificates (once, on the server)
 
 ```bash
-git tag -a v0.0.0 -m "Initial release baseline"
-git push origin v0.0.0
-git push origin main
+sudo /srv/sites/lkfashionmart/ops/init-server.sh lkfashionmart.com
 ```
 
-The workflow runs CI, packages and smoke-tests the release, provisions Pathao
-settings, copies the release to the server, runs migrations, activates it, and
-checks the public site.
-
-### 7. First production superadmin
-
-Sign up on the live site, find your user ID in the database, then on the server:
+It generates every password and key, a private certificate authority for the
+database, and the three env files. It refuses to run a second time, so it cannot
+overwrite anything. **Then copy the order-data key to a safe place off the server:**
 
 ```bash
-cd /srv/sites/lkfashionmart/releases/current/api
-sudo -u lkfashionmart env NODE_ENV=production /usr/bin/node \
-  --env-file=/etc/sites/lkfashionmart/runtime.env \
-  dist/platform/authorization/bootstrap-superadmin.js <user-id> --reason "Initial owner setup"
+sudo grep ORDER_PII_ENCRYPTION_KEY /etc/sites/lkfashionmart/runtime.env
 ```
 
-### Later releases
+Without that key, saved order data cannot be read, even from a backup.
 
-Push to `main`. Each successful deployment records the next version tag. If a
-release fails its health checks it stays active, so fix forward with a new commit.
-Back up the database and the encryption key separately, and test restoring both.
-
-### Building a release package locally
-
-Requires the exact Node.js version in `.node-version` and a clean Git worktree:
+Now add your R2 values:
 
 ```bash
-node infrastructure/production/package-release.mjs \
-  --tag v0.0.1 --commit "$(git rev-parse HEAD)" --out-dir /tmp/lkfashionmart-release
+sudo nano /etc/sites/lkfashionmart/runtime.env      # fill the four R2_* lines
+sudo chown 61001:61001 /etc/sites/lkfashionmart/runtime.env
+sudo chmod 0400 /etc/sites/lkfashionmart/runtime.env
 ```
+
+### Step 4: Log in to the registry (once, on the server)
+
+```bash
+sudo docker login ghcr.io -u lkfmops
+```
+
+It asks for a password: paste the `read:packages` token (nothing is shown) and press Enter.
+
+### Step 5: Nginx and the HTTPS certificate (on the server)
+
+This adds one new site file; the existing site's configuration is not touched.
+The first file is a temporary HTTP-only site used to get the certificate.
+
+```bash
+OPS=/srv/sites/lkfashionmart/ops
+sudo cp $OPS/nginx/lkfashionmart.http.conf /etc/nginx/sites-available/lkfashionmart
+sudo ln -s /etc/nginx/sites-available/lkfashionmart /etc/nginx/sites-enabled/lkfashionmart
+sudo nginx -t && sudo systemctl reload nginx
+
+sudo certbot certonly --webroot -w /var/www/letsencrypt -d lkfashionmart.com -d www.lkfashionmart.com
+
+sudo cp $OPS/nginx/lkfashionmart.conf /etc/nginx/sites-available/lkfashionmart
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+Certbot renews the certificate through the server's existing renewal timer.
+
+### Step 6: First release
+
+Push to `main` and wait for the **Release images** workflow to succeed. Its summary
+prints the exact command. Otherwise use the commit hash from `git rev-parse origin/main`.
+
+```bash
+sudo /srv/sites/lkfashionmart/ops/deploy.sh <full-40-character-commit-sha>
+```
+
+On success it prints `Release <sha> is live.` and the site answers at
+`https://lkfashionmart.com`.
+
+### Step 7: First superadmin
+
+Sign up on the live site, then:
+
+```bash
+OPS=/srv/sites/lkfashionmart/ops
+dc() { sudo docker compose --project-directory $OPS --env-file /srv/sites/lkfashionmart/release.env -f $OPS/compose.yaml "$@"; }
+dc exec postgres psql -U lkfashionmart_admin -d lkfashionmart_production \
+  -c 'SELECT id, email FROM identity."user";'
+dc run --rm migrate bootstrap-admin <user-id> --reason "Initial owner setup"
+```
+
+### Everyday operations
+
+These use the same two shortcuts as Step 7 (`OPS` and `dc`); define them again after logging in.
+
+| Task                              | Command                                                                                                         |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Release a new version             | `sudo $OPS/deploy.sh <commit-sha>`                                                                              |
+| Roll back to the previous release | `sudo $OPS/deploy.sh rollback` (database changes are not undone)                                                |
+| Status                            | `dc ps`                                                                                                         |
+| Logs                              | `dc logs -f --tail 100 api` (or `web`, `postgres`, `redis`)                                                     |
+| Backups                           | Automatic every 6 hours in `/srv/sites/lkfashionmart/backups`, keeping 14 days; also taken before every release |
+| Backup by hand                    | `sudo $OPS/backup.sh`                                                                                           |
+
+#### Changing settings
+
+Edit the file, restore its owner and mode, restart the container:
+
+```bash
+sudo nano /etc/sites/lkfashionmart/runtime.env        # API: R2, Pathao
+sudo chown 61001:61001 /etc/sites/lkfashionmart/runtime.env && sudo chmod 0400 /etc/sites/lkfashionmart/runtime.env
+dc restart api
+
+sudo nano /etc/sites/lkfashionmart/web.env            # storefront: GTM
+sudo chown 61002:61002 /etc/sites/lkfashionmart/web.env && sudo chmod 0400 /etc/sites/lkfashionmart/web.env
+dc restart web
+```
+
+#### Restoring a backup
+
+Stop the application, restore into the database, start it again:
+
+```bash
+dc stop web api
+dc exec -T postgres pg_restore -U lkfashionmart_admin -d lkfashionmart_production \
+  --clean --if-exists --no-owner < /srv/sites/lkfashionmart/backups/<file>.dump
+dc start api web
+```
+
+Copy backups off the server regularly (for example `rsync` to your computer or a
+second R2 bucket); a backup on the same disk does not survive losing the server.
+Practise a restore into a scratch database before you rely on it.
+
+PostgreSQL 16 is supported until **9 November 2028**; plan the major upgrade before
+then. Recommended host hardening for the shared server is listed in the
+[hosting architecture](docs/architecture/lkfashionmart-production-hosting.md#security-notes).
 
 ---
 
@@ -525,16 +559,17 @@ node infrastructure/production/package-release.mjs \
 
 ## Troubleshooting
 
-| Symptom | Cause and fix |
-| --- | --- |
-| `copy infrastructure/local/.env.example to .env.local first` | Create the local environment file |
-| Docker "permission denied" | Add your user to the `docker` group and log in again |
-| Port 3000, 3001, 5432, or 6379 in use | Stop the other process or container; database ports can be changed with `POSTGRES_PORT` and `REDIS_PORT` (update `REDIS_URL` too) |
-| Proxy errors right after `pnpm dev` | The API is still starting; wait for it |
-| Image upload fails | The `R2_*` values are missing or invalid |
-| Build fails with `API_INTERNAL_URL must be configured` | Set it for the build |
-| Build fails on `git rev-parse` | Make a first commit or set `RELEASE_COMMIT_SHA` |
-| Release fails with "A stable release baseline tag is required" | Push a `vX.Y.Z` tag, see [First release](#6-first-release) |
+| Symptom                                                      | Cause and fix                                                                                                                     |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `copy infrastructure/local/.env.example to .env.local first` | Create the local environment file                                                                                                 |
+| Docker "permission denied"                                   | Add your user to the `docker` group and log in again                                                                              |
+| Port 3000, 3001, 5432, or 6379 in use                        | Stop the other process or container; database ports can be changed with `POSTGRES_PORT` and `REDIS_PORT` (update `REDIS_URL` too) |
+| Proxy errors right after `pnpm dev`                          | The API is still starting; wait for it                                                                                            |
+| Image upload fails                                           | The `R2_*` values are missing or invalid                                                                                          |
+| Build fails with `API_INTERNAL_URL must be configured`       | Set it for the build                                                                                                              |
+| Build fails on `git rev-parse`                               | Make a first commit or set `RELEASE_COMMIT_SHA`                                                                                   |
+| `deploy.sh` stops with "R2_... is empty"                     | Add the Cloudflare R2 values to `/etc/sites/lkfashionmart/runtime.env`                                                            |
+| `deploy.sh` says an image is not found                       | Wait for the "Release images" workflow to finish for that commit, and check `docker login ghcr.io`                                |
 
 ---
 
@@ -552,7 +587,7 @@ node infrastructure/production/package-release.mjs \
 ## Documentation
 
 - [Engineering documentation portal](docs/README.md)
-- [Production hosting and release architecture](docs/architecture/lkfashionmart-production-hosting.md)
+- [Production hosting architecture](docs/architecture/lkfashionmart-production-hosting.md)
 - [E-commerce blueprint](docs/architecture/ecommerce-blueprint.md) and [roadmap](docs/architecture/ecommerce-implementation-roadmap.md)
 - [Backend standards and reference](docs/backend/README.md)
 - [API README](apps/api/README.md) and [web README](apps/web/README.md)

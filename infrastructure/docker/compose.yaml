@@ -1,0 +1,174 @@
+# LK Fashion Mart production stack: web, api, postgres, redis.
+#
+# Run it only through deploy.sh, which supplies release.env (image digests and
+# ETC_DIR). Only the web container publishes a port, on loopback; Nginx on the
+# host forwards to it. Everything else stays on the private network.
+name: lkfashionmart
+
+x-common: &common
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
+
+services:
+  postgres:
+    <<: *common
+    image: postgres:16-bookworm
+    # Runs as the unprivileged postgres user from the start (supported by the official image).
+    user: "999:999"
+    environment:
+      POSTGRES_USER: lkfashionmart_admin
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_admin_password
+      POSTGRES_INITDB_ARGS: --data-checksums
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/tls/server.crt
+      - -c
+      - ssl_key_file=/tls/server.key
+      - -c
+      - password_encryption=scram-sha-256
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+      - ${ETC_DIR}/pki/server.crt:/tls/server.crt:ro
+      - ${ETC_DIR}/pki/server.key:/tls/server.key:ro
+    secrets: [pg_admin_password, pg_migrator_password, pg_runtime_password]
+    shm_size: 128mb
+    stop_grace_period: 60s
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lkfashionmart_admin -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [app]
+
+  redis:
+    <<: *common
+    image: redis:7.4-alpine
+    user: "999:1000"
+    # AOF every second plus the default snapshots; sessions and carts must not be evicted.
+    command:
+      - redis-server
+      - --aclfile
+      - /run/secrets/redis_acl
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - noeviction
+    volumes: [redis_data:/data]
+    secrets: [redis_acl]
+    stop_grace_period: 30s
+    mem_limit: 384m
+    healthcheck:
+      # The unauthenticated default user may only PING.
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [app]
+
+  api:
+    <<: *common
+    image: ${API_IMAGE}
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3001"
+    secrets: [runtime_env, postgres_ca]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    stop_grace_period: 30s
+    mem_limit: 1g
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3001/api/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    networks: [app]
+
+  web:
+    <<: *common
+    image: ${WEB_IMAGE}
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    ports: ["127.0.0.1:3100:3000"]
+    secrets: [web_env]
+    volumes: [next_cache:/app/web/apps/web/.next/cache]
+    depends_on:
+      api: { condition: service_healthy }
+    stop_grace_period: 30s
+    mem_limit: 768m
+    healthcheck:
+      # Goes through the storefront's /api rewrite, so it proves web -> api works.
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    networks:
+      app:
+        ipv4_address: 172.29.40.10
+
+  # One-off tasks (migrations, admin bootstrap). Started with `run`, never by `up`.
+  migrate:
+    image: ${API_IMAGE}
+    profiles: [tools]
+    entrypoint: ["/app/api/migrate.sh"]
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    secrets: [migration_env, runtime_env, postgres_ca]
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [app]
+
+networks:
+  app:
+    ipam:
+      config:
+        - subnet: 172.29.40.0/24
+
+volumes:
+  postgres_data:
+  redis_data:
+  next_cache:
+
+secrets:
+  runtime_env: { file: "${ETC_DIR}/runtime.env" }
+  migration_env: { file: "${ETC_DIR}/migration.env" }
+  web_env: { file: "${ETC_DIR}/web.env" }
+  postgres_ca: { file: "${ETC_DIR}/pki/ca.crt" }
+  redis_acl: { file: "${ETC_DIR}/redis.acl" }
+  pg_admin_password: { file: "${ETC_DIR}/secrets/pg_admin_password" }
+  pg_migrator_password: { file: "${ETC_DIR}/secrets/pg_migrator_password" }
+  pg_runtime_password: { file: "${ETC_DIR}/secrets/pg_runtime_password" }

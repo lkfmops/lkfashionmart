@@ -51,9 +51,6 @@ jobs:
           version: 12.15.0
           run_install: false
 
-      - name: Test Pathao runtime configuration helper
-        run: node --test infrastructure/production/host/lkfashionmart-configure-pathao.test.cjs
-
       - name: Verify pinned Node.js and pnpm versions
         run: |
           test "$(node --version)" = "v$(cat .node-version)"

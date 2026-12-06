@@ -34,6 +34,8 @@ const securityHeaders = [
     key: "Permissions-Policy",
     value: "camera=(), microphone=(), geolocation=()",
   },
+  // Streamed pages must not be buffered by a reverse proxy such as Nginx.
+  { key: "X-Accel-Buffering", value: "no" },
   ...(process.env.NODE_ENV === "production"
     ? [{ key: "Strict-Transport-Security", value: "max-age=31536000" }]
     : []),

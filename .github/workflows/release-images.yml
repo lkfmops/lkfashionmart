@@ -1,0 +1,77 @@
+name: Release images
+
+# On every push to main: run CI, build the two images, test them end to end,
+# then publish them to the GitHub container registry tagged with the commit.
+# Deploying is a separate, deliberate step on the server (see README).
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-images
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  images:
+    needs: ci
+    # Only code on main may be published, even if the workflow is started by hand.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build images
+        run: |
+          set -euo pipefail
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          for target in api web; do
+            docker build \
+              --file infrastructure/docker/Dockerfile \
+              --target "$target" \
+              --build-arg COMMIT_SHA="$GITHUB_SHA" \
+              --label org.opencontainers.image.source="https://github.com/$GITHUB_REPOSITORY" \
+              --tag "ghcr.io/$owner/lkfashionmart-$target:$GITHUB_SHA" \
+              .
+          done
+
+      - name: Test the images end to end
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          infrastructure/docker/smoke-test.sh \
+            "ghcr.io/$owner/lkfashionmart-api:$GITHUB_SHA" \
+            "ghcr.io/$owner/lkfashionmart-web:$GITHUB_SHA"
+
+      - name: Publish images
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          echo "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          for target in api web; do
+            docker push "ghcr.io/$owner/lkfashionmart-$target:$GITHUB_SHA"
+          done
+          {
+            echo "### Images published"
+            echo
+            echo "Deploy on the server with:"
+            echo
+            echo '```bash'
+            echo "sudo /srv/sites/lkfashionmart/ops/deploy.sh $GITHUB_SHA"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
