@@ -10,6 +10,7 @@ set -euo pipefail
 umask 077
 
 domain="${1:-}"
+OPS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ETC_DIR="${ETC_DIR:-/etc/sites/lkfashionmart}"
 SITE_DIR="${SITE_DIR:-/srv/sites/lkfashionmart}"
 
@@ -125,7 +126,7 @@ ENV
 if [[ -d /etc/cron.d && -z "${NO_CRON:-}" ]]; then
   cat > /etc/cron.d/lkfashionmart-backup <<CRON
 # Database backup every 6 hours; the script keeps 14 days.
-17 */6 * * * root $SITE_DIR/ops/backup.sh 2>&1 | logger -t lkfashionmart-backup
+17 */6 * * * root $OPS/backup.sh 2>&1 | logger -t lkfashionmart-backup
 CRON
   chmod 0644 /etc/cron.d/lkfashionmart-backup
 fi

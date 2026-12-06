@@ -409,23 +409,48 @@ Installing Docker adds its own firewall rules and turns on IP forwarding. This
 setup publishes only `127.0.0.1:3100`, so nothing new becomes reachable from the
 internet. Check afterwards that the other site still works.
 
-### Step 2: Copy the server files (from your computer)
+### Step 2: Get the server files from GitHub (once, on the server)
 
-Only these files are needed on the server; the images carry everything else.
+The server reads the repository with a **deploy key**: a read-only SSH key that
+works for this one repository only. Nothing is copied from your own computer.
 
-```bash
-SERVER=root@<server-ip>
-ssh "$SERVER" mkdir -p /srv/sites/lkfashionmart/ops
-rsync -av --delete --exclude Dockerfile --exclude migrate.sh --exclude smoke-test.sh \
-  infrastructure/docker/ "$SERVER":/srv/sites/lkfashionmart/ops/
-```
+1. Create the key on the server:
 
-Repeat this command whenever files under `infrastructure/docker/` change.
+   ```bash
+   ssh-keygen -t ed25519 -N "" -f /root/.ssh/lkfashionmart_deploy -C lkfashionmart-vps
+   cat /root/.ssh/lkfashionmart_deploy.pub
+   ```
+
+2. On GitHub: repository **Settings → Deploy keys → Add deploy key**. Title
+   `lkfashionmart-vps`, paste the printed public key, and leave **Allow write
+   access unticked**.
+
+3. Tell SSH to use that key for this repository, then fetch only the server files:
+
+   ```bash
+   cat >> /root/.ssh/config <<'EOF'
+   Host github-lkfashionmart
+     HostName github.com
+     User git
+     IdentityFile /root/.ssh/lkfashionmart_deploy
+     IdentitiesOnly yes
+   EOF
+   chmod 600 /root/.ssh/config
+
+   git clone --filter=blob:none --sparse git@github-lkfashionmart:lkfmops/lkfashionmart.git /srv/sites/lkfashionmart/repo
+   git -C /srv/sites/lkfashionmart/repo sparse-checkout set infrastructure/docker
+   ```
+
+   On the first connection SSH shows GitHub's host key fingerprint. Accept it
+   only if it matches the one GitHub publishes in its docs ("GitHub's SSH key
+   fingerprints"); for Ed25519 it is `SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU`.
+
+To update the server files later: `git -C /srv/sites/lkfashionmart/repo pull`.
 
 ### Step 3: Create secrets and certificates (once, on the server)
 
 ```bash
-sudo /srv/sites/lkfashionmart/ops/init-server.sh lkfashionmart.com
+sudo /srv/sites/lkfashionmart/repo/infrastructure/docker/init-server.sh lkfashionmart.com
 ```
 
 It generates every password and key, a private certificate authority for the
@@ -460,7 +485,7 @@ This adds one new site file; the existing site's configuration is not touched.
 The first file is a temporary HTTP-only site used to get the certificate.
 
 ```bash
-OPS=/srv/sites/lkfashionmart/ops
+OPS=/srv/sites/lkfashionmart/repo/infrastructure/docker
 sudo cp $OPS/nginx/lkfashionmart.http.conf /etc/nginx/sites-available/lkfashionmart
 sudo ln -s /etc/nginx/sites-available/lkfashionmart /etc/nginx/sites-enabled/lkfashionmart
 sudo nginx -t && sudo systemctl reload nginx
@@ -479,7 +504,8 @@ Push to `main` and wait for the **Release images** workflow to succeed. Its summ
 prints the exact command. Otherwise use the commit hash from `git rev-parse origin/main`.
 
 ```bash
-sudo /srv/sites/lkfashionmart/ops/deploy.sh <full-40-character-commit-sha>
+git -C /srv/sites/lkfashionmart/repo pull
+sudo /srv/sites/lkfashionmart/repo/infrastructure/docker/deploy.sh <full-40-character-commit-sha>
 ```
 
 On success it prints `Release <sha> is live.` and the site answers at
@@ -490,7 +516,7 @@ On success it prints `Release <sha> is live.` and the site answers at
 Sign up on the live site, then:
 
 ```bash
-OPS=/srv/sites/lkfashionmart/ops
+OPS=/srv/sites/lkfashionmart/repo/infrastructure/docker
 dc() { sudo docker compose --project-directory $OPS --env-file /srv/sites/lkfashionmart/release.env -f $OPS/compose.yaml "$@"; }
 dc exec postgres psql -U lkfashionmart_admin -d lkfashionmart_production \
   -c 'SELECT id, email FROM identity."user";'
@@ -503,7 +529,7 @@ These use the same two shortcuts as Step 7 (`OPS` and `dc`); define them again a
 
 | Task                              | Command                                                                                                         |
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Release a new version             | `sudo $OPS/deploy.sh <commit-sha>`                                                                              |
+| Release a new version             | `git -C /srv/sites/lkfashionmart/repo pull && sudo $OPS/deploy.sh <commit-sha>`                                 |
 | Roll back to the previous release | `sudo $OPS/deploy.sh rollback` (database changes are not undone)                                                |
 | Status                            | `dc ps`                                                                                                         |
 | Logs                              | `dc logs -f --tail 100 api` (or `web`, `postgres`, `redis`)                                                     |

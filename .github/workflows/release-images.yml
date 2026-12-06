@@ -72,6 +72,6 @@ jobs:
             echo "Deploy on the server with:"
             echo
             echo '```bash'
-            echo "sudo /srv/sites/lkfashionmart/ops/deploy.sh $GITHUB_SHA"
+            echo "git -C /srv/sites/lkfashionmart/repo pull && sudo /srv/sites/lkfashionmart/repo/infrastructure/docker/deploy.sh $GITHUB_SHA"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
