@@ -172,6 +172,27 @@ further roles at `/admin/users`. Do not edit role tables by hand. Details:
 Image uploads need Cloudflare R2. The full catalog walkthrough is in the
 [web README](apps/web/README.md#first-catalog-setup).
 
+#### Initial store profile
+
+These are the starting values. Everything marked "built in" already works on a
+fresh database; the rest is entered once in the admin after the first deployment.
+Business contact details are deliberately not stored in this repository.
+
+| Setting | Value | How it is set |
+| --- | --- | --- |
+| Store name | `LK Fashion Mart` | Built in |
+| Brand colour | `#7b2220` | Built in (the default) |
+| Logo, app icon, share image | The LK emblem in `apps/web/public/lkfashionmart-*` | In the repository |
+| Support email and phone | Kept outside the repository | Enter at `/admin/settings/storefront`. The phone must be in international format, for example `+8801XXXXXXXXX`; a local number such as `01XXXXXXXXX` is rejected |
+| Address, social links | Optional | Same page |
+| Delivery charge | BDT 80 Dhaka District, BDT 130 every other district | Built in (tariff `LKFASHIONMART_DELIVERY_2026_10_07_V1`); change at `/admin/settings/delivery` |
+| Payment | Cash on delivery only | Built in |
+| Pathao | Off until credentials arrive | Leave the five `PATHAO_*` secrets unset; see [Pathao](#pathao-courier) |
+
+Settings are stored in the database, so they are not part of a deployment. If you
+later replace the logo through the admin, the uploaded image takes priority over
+the files in `apps/web/public/`.
+
 ---
 
 ## Configuration reference
@@ -238,6 +259,9 @@ three files on the server, each created from a template in
 Use a separate bucket and token for local development.
 
 ### Pathao (courier)
+
+> **Current state:** no credentials yet, so Pathao stays disabled. Nothing else needs
+> configuring; when they arrive, follow the steps below.
 
 Pathao uses its **live** API (`https://api-hermes.pathao.com`); there is no
 sandbox switch, so bookings made with real credentials are real.

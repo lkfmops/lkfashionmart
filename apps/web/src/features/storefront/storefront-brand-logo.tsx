@@ -31,11 +31,11 @@ export function StorefrontBrandLogo({
           imageClassName,
           !logo && inverseFallback && "brightness-0 invert",
         )}
-        height={logo?.height ?? 156}
+        height={logo?.height ?? 499}
         loading={loading}
         src={logo?.src ?? "/lkfashionmart-logo.svg"}
         unoptimized
-        width={logo?.width ?? 512}
+        width={logo?.width ?? 482}
       />
     </Link>
   );
