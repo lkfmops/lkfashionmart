@@ -99,7 +99,9 @@ write_release_env "$api_image" "$web_image"
 
 task() { dc run --rm -T migrate "$@"; }
 status_of() { # run a check task and print its last line
-  local out; out="$(task "$1" 2>"$SITE_DIR/.task.err")" || { cat "$SITE_DIR/.task.err" >&2; return 1; }
+  local out err; err="$(mktemp)"
+  if ! out="$(task "$1" 2>"$err")"; then cat "$err" >&2; rm -f "$err"; return 1; fi
+  rm -f "$err"
   printf '%s' "$out" | tail -n1
 }
 
