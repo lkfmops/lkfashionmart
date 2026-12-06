@@ -15,6 +15,8 @@ export default defineConfig({
   fullyParallel: false,
   // CI runners are slower than a workstation; retry once or twice before failing.
   retries: process.env.CI ? 2 : 0,
+  // The dev server compiles each page on first visit, which is slow on CI runners.
+  expect: { timeout: process.env.CI ? 15_000 : 5_000 },
   workers: 1,
   preserveOutput: "always",
   reporter: "list",

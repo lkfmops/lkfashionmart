@@ -197,11 +197,11 @@ the files in `apps/web/public/`.
 
 ## Configuration reference
 
-Local values live in `infrastructure/local/.env.local`. In production,
-`init-server.sh` generates every secret and writes three files in
-`/etc/sites/lkfashionmart/` (`runtime.env` for the API, `migration.env` for
-migrations, `web.env` for the storefront). You only edit the few values marked
-"you add" below.
+Local values live in `infrastructure/local/.env.local`. In production every value
+comes from the GitHub environment `lkfashionmart-production` (see
+[Production deployment](#production-deployment)); each deploy writes them into
+`/etc/sites/lkfashionmart/` on the server (`runtime.env` for the API,
+`migration.env` for migrations, `web.env` for the storefront).
 
 ### Application settings
 
@@ -254,9 +254,8 @@ deploy script checks for them first and stops with a clear message.
 
 1. Create a private bucket named `lkfashionmart-media`.
 2. Create an API token limited to reading and writing objects in that bucket.
-3. Set the four `R2_*` values (locally in `.env.local`; on the server in
-   `/etc/sites/lkfashionmart/runtime.env`, see [Production deployment](#production-deployment))
-   and restart the API.
+3. Set the `R2_*` values: locally in `.env.local`, in production in the GitHub
+   environment (see [Production deployment](#production-deployment)).
 4. Optionally check the connection. This writes and deletes temporary objects:
 
    ```bash
@@ -276,17 +275,17 @@ sandbox switch, so bookings made with real credentials are real.
 1. Get the merchant API credentials from the Pathao Merchant Panel.
 2. Register the webhook `https://lkfashionmart.com/api/v1/delivery/pathao/webhook`
    with a secret that matches `PATHAO_WEBHOOK_SECRET`.
-3. Locally, set the five values in `.env.local`. On the server, set them in
-   `/etc/sites/lkfashionmart/runtime.env` and restart the API (see
-   [Changing settings](#changing-settings)). Set all five or none: a partial set
-   stops the API from starting.
+3. Locally, set the five values in `.env.local`. In production, add the five
+   `PATHAO_*` secrets to the GitHub environment and run the Release workflow (see
+   [Everyday operations](#everyday-operations)). Set all five or none: a partial
+   set is rejected.
 4. Verify a real booking, webhook delivery, and **Sync status** before relying on
    it. See [production readiness](docs/integrations/pathao-production-readiness.md).
 
 ### Google Tag Manager (optional)
 
-Set `GTM_CONTAINER_ID` in the server's `/etc/sites/lkfashionmart/web.env` and
-restart the storefront (see [Changing settings](#changing-settings)). The container loads only in production, on requests whose host matches an
+Set the `GTM_CONTAINER_ID` variable in the GitHub environment and run the Release
+workflow (see [Everyday operations](#everyday-operations)). The container loads only in production, on requests whose host matches an
 HTTPS `CLIENT_URL`. See the [GTM checklist](docs/analytics/gtm-production-checklist.md).
 
 ### Brand artwork
@@ -364,11 +363,15 @@ Never edit or delete a migration that has been released.
 
 ## Production deployment
 
-**How it works.** On every push to `main`, GitHub runs CI, builds two container
-images (API and storefront), tests them end to end, and publishes them to the
-GitHub container registry tagged with the commit. Nothing deploys automatically.
-You release by running one command on the server, which pulls those exact images
-(pinned by digest), backs up the database, migrates, restarts, and checks health.
+**How it works.** Every push to `main` runs the **Release** workflow: CI, then
+build the API and storefront images, test them end to end, publish them to the
+GitHub container registry, and deploy. The deploy job reads every setting from
+the GitHub environment `lkfashionmart-production` and logs in to the server as
+`lkfashionmart-deploy`, whose SSH key can run exactly one command: the deploy
+entry point. That command checks out the commit (only commits on `main`), writes
+the settings into the server's env files, pulls the exact images by digest with
+the job's short-lived token, backs up the database, migrates, restarts, and
+checks the public site.
 
 ```text
 Internet -> host Nginx (80/443) -> 127.0.0.1:3100 -> web -> api -> postgres (TLS)
@@ -376,183 +379,119 @@ Internet -> host Nginx (80/443) -> 127.0.0.1:3100 -> web -> api -> postgres (TLS
 ```
 
 Only the storefront publishes a port, on loopback. The API, database and Redis
-stay on a private container network. Secrets are root-owned files mounted into
-containers read-only; the database and Redis run on their own volumes. The
-design follows Docker's and OWASP's container guidance (non-root users, dropped
-capabilities, read-only filesystems, no Docker socket, loopback-only publishing).
+stay on a private container network. Containers run as non-root users with all
+capabilities dropped and read-only filesystems. Everything is named
+`lkfashionmart`, and nothing touches the other site on the server.
 
-The server in this project is shared with another site, so everything here is
-named `lkfashionmart` and nothing touches the other site's files or Nginx config.
+### GitHub environment `lkfashionmart-production`
 
-### What you need first
+Repository **Settings → Environments → lkfashionmart-production**.
 
-- DNS for `lkfashionmart.com` and `www` pointing at the server (done).
-- A **Cloudflare R2** bucket and token. Required: the API will not start without it.
-- A GitHub **classic token with only `read:packages`**, for the server to pull images.
+| Kind     | Name                                                                                                      | Value                                                             |
+| -------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Variable | `SITE_DOMAIN`                                                                                             | `lkfashionmart.com`                                               |
+| Variable | `DEPLOY_HOST`                                                                                             | The server's IP address                                           |
+| Variable | `DEPLOY_USER`                                                                                             | `lkfashionmart-deploy`                                            |
+| Variable | `R2_BUCKET_NAME`                                                                                          | `lkfashionmart-media`                                             |
+| Variable | `GTM_CONTAINER_ID`                                                                                        | Optional, `GTM-XXXXXXX`; leave unset to disable analytics         |
+| Secret   | `DEPLOY_SSH_KEY`                                                                                          | Private half of the deploy key (`ssh-keygen -t ed25519`)          |
+| Secret   | `DEPLOY_KNOWN_HOSTS`                                                                                      | The server's host key line, verified against the server           |
+| Secret   | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`                                               | From Cloudflare R2                                                |
+| Secret   | `BETTER_AUTH_SECRET`, `ORDER_PII_ENCRYPTION_KEY`                                                          | `openssl rand 32 \| basenc --base64url -w0 \| tr -d =` (one each) |
+| Secret   | `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`                                                                      | `openssl rand -base64 32`                                         |
+| Secret   | `POSTGRES_ADMIN_PASSWORD`, `POSTGRES_MIGRATOR_PASSWORD`, `POSTGRES_RUNTIME_PASSWORD`, `REDIS_PASSWORD`    | 32 random letters and digits each                                 |
+| Secret   | `PATHAO_CLIENT_ID`, `PATHAO_CLIENT_SECRET`, `PATHAO_USERNAME`, `PATHAO_PASSWORD`, `PATHAO_WEBHOOK_SECRET` | Optional; all five or none                                        |
 
-### Step 1: Install Docker Engine (once, on the server, as root)
+GitHub never shows a secret again after it is saved. **Keep an offline copy of
+`ORDER_PII_ENCRYPTION_KEY`**: without it, saved order data cannot be read, even
+from a backup. The database passwords take effect when the database is first
+created; changing them later also needs a manual password change in PostgreSQL.
 
-This is the official procedure from Docker's Ubuntu installation guide.
+### One-time server setup (as root)
+
+**1. Install Docker Engine** (Docker's official procedure for Ubuntu):
 
 ```bash
-apt-get update && apt-get install -y ca-certificates curl
+apt-get update && apt-get install -y ca-certificates curl git
 install -m 0755 -d /etc/apt/keyrings
 curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
 chmod a+r /etc/apt/keyrings/docker.asc
 echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}") stable" > /etc/apt/sources.list.d/docker.list
 apt-get update
 apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
-docker --version && docker compose version
 ```
 
-Installing Docker adds its own firewall rules and turns on IP forwarding. This
-setup publishes only `127.0.0.1:3100`, so nothing new becomes reachable from the
-internet. Check afterwards that the other site still works.
-
-### Step 2: Get the server files from GitHub (once, on the server)
-
-The server reads the repository with a **deploy key**: a read-only SSH key that
-works for this one repository only.
-
-1. Create the key on the server:
-
-   ```bash
-   ssh-keygen -t ed25519 -N "" -f /root/.ssh/lkfashionmart_deploy -C lkfashionmart-vps
-   cat /root/.ssh/lkfashionmart_deploy.pub
-   ```
-
-2. On GitHub: repository **Settings → Deploy keys → Add deploy key**. Title
-   `lkfashionmart-vps`, paste the printed public key, and leave **Allow write
-   access unticked**.
-
-3. Tell SSH to use that key for this repository, then fetch only the server files:
-
-   ```bash
-   cat >> /root/.ssh/config <<'EOF'
-   Host github-lkfashionmart
-     HostName github.com
-     User git
-     IdentityFile /root/.ssh/lkfashionmart_deploy
-     IdentitiesOnly yes
-   EOF
-   chmod 600 /root/.ssh/config
-
-   git clone --filter=blob:none --sparse git@github-lkfashionmart:lkfmops/lkfashionmart.git /srv/sites/lkfashionmart/repo
-   git -C /srv/sites/lkfashionmart/repo sparse-checkout set infrastructure/docker
-   ```
-
-   On the first connection SSH shows GitHub's host key fingerprint. Accept it
-   only if it matches the one GitHub publishes in its docs ("GitHub's SSH key
-   fingerprints"); for Ed25519 it is `SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU`.
-
-To update the server files later: `git -C /srv/sites/lkfashionmart/repo pull`.
-
-### Step 3: Create secrets and certificates (once, on the server)
+**2. Give the server read access to this repository** with a GitHub deploy key
+(read-only, this repository only):
 
 ```bash
-sudo /srv/sites/lkfashionmart/repo/infrastructure/docker/init-server.sh lkfashionmart.com
+ssh-keygen -t ed25519 -N "" -f /root/.ssh/lkfashionmart_deploy -C lkfashionmart-vps
+cat /root/.ssh/lkfashionmart_deploy.pub
 ```
 
-It generates every password and key, a private certificate authority for the
-database, and the three env files. It refuses to run a second time, so it cannot
-overwrite anything. **Then copy the order-data key to a safe place off the server:**
+Add the printed line under repository **Settings → Deploy keys** with write
+access unticked. Then fetch only the server files:
 
 ```bash
-sudo grep ORDER_PII_ENCRYPTION_KEY /etc/sites/lkfashionmart/runtime.env
+cat >> /root/.ssh/config <<'EOF'
+Host github-lkfashionmart
+  HostName github.com
+  User git
+  IdentityFile /root/.ssh/lkfashionmart_deploy
+  IdentitiesOnly yes
+EOF
+chmod 600 /root/.ssh/config
+git clone --filter=blob:none --sparse git@github-lkfashionmart:lkfmops/lkfashionmart.git /srv/sites/lkfashionmart/repo
+git -C /srv/sites/lkfashionmart/repo sparse-checkout set infrastructure/docker
 ```
 
-Without that key, saved order data cannot be read, even from a backup.
+Accept GitHub's host key only if it matches the fingerprint GitHub publishes
+(Ed25519: `SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU`).
 
-Now add your R2 values:
-
-```bash
-sudo nano /etc/sites/lkfashionmart/runtime.env      # fill the four R2_* lines
-sudo chown 61001:61001 /etc/sites/lkfashionmart/runtime.env
-sudo chmod 0400 /etc/sites/lkfashionmart/runtime.env
-```
-
-### Step 4: Log in to the registry (once, on the server)
-
-```bash
-sudo docker login ghcr.io -u lkfmops
-```
-
-It asks for a password: paste the `read:packages` token (nothing is shown) and press Enter.
-
-### Step 5: Nginx and the HTTPS certificate (on the server)
-
-This adds one new site file; the existing site's configuration is not touched.
-The first file is a temporary HTTP-only site used to get the certificate.
+**3. Prepare the host** with the public half of `DEPLOY_SSH_KEY`. This creates the
+deploy user, the single command its key may run, the directories and the
+6-hourly database backups. It is safe to run again.
 
 ```bash
 OPS=/srv/sites/lkfashionmart/repo/infrastructure/docker
-sudo cp $OPS/nginx/lkfashionmart.http.conf /etc/nginx/sites-available/lkfashionmart
-sudo ln -s /etc/nginx/sites-available/lkfashionmart /etc/nginx/sites-enabled/lkfashionmart
-sudo nginx -t && sudo systemctl reload nginx
-
-sudo certbot certonly --webroot -w /var/www/letsencrypt -d lkfashionmart.com -d www.lkfashionmart.com
-
-sudo cp $OPS/nginx/lkfashionmart.conf /etc/nginx/sites-available/lkfashionmart
-sudo nginx -t && sudo systemctl reload nginx
+$OPS/init-server.sh 'ssh-ed25519 AAAA... lkfashionmart-github-deploy'
 ```
 
-Certbot renews the certificate through the server's existing renewal timer.
-
-### Step 6: First release
-
-Push to `main` and wait for the **Release images** workflow to succeed. Its summary
-prints the exact command. Otherwise use the commit hash from `git rev-parse origin/main`.
+**4. Nginx and the HTTPS certificate.** One new site file; the existing site's
+configuration is not touched. The first file only serves the certificate check.
 
 ```bash
-git -C /srv/sites/lkfashionmart/repo pull
-sudo /srv/sites/lkfashionmart/repo/infrastructure/docker/deploy.sh <full-40-character-commit-sha>
+cp $OPS/nginx/lkfashionmart.http.conf /etc/nginx/sites-available/lkfashionmart
+ln -s /etc/nginx/sites-available/lkfashionmart /etc/nginx/sites-enabled/lkfashionmart
+nginx -t && systemctl reload nginx
+certbot certonly --webroot -w /var/www/letsencrypt -d lkfashionmart.com -d www.lkfashionmart.com
+cp $OPS/nginx/lkfashionmart.conf /etc/nginx/sites-available/lkfashionmart
+nginx -t && systemctl reload nginx
 ```
 
-On success it prints `Release <sha> is live.` and the site answers at
-`https://lkfashionmart.com`.
+**5. Deploy.** Push to `main`, or run **Actions → Release → Run workflow**.
 
-### Step 7: First superadmin
-
-Sign up on the live site, then:
+**6. First superadmin.** Sign up on the live site, then on the server:
 
 ```bash
 OPS=/srv/sites/lkfashionmart/repo/infrastructure/docker
-dc() { sudo docker compose --project-directory $OPS --env-file /srv/sites/lkfashionmart/release.env -f $OPS/compose.yaml "$@"; }
-dc exec postgres psql -U lkfashionmart_admin -d lkfashionmart_production \
-  -c 'SELECT id, email FROM identity."user";'
+dc() { docker compose --project-directory $OPS --env-file /srv/sites/lkfashionmart/release.env -f $OPS/compose.yaml "$@"; }
+dc exec postgres psql -U lkfashionmart_admin -d lkfashionmart_production -c 'SELECT id, email FROM identity."user";'
 dc run --rm migrate bootstrap-admin <user-id> --reason "Initial owner setup"
 ```
 
 ### Everyday operations
 
-These use the same two shortcuts as Step 7 (`OPS` and `dc`); define them again after logging in.
-
-| Task                              | Command                                                                                                         |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Release a new version             | `git -C /srv/sites/lkfashionmart/repo pull && sudo $OPS/deploy.sh <commit-sha>`                                 |
-| Roll back to the previous release | `sudo $OPS/deploy.sh rollback` (database changes are not undone)                                                |
-| Status                            | `dc ps`                                                                                                         |
-| Logs                              | `dc logs -f --tail 100 api` (or `web`, `postgres`, `redis`)                                                     |
-| Backups                           | Automatic every 6 hours in `/srv/sites/lkfashionmart/backups`, keeping 14 days; also taken before every release |
-| Backup by hand                    | `sudo $OPS/backup.sh`                                                                                           |
-
-#### Changing settings
-
-Edit the file, restore its owner and mode, restart the container:
-
-```bash
-sudo nano /etc/sites/lkfashionmart/runtime.env        # API: R2, Pathao
-sudo chown 61001:61001 /etc/sites/lkfashionmart/runtime.env && sudo chmod 0400 /etc/sites/lkfashionmart/runtime.env
-dc restart api
-
-sudo nano /etc/sites/lkfashionmart/web.env            # storefront: GTM
-sudo chown 61002:61002 /etc/sites/lkfashionmart/web.env && sudo chmod 0400 /etc/sites/lkfashionmart/web.env
-dc restart web
-```
+| Task                                  | How                                                                                                                                          |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Release                               | Push to `main`                                                                                                                               |
+| Change a setting (R2, Pathao, GTM, …) | Update it in the GitHub environment, then **Actions → Release → Run workflow**                                                               |
+| Roll back                             | Re-run the **deploy** job of an earlier successful Release run, or on the server `$OPS/deploy.sh rollback` (database changes are not undone) |
+| Status                                | `dc ps` (shortcuts from step 6)                                                                                                              |
+| Logs                                  | `dc logs -f --tail 100 api` (or `web`, `postgres`, `redis`)                                                                                  |
+| Backups                               | Every 6 hours and before each release, in `/srv/sites/lkfashionmart/backups`, kept 14 days                                                   |
 
 #### Restoring a backup
-
-Stop the application, restore into the database, start it again:
 
 ```bash
 dc stop web api
@@ -561,9 +500,9 @@ dc exec -T postgres pg_restore -U lkfashionmart_admin -d lkfashionmart_productio
 dc start api web
 ```
 
-Copy backups off the server regularly (for example `rsync` to your computer or a
-second R2 bucket); a backup on the same disk does not survive losing the server.
-Practise a restore into a scratch database before you rely on it.
+Copy backups off the server regularly; a backup on the same disk does not
+survive losing the server. Practise a restore into a scratch database before
+you rely on it.
 
 PostgreSQL 16 is supported until **9 November 2028**; plan the major upgrade before
 then. Recommended host hardening for the shared server is listed in the
@@ -594,8 +533,9 @@ then. Recommended host hardening for the shared server is listed in the
 | Image upload fails                                           | The `R2_*` values are missing or invalid                                                                                          |
 | Build fails with `API_INTERNAL_URL must be configured`       | Set it for the build                                                                                                              |
 | Build fails on `git rev-parse`                               | Make a first commit or set `RELEASE_COMMIT_SHA`                                                                                   |
-| `deploy.sh` stops with "R2_... is empty"                     | Add the Cloudflare R2 values to `/etc/sites/lkfashionmart/runtime.env`                                                            |
-| `deploy.sh` says an image is not found                       | Wait for the "Release images" workflow to finish for that commit, and check `docker login ghcr.io`                                |
+| Deploy job: "Configuration error: X is not set"              | Add `X` to the GitHub environment and run the Release workflow again                                                              |
+| Deploy job: "Permission denied (publickey)"                  | Run step 3 again with the public half of `DEPLOY_SSH_KEY`                                                                         |
+| Deploy job: "Host key verification failed"                   | `DEPLOY_KNOWN_HOSTS` does not match the server; take it again from the server                                                     |
 
 ---
 

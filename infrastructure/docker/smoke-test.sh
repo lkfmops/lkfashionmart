@@ -22,17 +22,29 @@ cleanup() {
 }
 [[ -n "${KEEP_STACK:-}" ]] || trap cleanup EXIT   # KEEP_STACK=1 leaves everything running for debugging
 
-# 1. One-time server setup (in a throwaway container, so no sudo is needed here).
-docker run --rm -v "$work:/work" -v "$OPS:/ops:ro" -e ETC_DIR=/work/etc -e SITE_DIR=/work/site -e NO_CRON=1 \
-  "$runner" bash /ops/init-server.sh lkfashionmart.invalid >/dev/null
-# Production requires storage settings at startup; use well-formed dummy values (nothing connects at boot).
-docker run --rm -v "$work:/work" "$runner" bash -c '
-  f=/work/etc/runtime.env
-  sed -i "s/^R2_ACCOUNT_ID=.*/R2_ACCOUNT_ID=0123456789abcdef0123456789abcdef/; s/^R2_ACCESS_KEY_ID=.*/R2_ACCESS_KEY_ID=dummy/; s/^R2_SECRET_ACCESS_KEY=.*/R2_SECRET_ACCESS_KEY=dummy/" $f
-  chown 61001:61001 $f; chmod 0400 $f'
-# The test runs as a normal user, so hand the state directory to it (production runs as root).
-docker run --rm -v "$work:/work" "$runner" chown -R "$(id -u):$(id -g)" /work/site
-pass "init-server.sh created secrets and certificates"
+# 1. Configuration as the GitHub deploy job sends it, written by render-config.sh
+#    (in a throwaway container, so no sudo is needed here).
+rand() { openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | cut -c1-32; }
+b64url() { openssl rand 32 | basenc --base64url -w0 | tr -d '='; }
+mkdir -p "$SITE_DIR/backups"
+cat > "$work/deploy.conf" <<CONF
+DOMAIN=lkfashionmart.invalid
+BETTER_AUTH_SECRET=$(b64url)
+ORDER_PII_ENCRYPTION_KEY=$(b64url)
+NEXT_SERVER_ACTIONS_ENCRYPTION_KEY=$(openssl rand -base64 32)
+POSTGRES_ADMIN_PASSWORD=$(rand)
+POSTGRES_MIGRATOR_PASSWORD=$(rand)
+POSTGRES_RUNTIME_PASSWORD=$(rand)
+REDIS_PASSWORD=$(rand)
+R2_ACCOUNT_ID=0123456789abcdef0123456789abcdef
+R2_ACCESS_KEY_ID=dummy
+R2_SECRET_ACCESS_KEY=dummy
+R2_BUCKET_NAME=lkfashionmart-media
+CONF
+render() { docker run --rm -v "$work:/work" -v "$OPS:/ops:ro" -e ETC_DIR=/work/etc "$runner" \
+  bash /ops/render-config.sh /work/deploy.conf >/dev/null; }
+render
+pass "render-config.sh wrote the configuration and certificates"
 
 # 2. First release: database, migrations, application.
 "$OPS/deploy.sh" "$(printf '0%.0s' {1..40})"
@@ -72,7 +84,8 @@ user_id="$(dc exec -T postgres psql -U lkfashionmart_admin -d lkfashionmart_prod
 dc run --rm -T migrate bootstrap-admin "$user_id" --reason "smoke test" | grep -q superadmin || fail "bootstrap-admin failed"
 pass "first superadmin bootstrap works"
 
-# 7. A second deploy of the same release is a safe no-op.
+# 7. Rendering again and redeploying the same release is a safe no-op.
+render
 "$OPS/deploy.sh" "$(printf '0%.0s' {1..40})" >/dev/null
 curl -fsS http://127.0.0.1:3100/api/health/ready >/dev/null || fail "unhealthy after redeploy"
 pass "redeploy is idempotent"

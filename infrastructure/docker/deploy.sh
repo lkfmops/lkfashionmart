@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Release a version that CI has published to the container registry.
+# Normally started by the GitHub deploy job (through lkfashionmart-deploy).
 #
-#   sudo ./deploy.sh <full-commit-sha>     pull, back up, migrate, restart, verify
+#   deploy.sh <full-commit-sha> [config]   write config, pull, back up, migrate, restart, verify
 #   sudo ./deploy.sh rollback              go back to the previous release
 #
 # Images are pinned by digest in release.env, so what runs is exactly what CI built.
@@ -62,7 +63,17 @@ if [[ "${1:-}" == rollback ]]; then
 fi
 
 commit="${1:-}"
-[[ "$commit" =~ ^[0-9a-f]{40}$ ]] || die "usage: deploy.sh <full 40-character commit sha> | rollback"
+[[ "$commit" =~ ^[0-9a-f]{40}$ ]] || die "usage: deploy.sh <full 40-character commit sha> [config] | rollback"
+config="${2:-}"
+registry_user=""; registry_token=""; domain=""
+if [[ -n "$config" ]]; then
+  step "Writing configuration from the GitHub environment"
+  "$OPS/render-config.sh" "$config"
+  registry_user="$(sed -n 's/^REGISTRY_USER=//p' "$config" | head -n1)"
+  registry_token="$(sed -n 's/^REGISTRY_TOKEN=//p' "$config" | head -n1)"
+  domain="$(sed -n 's/^DOMAIN=//p' "$config" | head -n1)"
+  rm -f "$config"
+fi
 
 resolve_image() { # <service> -> registry reference pinned by digest
   local ref="$REGISTRY/lkfashionmart-$1:$commit" revision digest
@@ -75,8 +86,13 @@ resolve_image() { # <service> -> registry reference pinned by digest
 }
 
 step "Pulling images for $commit"
+if [[ -n "$registry_token" ]]; then
+  # The deploy job's short-lived GitHub token; removed again right after pulling.
+  printf '%s' "$registry_token" | docker login ghcr.io -u "$registry_user" --password-stdin >/dev/null
+fi
 api_image="${DEPLOY_API_IMAGE:-$(resolve_image api)}"
 web_image="${DEPLOY_WEB_IMAGE:-$(resolve_image web)}"
+[[ -z "$registry_token" ]] || docker logout ghcr.io >/dev/null
 
 if [[ -f "$release_env" ]]; then cp -f "$release_env" "$previous_env"; fi
 write_release_env "$api_image" "$web_image"
@@ -86,13 +102,6 @@ status_of() { # run a check task and print its last line
   local out; out="$(task "$1" 2>"$SITE_DIR/.task.err")" || { cat "$SITE_DIR/.task.err" >&2; return 1; }
   printf '%s' "$out" | tail -n1
 }
-
-# The API refuses to start in production without storage credentials. Fail early and clearly.
-if [[ -r "$ETC_DIR/runtime.env" ]]; then
-  for name in R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET_NAME; do
-    grep -q "^$name=." "$ETC_DIR/runtime.env" || die "$name is empty in $ETC_DIR/runtime.env. Add the Cloudflare R2 values first."
-  done
-fi
 
 step "Starting database and cache"
 dc up -d --wait postgres redis
@@ -124,7 +133,7 @@ dc up -d --wait api web
 
 if [[ "${SKIP_PUBLIC_CHECK:-}" != 1 ]]; then
   step "Checking the public site"
-  origin="$(sed -n 's/^CLIENT_URL=//p' "$ETC_DIR/web.env" | head -n1)"
+  if [[ -n "$domain" ]]; then origin="https://$domain"; else origin="$(sed -n 's/^CLIENT_URL=//p' "$ETC_DIR/web.env" | head -n1)"; fi
   [[ -n "$origin" ]] || die "CLIENT_URL is missing from $ETC_DIR/web.env."
   for attempt in 1 2 3 4 5 6; do
     if curl -fsS --max-time 10 "$origin/api/health/ready" | grep -q '"status":"ok"'; then ok=1; break; fi

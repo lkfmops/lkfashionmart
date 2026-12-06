@@ -1,0 +1,124 @@
+name: Release
+
+# On every push to main: run CI, build the two images, test them end to end,
+# publish them to the GitHub container registry, then deploy them to the VPS
+# with the settings from the lkfashionmart-production environment.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  images:
+    needs: ci
+    # Only code on main may be published, even if the workflow is started by hand.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build images
+        run: |
+          set -euo pipefail
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          for target in api web; do
+            docker build \
+              --file infrastructure/docker/Dockerfile \
+              --target "$target" \
+              --build-arg COMMIT_SHA="$GITHUB_SHA" \
+              --label org.opencontainers.image.source="https://github.com/$GITHUB_REPOSITORY" \
+              --tag "ghcr.io/$owner/lkfashionmart-$target:$GITHUB_SHA" \
+              .
+          done
+
+      - name: Test the images end to end
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          infrastructure/docker/smoke-test.sh \
+            "ghcr.io/$owner/lkfashionmart-api:$GITHUB_SHA" \
+            "ghcr.io/$owner/lkfashionmart-web:$GITHUB_SHA"
+
+      - name: Publish images
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          echo "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          for target in api web; do
+            docker push "ghcr.io/$owner/lkfashionmart-$target:$GITHUB_SHA"
+          done
+
+  deploy:
+    needs: images
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment:
+      name: lkfashionmart-production
+      url: https://${{ vars.SITE_DOMAIN }}
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Deploy to the server
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DOMAIN: ${{ vars.SITE_DOMAIN }}
+          R2_BUCKET_NAME: ${{ vars.R2_BUCKET_NAME }}
+          GTM_CONTAINER_ID: ${{ vars.GTM_CONTAINER_ID }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          ORDER_PII_ENCRYPTION_KEY: ${{ secrets.ORDER_PII_ENCRYPTION_KEY }}
+          NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: ${{ secrets.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY }}
+          POSTGRES_ADMIN_PASSWORD: ${{ secrets.POSTGRES_ADMIN_PASSWORD }}
+          POSTGRES_MIGRATOR_PASSWORD: ${{ secrets.POSTGRES_MIGRATOR_PASSWORD }}
+          POSTGRES_RUNTIME_PASSWORD: ${{ secrets.POSTGRES_RUNTIME_PASSWORD }}
+          REDIS_PASSWORD: ${{ secrets.REDIS_PASSWORD }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          PATHAO_CLIENT_ID: ${{ secrets.PATHAO_CLIENT_ID }}
+          PATHAO_CLIENT_SECRET: ${{ secrets.PATHAO_CLIENT_SECRET }}
+          PATHAO_USERNAME: ${{ secrets.PATHAO_USERNAME }}
+          PATHAO_PASSWORD: ${{ secrets.PATHAO_PASSWORD }}
+          PATHAO_WEBHOOK_SECRET: ${{ secrets.PATHAO_WEBHOOK_SECRET }}
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          install -d -m 0700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 0600 ~/.ssh/deploy_key ~/.ssh/known_hosts
+          # The server's deploy key may only run the deploy entry point, which takes
+          # the commit as its argument and this configuration on stdin.
+          for name in DOMAIN BETTER_AUTH_SECRET ORDER_PII_ENCRYPTION_KEY NEXT_SERVER_ACTIONS_ENCRYPTION_KEY \
+            POSTGRES_ADMIN_PASSWORD POSTGRES_MIGRATOR_PASSWORD POSTGRES_RUNTIME_PASSWORD REDIS_PASSWORD \
+            R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET_NAME GTM_CONTAINER_ID \
+            PATHAO_CLIENT_ID PATHAO_CLIENT_SECRET PATHAO_USERNAME PATHAO_PASSWORD PATHAO_WEBHOOK_SECRET \
+            REGISTRY_USER REGISTRY_TOKEN; do
+            printf '%s=%s\n' "$name" "${!name}"
+          done | ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            "$DEPLOY_USER@$DEPLOY_HOST" "$GITHUB_SHA"
