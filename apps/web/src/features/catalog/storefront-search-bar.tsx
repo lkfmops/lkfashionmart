@@ -113,10 +113,10 @@ function StorefrontSearchForm({
       }
       className={cn("flex min-w-0 flex-1", className)}
     >
-      <InputGroup className="h-12 rounded-full !border-0 bg-muted !outline-none !ring-0 shadow-none focus-within:!border-0 focus-within:!outline-none focus-within:!ring-0 md:h-15 xl:h-8 2xl:h-10">
+      <InputGroup className="h-12 rounded-full !border-0 bg-muted !outline-none !ring-0 shadow-none focus-within:!border-0 focus-within:!outline-none focus-within:!ring-0">
         <InputGroupInput
           aria-label="Search products"
-          className="h-full px-3 text-base !outline-none !ring-0 placeholder:text-muted-foreground focus-visible:!outline-none focus-visible:!ring-0 md:px-5 md:text-xl xl:px-3 xl:text-xs 2xl:px-4 2xl:text-base"
+          className="h-full px-4 text-base !outline-none !ring-0 placeholder:text-muted-foreground focus-visible:!outline-none focus-visible:!ring-0"
           maxLength={MAX_CATALOG_SEARCH_LENGTH}
           name={search.trim() ? "search" : undefined}
           onChange={(event) => setSearch(event.currentTarget.value)}
@@ -137,7 +137,7 @@ function StorefrontSearchForm({
           >
             <SelectTrigger
               aria-label="Product category"
-              className="h-full w-28 shrink-0 rounded-none !border-x !border-y-0 !border-background bg-transparent px-3 text-sm text-muted-foreground shadow-none !outline-none !ring-0 focus-visible:!border-background focus-visible:!outline-none focus-visible:!ring-0 sm:w-44 sm:text-base md:w-48 md:text-xl xl:w-28 xl:px-2 xl:text-xs 2xl:w-36 2xl:px-3 2xl:text-base"
+              className="h-full w-28 shrink-0 rounded-none !border-x !border-y-0 !border-background bg-transparent px-3 text-sm text-muted-foreground shadow-none !outline-none !ring-0 focus-visible:!border-background focus-visible:!outline-none focus-visible:!ring-0 sm:w-44"
             >
               <SelectValue placeholder="Categories" />
             </SelectTrigger>
@@ -172,7 +172,7 @@ function SearchSubmitButton() {
     <InputGroupButton
       aria-label="Search"
       aria-busy={pending}
-      className="!mr-0 h-full w-12 rounded-r-full !outline-none !ring-0 focus-visible:!outline-none focus-visible:!ring-0 md:w-14 xl:w-10 2xl:w-12"
+      className="!mr-0 h-full w-12 rounded-r-full !outline-none !ring-0 focus-visible:!outline-none focus-visible:!ring-0"
       size="icon-sm"
       type="submit"
     >

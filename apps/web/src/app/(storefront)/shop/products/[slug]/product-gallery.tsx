@@ -4,7 +4,15 @@ import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import type { CatalogProductDetail } from "@lkfashionmart/contracts";
+import { Expand } from "lucide-react";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
+import { Button } from "@/components/ui/button";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import {
   Carousel,
   CarouselContent,
@@ -30,6 +38,7 @@ export function ProductGallery({
   const selectedColor = searchParams.get("color");
   const selectedSize = searchParams.get("size");
   const [api, setApi] = useState<CarouselApi>();
+  const [enlarged, setEnlarged] = useState(false);
   const matchingVariantIds = useMemo(
     () =>
       new Set(
@@ -144,7 +153,7 @@ export function ProductGallery({
       )}
       <Carousel
         aria-label={`${productName} product images`}
-        className="min-w-0 flex-1"
+        className="relative min-w-0 flex-1"
         opts={{ align: "start" }}
         setApi={setApi}
       >
@@ -188,7 +197,37 @@ export function ProductGallery({
         <span aria-atomic="true" aria-live="polite" className="sr-only">
           Image {selectedImageIndex + 1} of {visibleImages.length}
         </span>
+        <Button
+          aria-label={`View image ${selectedImageIndex + 1} full screen`}
+          className="absolute top-3 right-3 size-11 border-0 bg-background/85 text-foreground shadow hover:bg-background"
+          onClick={() => setEnlarged(true)}
+          type="button"
+          variant="outline"
+        >
+          <Expand aria-hidden="true" className="size-5" />
+        </Button>
       </Carousel>
+      <Sheet onOpenChange={setEnlarged} open={enlarged}>
+        <SheetContent
+          className="h-dvh max-h-dvh gap-0 p-0 data-[side=bottom]:h-dvh"
+          side="bottom"
+        >
+          <SheetTitle className="sr-only">{productName}</SheetTitle>
+          <SheetDescription className="sr-only">
+            {selectedImage.altText}. Pinch or use browser zoom to enlarge.
+          </SheetDescription>
+          <div className="relative min-h-0 flex-1 overflow-auto bg-background">
+            <Image
+              alt={selectedImage.altText}
+              className="object-contain"
+              fill
+              sizes="100vw"
+              src={selectedImage.detail.src}
+              unoptimized
+            />
+          </div>
+        </SheetContent>
+      </Sheet>
     </section>
   );
 }

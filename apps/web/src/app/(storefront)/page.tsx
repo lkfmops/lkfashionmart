@@ -69,7 +69,9 @@ export default async function Home({
     typeof query.audience === "string"
       ? CatalogAudienceSchema.safeParse(query.audience)
       : null;
-  const audience = audienceResult?.success ? audienceResult.data : "unisex";
+  // No audience selected means all audiences, so men's and women's arrivals
+  // are not hidden on a first visit.
+  const audience = audienceResult?.success ? audienceResult.data : undefined;
   const settingsPromise = getPublicStorefrontSettings();
   const [settings, newArrivals] = await Promise.all([
     settingsPromise,

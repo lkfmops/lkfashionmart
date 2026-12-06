@@ -453,6 +453,7 @@ test("staff manages reusable size guides and apparel products safely", async ({
   await page.unroute(productListPattern);
 
   await page.goto("/");
+  await page.getByRole("button", { name: "Open search" }).click();
   await chooseSelectOption(page, "Product category", "Clothing / T-shirts");
   const productFilters = page.locator('aside[aria-label="Product filters"]');
   const storefrontSearch = page.locator("header form").last();
@@ -493,12 +494,15 @@ test("staff manages reusable size guides and apparel products safely", async ({
   const mobileFilterSheet = page.getByRole("dialog", { name: "Filters" });
   await expect(mobileFilterSheet).toBeVisible();
   await mobileFilterSheet.getByRole("radio", { name: "Unisex" }).check();
-  await expect(page).toHaveURL(/audience=unisex/);
   await mobileFilterSheet.getByRole("checkbox", { name: "Black" }).check();
-  await expect(page).toHaveURL(/color=Black/);
   await mobileFilterSheet.getByRole("checkbox", { name: "S" }).check();
+  // Phone filters are applied together, not on every tap.
+  await expect(page).not.toHaveURL(/audience=unisex/);
+  await mobileFilterSheet.getByRole("button", { name: "Show results" }).click();
+  await expect(page).toHaveURL(/audience=unisex/);
+  await expect(page).toHaveURL(/color=Black/);
   await expect(page).toHaveURL(/size=S/);
-  await mobileFilterSheet.getByRole("button", { name: "Close" }).click();
+  await expect(page).toHaveURL(/search=LK\+Fashion\+Mart\+E2E/);
   await expect(mobileFilterSheet).not.toBeVisible();
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/admin/catalog/create");
@@ -578,13 +582,20 @@ test("staff manages reusable size guides and apparel products safely", async ({
   ).toBeVisible();
   await expect(page).toHaveURL(/color=Black/);
   await expect(page).toHaveURL(/size=S/);
-  await expect(page.getByRole("heading", { name: "Size guide" })).toBeVisible();
+  // The size guide opens from a control next to the size selector.
+  await page.getByRole("button", { name: "Size guide" }).click();
+  const sizeGuideSheet = page.getByRole("dialog", { name: "Size guide" });
+  await expect(sizeGuideSheet).toBeVisible();
   await expect(
-    page.getByRole("switch", { name: "Use centimeters" }),
+    sizeGuideSheet.getByRole("switch", { name: "Use centimeters" }),
   ).toHaveCount(0);
-  await expect(page.getByText("Chest", { exact: true })).toBeVisible();
-  await expect(page.getByText("20", { exact: true })).toBeVisible();
-  await expect(page.getByText("28", { exact: true })).toBeVisible();
+  await expect(
+    sizeGuideSheet.getByText("Chest", { exact: true }),
+  ).toBeVisible();
+  await expect(sizeGuideSheet.getByText("20", { exact: true })).toBeVisible();
+  await expect(sizeGuideSheet.getByText("28", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sizeGuideSheet).not.toBeVisible();
 
   await page.goto("/admin/catalog/create");
   await page

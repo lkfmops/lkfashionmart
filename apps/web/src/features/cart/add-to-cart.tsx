@@ -12,8 +12,11 @@ export function AddToCart({
   variantId,
   stickyPrice,
   onVariantRequired,
+  soldOut = false,
 }: {
   variantId: string | null;
+  /** The product, or the chosen color and size, has no stock. */
+  soldOut?: boolean;
   stickyPrice?: ReactNode;
   onVariantRequired?: () => void;
 }) {
@@ -32,7 +35,10 @@ export function AddToCart({
   const [isBuyingNow, setIsBuyingNow] = useState(false);
 
   async function addSelectedVariant() {
-    if (!variantId) return;
+    if (!variantId) {
+      onVariantRequired?.();
+      return;
+    }
     setStatus(null);
     const existingQuantity =
       cart.lines.find((line) => line.variantId === variantId)?.quantity ?? 0;
@@ -75,9 +81,14 @@ export function AddToCart({
     isBuyingNow ||
     isLoading ||
     (!isReady && !error) ||
-    (isReady && (!variantId || quantityLimitReached));
+    (isReady && (soldOut || quantityLimitReached));
   const buyNowDisabled =
-    isMutating || isBuyingNow || isLoading || !isReady || Boolean(error);
+    isMutating ||
+    isBuyingNow ||
+    isLoading ||
+    !isReady ||
+    Boolean(error) ||
+    soldOut;
 
   function renderCartButton() {
     return (
@@ -107,7 +118,7 @@ export function AddToCart({
                   : "Retry cart"
                 : quantityLimitReached
                   ? "Limit reached"
-                  : "Add to Cart"}
+                  : "Add to cart"}
           </>
         )}
       </Button>
@@ -124,7 +135,7 @@ export function AddToCart({
         type="button"
       >
         <ArrowRight aria-hidden="true" />
-        {isBuyingNow ? "Continuing…" : "Buy Now"}
+        {isBuyingNow ? "Continuing…" : "Buy now"}
       </Button>
     );
   }

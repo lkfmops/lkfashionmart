@@ -194,7 +194,13 @@ function MobileCatalogFilters({
   pathname,
   query,
 }: Omit<CatalogFiltersProps, "children"> & { activeFilterCount: number }) {
-  const [open, setOpen] = useState(false);
+  // The sheet stays open only for the URL it was opened on, so applying
+  // filters (a navigation) closes it without an effect.
+  const searchKey = useSearchParams().toString();
+  const [openForKey, setOpenForKey] = useState<string | null>(null);
+  const open = openForKey === searchKey;
+  const setOpen = (nextOpen: boolean) =>
+    setOpenForKey(nextOpen ? searchKey : null);
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
@@ -316,6 +322,9 @@ function FilterForm({
       ref={formRef}
       scroll={false}
       onChange={(event) => {
+        // On phones, choices are collected and applied with one button so
+        // each tap does not reload the results behind the sheet.
+        if (mobile) return;
         const target = event.target;
         if (
           target instanceof HTMLInputElement &&
@@ -340,20 +349,28 @@ function FilterForm({
           <PriceRangeFilter
             maxPriceBdt={selection.maxPriceBdt}
             minPriceBdt={selection.minPriceBdt}
-            onPriceCommit={submitPriceSelection}
-            onPriceChange={schedulePriceSubmit}
+            onPriceCommit={mobile ? () => {} : submitPriceSelection}
+            onPriceChange={mobile ? () => {} : schedulePriceSubmit}
             priceRange={options?.priceRange ?? null}
           />
           <FilterGroups options={options} selection={selection} />
         </div>
       </div>
-      {mobile
-        ? clearLink && (
-            <SheetFooter className="border-t border-border">
-              {clearLink}
-            </SheetFooter>
-          )
-        : null}
+      {mobile ? (
+        <SheetFooter className="flex-row items-center justify-between gap-4 border-t border-border">
+          {clearLink ?? <span />}
+          <Button
+            className="h-11 px-6"
+            onClick={(event) => {
+              const form = event.currentTarget.form;
+              if (form) syncSearchParam(form);
+            }}
+            type="submit"
+          >
+            Show results
+          </Button>
+        </SheetFooter>
+      ) : null}
     </Form>
   );
 }

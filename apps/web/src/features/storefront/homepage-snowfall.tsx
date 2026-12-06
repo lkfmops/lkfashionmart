@@ -9,6 +9,7 @@ export function HomepageSnowfall() {
   const [snowflakeImage, setSnowflakeImage] = useState<HTMLImageElement | null>(
     null,
   );
+  const [ended, setEnded] = useState(false);
 
   useEffect(() => {
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -32,18 +33,23 @@ export function HomepageSnowfall() {
     };
   }, [motionAllowed, snowflakeImage]);
 
-  if (!motionAllowed || !snowflakeImage) return null;
+  if (!motionAllowed || !snowflakeImage || ended) return null;
 
   return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-10">
+    // WCAG 2.2.2 allows automatic motion without a stop control only if it
+    // ends within five seconds: fade out from 4s to 5s, then unmount.
+    <div
+      aria-hidden="true"
+      className="pointer-events-none fixed inset-0 z-10 animate-out fade-out duration-1000 delay-4000 fill-mode-forwards"
+      onAnimationEnd={() => setEnded(true)}
+    >
       <Suspense fallback={null}>
         <Snowfall
           images={[snowflakeImage]}
-          opacity={[0.55, 0.9]}
+          opacity={[0.41, 0.68]}
           radius={[5, 15]}
           snowflakeCount={200}
           speed={[0.6, 1.4]}
-          style={{ opacity: 0.75 }}
           wind={[0, 2]}
         />
       </Suspense>

@@ -1173,6 +1173,7 @@ test("catalog operator configures a product through to storefront visibility", a
   await expect(
     page.getByRole("button", { name: "Show up to 4 columns" }),
   ).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Open search" }).click();
   await chooseSelectOption(
     page,
     "Product category",
@@ -1431,13 +1432,19 @@ test("catalog operator configures a product through to storefront visibility", a
   await expect(
     page.locator('header form[action="/shop"] input[name="size"]'),
   ).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Size guide" })).toBeVisible();
+  await page.getByRole("button", { name: "Size guide" }).click();
+  const sizeGuideSheet = page.getByRole("dialog", { name: "Size guide" });
+  await expect(sizeGuideSheet).toBeVisible();
   await expect(
-    page.getByRole("switch", { name: "Use centimeters" }),
+    sizeGuideSheet.getByRole("switch", { name: "Use centimeters" }),
   ).toHaveCount(0);
-  await expect(page.getByText("Chest", { exact: true })).toBeVisible();
-  await expect(page.getByText("20", { exact: true })).toBeVisible();
-  await expect(page.getByText("28", { exact: true })).toBeVisible();
+  await expect(
+    sizeGuideSheet.getByText("Chest", { exact: true }),
+  ).toBeVisible();
+  await expect(sizeGuideSheet.getByText("20", { exact: true })).toBeVisible();
+  await expect(sizeGuideSheet.getByText("28", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sizeGuideSheet).not.toBeVisible();
   await expect(page.getByText(skuSmall)).toHaveCount(0);
   await expect(page.getByText(skuMedium)).toHaveCount(0);
 

@@ -7,13 +7,14 @@ import type {
 import Image from "next/image";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { AddToCart } from "@/features/cart/add-to-cart";
+import { PurchaseAssurance } from "@/features/catalog/purchase-assurance";
 import { CURRENCY } from "@lkfashionmart/contracts";
 import { ProductPrice } from "@/features/catalog/product-price";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { sendEcommerceEvent } from "@/features/analytics/gtm-ecommerce";
 import { Badge } from "@/components/ui/badge";
-import { SizeGuideTable } from "./size-guide-table";
+import { SizeGuideSheet } from "./size-guide-table";
 
 type ProductVariant = CatalogProductDetail["variants"][number];
 
@@ -35,6 +36,7 @@ export function ProductPurchase({
   initialSize?: string;
 }) {
   const viewedItemKey = useRef<string | null>(null);
+  const [selectionRequested, setSelectionRequested] = useState(false);
   const variantOptionsRef = useRef<HTMLDivElement>(null);
   const searchParams = useSearchParams();
   const hasAnyStock = variants.some(({ inStock }) => inStock);
@@ -173,6 +175,7 @@ export function ProductPurchase({
   }
 
   function focusVariantOptions() {
+    setSelectionRequested(true);
     const options = variantOptionsRef.current;
     options?.scrollIntoView({ behavior: "smooth", block: "center" });
     options
@@ -230,21 +233,27 @@ export function ProductPurchase({
         )}
 
         {sizeOptions.length === 1 ? (
-          <p className="text-sm">
-            <span className="font-medium">Size:</span>{" "}
-            {isSizeInStock(sizeOptions[0]!) ? (
-              sizeOptions[0]
-            ) : (
-              <span className="text-muted-foreground/50 line-through">
-                {sizeOptions[0]}
-              </span>
-            )}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-x-4">
+            <p className="text-sm">
+              <span className="font-medium">Size:</span>{" "}
+              {isSizeInStock(sizeOptions[0]!) ? (
+                sizeOptions[0]
+              ) : (
+                <span className="text-muted-foreground/50 line-through">
+                  {sizeOptions[0]}
+                </span>
+              )}
+            </p>
+            {sizeGuide && <SizeGuideSheet sizeGuide={sizeGuide} />}
+          </div>
         ) : sizeOptions.length > 1 ? (
           <div className="space-y-2">
-            <p className="text-sm font-medium" id="size-options-label">
-              Size
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-x-4">
+              <p className="text-sm font-medium" id="size-options-label">
+                Size
+              </p>
+              {sizeGuide && <SizeGuideSheet sizeGuide={sizeGuide} />}
+            </div>
             <div
               aria-labelledby="size-options-label"
               className="flex flex-wrap gap-2"
@@ -288,7 +297,12 @@ export function ProductPurchase({
       </div>
 
       {selectionPrompt && (
-        <p className="text-sm text-muted-foreground">{selectionPrompt}</p>
+        <p
+          className={`text-sm ${selectionRequested ? "font-medium text-destructive" : "text-muted-foreground"}`}
+          role={selectionRequested ? "alert" : undefined}
+        >
+          {selectionPrompt}
+        </p>
       )}
       {hasAnyStock && selectedVariant && !selectedVariant.inStock && (
         <Badge variant="destructive">Stock out</Badge>
@@ -305,8 +319,12 @@ export function ProductPurchase({
             />
           ) : null
         }
+        soldOut={
+          !hasAnyStock || Boolean(selectedVariant && !selectedVariant.inStock)
+        }
         variantId={selectedVariant?.inStock ? selectedVariant.id : null}
       />
+      <PurchaseAssurance />
       {whatsappHref && (
         <a
           className={buttonVariants({
@@ -328,7 +346,6 @@ export function ProductPurchase({
           Order On WhatsApp
         </a>
       )}
-      {sizeGuide && <SizeGuideTable sizeGuide={sizeGuide} />}
     </div>
   );
 }

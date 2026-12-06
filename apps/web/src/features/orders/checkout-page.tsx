@@ -424,13 +424,6 @@ function SinglePageCheckout({
         {ready && (cart.lines.length > 0 || cart.combos.length > 0) && (
           <div className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,0.8fr)] lg:gap-12">
             <div className="grid content-start gap-8">
-              <CartQuote
-                cart={cart}
-                initialQuoteId={initialQuoteId}
-                mode="checkout"
-                onCurrentQuoteChange={receiveCurrentQuote}
-                onQuotePendingChange={setQuotePending}
-              />
               <form
                 className="grid content-start gap-5"
                 id="checkout-address-form"
@@ -514,6 +507,15 @@ function SinglePageCheckout({
                     </FieldError>
                   )}
                 </Field>
+              </form>
+              <div className="grid content-start gap-5">
+                <CartQuote
+                  cart={cart}
+                  initialQuoteId={initialQuoteId}
+                  mode="checkout"
+                  onCurrentQuoteChange={receiveCurrentQuote}
+                  onQuotePendingChange={setQuotePending}
+                />
                 <Field>
                   <FieldLabel htmlFor="checkout-doorstep-details">
                     Delivery address
@@ -523,6 +525,7 @@ function SinglePageCheckout({
                     </span>
                   </FieldLabel>
                   <Textarea
+                    form="checkout-address-form"
                     id="checkout-doorstep-details"
                     autoComplete="street-address"
                     maxLength={400}
@@ -542,7 +545,7 @@ function SinglePageCheckout({
                     </FieldError>
                   )}
                 </Field>
-              </form>
+              </div>
             </div>
             <CheckoutOrderSummary
               cart={cart}
@@ -573,9 +576,26 @@ function CheckoutOrderSummary({
   const removeCartLine = useCartStore((state) => state.removeLine);
   const setCartComboQuantity = useCartStore((state) => state.setComboQuantity);
   const removeCartCombo = useCartStore((state) => state.removeCombo);
+  const cartSubtotalBdt =
+    cart.lines.reduce(
+      (total, line) => total + line.product.unitPriceBdt * line.quantity,
+      0,
+    ) +
+    cart.combos.reduce(
+      (total, combo) => total + combo.unitPriceBdt * combo.quantity,
+      0,
+    );
   const hasUnavailableLines =
     cart.lines.some((line) => line.availability !== "available") ||
     cart.combos.some((combo) => combo.availability !== "available");
+  // A disabled button must say why it cannot be used yet.
+  const submitBlockedReason = isSubmitting
+    ? null
+    : hasUnavailableLines
+      ? "Remove unavailable items to place your order."
+      : !quote && !quotePending
+        ? "Choose your delivery area to see the total and place your order."
+        : null;
   return (
     <aside
       aria-label="Order summary"
@@ -802,13 +822,9 @@ function CheckoutOrderSummary({
         <div className="flex justify-between gap-4">
           <dt className="text-muted-foreground">Subtotal</dt>
           <dd>
-            {quote ? (
-              formatBdtPrice({ amountBdt: quote.merchandiseGrossBdt })
-            ) : (
-              <span className="text-muted-foreground">
-                {quotePending ? "Calculating…" : "Select location"}
-              </span>
-            )}
+            {formatBdtPrice({
+              amountBdt: quote ? quote.merchandiseGrossBdt : cartSubtotalBdt,
+            })}
           </dd>
         </div>
         <div className="flex justify-between gap-4">
@@ -818,7 +834,7 @@ function CheckoutOrderSummary({
               formatBdtPrice({ amountBdt: quote.delivery.grossAmountBdt })
             ) : (
               <span className="text-muted-foreground">
-                {quotePending ? "Calculating…" : "Select location"}
+                {quotePending ? "Calculating…" : "Choose your area"}
               </span>
             )}
           </dd>
@@ -835,6 +851,9 @@ function CheckoutOrderSummary({
         </div>
       </dl>
       <Button
+        aria-describedby={
+          submitBlockedReason ? "checkout-submit-reason" : undefined
+        }
         className="mt-5 w-full"
         disabled={
           !quote || isSubmitting || isCartMutating || hasUnavailableLines
@@ -845,6 +864,14 @@ function CheckoutOrderSummary({
       >
         {isSubmitting ? "Placing COD order…" : "Place COD order"}
       </Button>
+      {submitBlockedReason && (
+        <p
+          className="mt-2 text-sm text-muted-foreground"
+          id="checkout-submit-reason"
+        >
+          {submitBlockedReason}
+        </p>
+      )}
     </aside>
   );
 }

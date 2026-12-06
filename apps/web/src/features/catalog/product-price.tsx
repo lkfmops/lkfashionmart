@@ -22,7 +22,7 @@ export function ProductPrice({
         className={
           size === "prominent"
             ? "text-xl font-semibold tracking-tight text-primary"
-            : "text-xs font-medium text-primary"
+            : "text-sm font-semibold text-primary"
         }
       >
         {startingAt ? "From " : ""}
@@ -33,7 +33,7 @@ export function ProductPrice({
           className={
             size === "prominent"
               ? "inline-flex items-baseline gap-1 text-sm text-muted-foreground"
-              : "inline-flex items-baseline gap-1 text-xs text-muted-foreground"
+              : "inline-flex items-baseline gap-1 text-sm text-muted-foreground"
           }
         >
           <del>{formatBdtPrice(compareAtPrice)}</del>

@@ -31,6 +31,7 @@ import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
 import { useCartSheet, useCartStore } from "@/features/cart/cart-provider";
 import { ProductPrice } from "@/features/catalog/product-price";
 import { SizeGuideTable } from "./size-guide-table";
+import { PurchaseAssurance } from "@/features/catalog/purchase-assurance";
 
 function ComboQuantityControls({
   componentName,
@@ -847,8 +848,10 @@ export function ComboPurchase({
           {isLoading ? "Loading your cart…" : "Retry cart load"}
         </Button>
       )}
+      <PurchaseAssurance />
       {sizeGuide && (
-        <div className="border-t border-border pt-5">
+        <div className="space-y-2 border-t border-border pt-5">
+          <h3 className="text-sm font-medium">Size guide</h3>
           <SizeGuideTable sizeGuide={sizeGuide} />
         </div>
       )}

@@ -87,7 +87,7 @@ export function ProductCard({
           className="group/link rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           href={href}
         >
-          <Heading className="line-clamp-2 text-xs font-medium uppercase leading-5 tracking-wide text-foreground group-hover/link:text-primary">
+          <Heading className="line-clamp-2 text-sm font-medium leading-5 text-foreground group-hover/link:text-primary">
             {product.name}
           </Heading>
           {product.productType === "combo" && (

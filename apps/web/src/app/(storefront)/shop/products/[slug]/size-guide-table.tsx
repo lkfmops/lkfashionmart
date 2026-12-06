@@ -21,7 +21,49 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { catalogMeasurementLabels } from "@/features/catalog/size-guide-labels";
-import { CircleHelp } from "lucide-react";
+import { CircleHelp, Ruler } from "lucide-react";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
+
+/**
+ * A "Size guide" control placed next to the size selector. It opens the chart
+ * in a side sheet so shoppers can compare sizes without leaving the options.
+ */
+export function SizeGuideSheet({ sizeGuide }: { sizeGuide: CatalogSizeGuide }) {
+  return (
+    <Sheet>
+      <SheetTrigger
+        render={
+          <Button
+            className="min-h-11 px-2 text-sm underline-offset-4 hover:underline"
+            type="button"
+            variant="link"
+          >
+            <Ruler aria-hidden="true" />
+            Size guide
+          </Button>
+        }
+      />
+      <SheetContent className="w-full gap-0 overflow-y-auto p-0 data-[side=right]:sm:max-w-lg">
+        <SheetHeader className="border-b border-border p-6 pr-14">
+          <SheetTitle>Size guide</SheetTitle>
+          <SheetDescription>
+            Compare measurements to find your size.
+          </SheetDescription>
+        </SheetHeader>
+        <div className="p-6">
+          <SizeGuideTable sizeGuide={sizeGuide} />
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
 
 export function SizeGuideTable({ sizeGuide }: { sizeGuide: CatalogSizeGuide }) {
   const configuredMeasurementKeys = new Set(
@@ -33,7 +75,6 @@ export function SizeGuideTable({ sizeGuide }: { sizeGuide: CatalogSizeGuide }) {
 
   return (
     <div className="space-y-2">
-      <h3 className="text-sm font-medium">Size guide</h3>
       <div className="overflow-hidden rounded-lg border border-border">
         <Table
           aria-describedby="size-guide-measurement-basis"

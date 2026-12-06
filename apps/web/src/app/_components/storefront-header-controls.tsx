@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, Suspense } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { Menu, Phone, Search, Truck } from "lucide-react";
+import { Menu, Phone, Search, Truck, UserRound } from "lucide-react";
 import type {
   CatalogCategoryOption,
   PublicStorefrontSettings,
@@ -22,20 +22,29 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { CartSheet } from "@/features/cart/cart-sheet";
 import { StorefrontSearchBar } from "@/features/catalog/storefront-search-bar";
 
-type MobileStorefrontControlsProps = {
+type StorefrontHeaderControlsProps = {
   categories: CatalogCategoryOption[];
   headerNavigation: PublicStorefrontSettings["headerNavigation"];
   siteName: string;
   supportPhone: string | null;
 };
 
-export function MobileStorefrontControls({
+export function StorefrontHeaderControls({
   categories,
   headerNavigation,
   siteName,
   supportPhone,
-}: MobileStorefrontControlsProps) {
+}: StorefrontHeaderControlsProps) {
   const [searchOpen, setSearchOpen] = useState(false);
+
+  useEffect(() => {
+    if (!searchOpen) return;
+    document
+      .querySelector<HTMLInputElement>(
+        '#storefront-search input[type="search"]',
+      )
+      ?.focus();
+  }, [searchOpen]);
 
   return (
     <>
@@ -43,12 +52,13 @@ export function MobileStorefrontControls({
         <SheetTrigger
           aria-label="Open navigation menu"
           className={buttonVariants({
-            className: "col-start-1 row-start-1 xl:hidden",
+            className:
+              "col-start-1 row-start-1 size-11 justify-self-start lg:hidden",
             size: "icon",
             variant: "ghost",
           })}
         >
-          <Menu aria-hidden="true" />
+          <Menu aria-hidden="true" className="size-6" />
         </SheetTrigger>
 
         <SheetContent className="gap-0 overflow-y-auto" side="left">
@@ -117,34 +127,47 @@ export function MobileStorefrontControls({
         </SheetContent>
       </Sheet>
 
-      <div className="col-start-3 row-start-1 flex items-center justify-self-end gap-1 xl:col-start-3 xl:gap-5 2xl:col-start-4">
-        <CartSheet />
+      <div className="col-start-3 row-start-1 flex items-center justify-self-end gap-1 lg:gap-3">
         <Button
-          aria-controls="mobile-storefront-search"
+          aria-controls="storefront-search"
           aria-expanded={searchOpen}
           aria-label={searchOpen ? "Close search" : "Open search"}
-          className="xl:hidden"
+          className="size-11"
           onClick={() => setSearchOpen((open) => !open)}
           size="icon"
           type="button"
           variant="ghost"
         >
-          <Search aria-hidden="true" />
+          <Search aria-hidden="true" className="size-7" />
         </Button>
+        <Link
+          aria-label="Account"
+          className={buttonVariants({
+            className: "size-11",
+            size: "icon",
+            variant: "ghost",
+          })}
+          href="/account"
+        >
+          <UserRound aria-hidden="true" className="size-7" />
+        </Link>
+        <CartSheet />
       </div>
 
       <div
-        className="col-span-3 row-start-2 min-w-0 pb-2 xl:hidden"
+        className="col-span-3 row-start-2 min-w-0 pb-3"
         hidden={!searchOpen}
-        id="mobile-storefront-search"
+        id="storefront-search"
       >
-        <Suspense
-          fallback={
-            <Skeleton aria-hidden="true" className="h-12 rounded-full" />
-          }
-        >
-          <StorefrontSearchBar categories={categories} className="w-full" />
-        </Suspense>
+        <div className="mx-auto max-w-2xl">
+          <Suspense
+            fallback={
+              <Skeleton aria-hidden="true" className="h-12 rounded-full" />
+            }
+          >
+            <StorefrontSearchBar categories={categories} className="w-full" />
+          </Suspense>
+        </div>
       </div>
     </>
   );

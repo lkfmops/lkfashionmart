@@ -6,7 +6,8 @@ import type {
 import { Heading } from "@/components/ui/heading";
 import { ProductCard } from "@/features/catalog/product-card";
 
-const audiences: { value: CatalogAudience; label: string }[] = [
+const audiences: { value: CatalogAudience | undefined; label: string }[] = [
+  { value: undefined, label: "All" },
   { value: "unisex", label: "Unisex" },
   { value: "men", label: "Men" },
   { value: "women", label: "Women" },
@@ -17,7 +18,7 @@ export function NewArrivalsSection({
   products,
   unavailable = false,
 }: {
-  audience: CatalogAudience;
+  audience: CatalogAudience | undefined;
   products: CatalogPublishedProductListItem[];
   unavailable?: boolean;
 }) {
@@ -49,8 +50,8 @@ export function NewArrivalsSection({
                   ? "border-primary bg-primary text-primary-foreground"
                   : "border-input bg-background text-foreground hover:border-primary hover:text-primary"
               }`}
-              href={`/?audience=${value}`}
-              key={value}
+              href={value ? `/?audience=${value}` : "/"}
+              key={label}
               prefetch={false}
               scroll={false}
             >
@@ -78,7 +79,9 @@ export function NewArrivalsSection({
         >
           {unavailable
             ? "New arrivals are temporarily unavailable. Please try again shortly."
-            : "No new arrivals are available for this audience yet."}
+            : audience
+              ? "No new arrivals are available for this audience yet."
+              : "No new arrivals are available yet."}
         </p>
       )}
     </section>
