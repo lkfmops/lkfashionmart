@@ -442,7 +442,7 @@ Host github-lkfashionmart
 EOF
 chmod 600 /root/.ssh/config
 git clone --filter=blob:none --sparse git@github-lkfashionmart:lkfmops/lkfashionmart.git /srv/sites/lkfashionmart/repo
-git -C /srv/sites/lkfashionmart/repo sparse-checkout set infrastructure/docker
+git -C /srv/sites/lkfashionmart/repo sparse-checkout set --no-cone '/infrastructure/docker/'
 ```
 
 Accept GitHub's host key only if it matches the fingerprint GitHub publishes
