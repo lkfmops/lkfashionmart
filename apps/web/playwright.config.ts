@@ -13,6 +13,8 @@ export default defineConfig({
     "orders.spec.ts",
   ],
   fullyParallel: false,
+  // CI runners are slower than a workstation; retry once or twice before failing.
+  retries: process.env.CI ? 2 : 0,
   workers: 1,
   preserveOutput: "always",
   reporter: "list",

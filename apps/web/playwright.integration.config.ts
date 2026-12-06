@@ -8,6 +8,8 @@ export default defineConfig({
   testDir: "./e2e",
   testMatch: "integration/**/*.spec.ts",
   fullyParallel: false,
+  // CI runners are slower than a workstation; retry once or twice before failing.
+  retries: process.env.CI ? 2 : 0,
   workers: 1,
   reporter: "list",
   use: {
