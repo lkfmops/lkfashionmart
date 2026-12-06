@@ -412,7 +412,7 @@ internet. Check afterwards that the other site still works.
 ### Step 2: Get the server files from GitHub (once, on the server)
 
 The server reads the repository with a **deploy key**: a read-only SSH key that
-works for this one repository only. Nothing is copied from your own computer.
+works for this one repository only.
 
 1. Create the key on the server:
 
