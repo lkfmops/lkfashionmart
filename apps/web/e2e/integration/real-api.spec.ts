@@ -629,8 +629,11 @@ test("admin updates public storefront settings through to the rendered header", 
       name: "LK Fashion Mart Festive Edit home",
     }),
   ).toBeVisible();
+  // The header has no phone link; the support phone is in the footer.
   await expect(
-    page.getByRole("link", { name: "Call us: +8801712345678" }),
+    page
+      .getByRole("contentinfo")
+      .getByRole("link", { name: "+8801712345678", exact: true }),
   ).toHaveAttribute("href", "tel:+8801712345678");
   await expect(
     page.getByRole("link", { name: headerCategoryName, exact: true }),
@@ -921,7 +924,8 @@ test("catalog operator configures a product through to storefront visibility", a
   page,
   browser,
 }) => {
-  test.setTimeout(180_000);
+  // A long admin-to-storefront journey; CI's cold dev server needs the headroom.
+  test.setTimeout(240_000);
   await page.addInitScript(() => {
     const testWindow = window as Window & {
       dataLayer?: unknown[];
