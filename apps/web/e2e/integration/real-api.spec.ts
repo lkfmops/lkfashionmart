@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, Request } from "@playwright/test";
 import { chooseSelectOption } from "../select";
 
 async function openRowActions(page: Page, row: Locator) {
@@ -1528,7 +1528,6 @@ test("catalog operator configures a product through to storefront visibility", a
   await expect(page.getByRole("link", { name: productName })).toBeVisible();
 
   const quoteSection = page.getByRole("region", { name: "Delivery and quote" });
-  await chooseSelectOption(page, "Division", "ঢাকা বিভাগ");
   await chooseSelectOption(page, "District", "ঢাকা জেলা");
   const quoteRequestPromise = page.waitForRequest(
     (request) =>
@@ -1551,7 +1550,6 @@ test("catalog operator configures a product through to storefront visibility", a
   ).toBeVisible();
   await expect(quoteSection.getByText("৳80", { exact: true })).toBeVisible();
 
-  await chooseSelectOption(page, "Division", "চট্টগ্রাম বিভাগ");
   await chooseSelectOption(page, "District", "চট্টগ্রাম জেলা");
   await expect(
     quoteSection.getByRole("heading", { name: "Delivery quote" }),
@@ -1559,7 +1557,6 @@ test("catalog operator configures a product through to storefront visibility", a
   await expect(
     quoteSection.getByRole("button", { name: "Get delivery quote" }),
   ).toBeVisible();
-  await chooseSelectOption(page, "Division", "ঢাকা বিভাগ");
   await chooseSelectOption(page, "District", "ঢাকা জেলা");
   await quoteSection
     .getByRole("button", { name: "Get delivery quote" })
@@ -1601,7 +1598,7 @@ test("catalog operator configures a product through to storefront visibility", a
   await page.getByRole("button", { name: "Buy Now" }).click();
   await expect(page).toHaveURL(/\/checkout$/);
   await expect(
-    page.getByRole("heading", { name: "Delivery location" }),
+    page.getByRole("heading", { name: "Delivery", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Order summary" }),
@@ -1615,13 +1612,12 @@ test("catalog operator configures a product through to storefront visibility", a
       response.request().method() === "POST" &&
       response.url().endsWith("/api/v1/quotes"),
   );
-  await chooseSelectOption(page, "Division", "ঢাকা বিভাগ");
   await chooseSelectOption(page, "District", "ঢাকা জেলা");
   const directQuoteResponse = await directQuoteResponsePromise;
   expect(directQuoteResponse.status()).toBe(201);
   const directQuote = await directQuoteResponse.json();
   await expect(
-    directCheckoutSummary.getByRole("button", { name: "Place COD order" }),
+    directCheckoutSummary.getByRole("button", { name: /^Place order/ }),
   ).toBeVisible();
   await expect(page.getByLabel("Full name")).toBeVisible();
   await expect(
@@ -1630,6 +1626,35 @@ test("catalog operator configures a product through to storefront visibility", a
       { exact: true },
     ),
   ).toBeVisible();
+  // Changing the quantity starts a new quote while a status check marks the
+  // old quote stale. The slower new quote must still settle the total instead
+  // of leaving checkout on "Calculating…".
+  const slowQuotes = "**/api/v1/quotes";
+  await page.route(slowQuotes, async (route) => {
+    if (route.request().method() === "POST") {
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+    }
+    await route.continue();
+  });
+  for (const action of ["Increase", "Decrease"]) {
+    const requoteResponsePromise = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        response.url().endsWith("/api/v1/quotes"),
+    );
+    await directCheckoutSummary
+      .getByRole("button", {
+        name: `${action} quantity for ${productName}, Black, S`,
+      })
+      .click();
+    const requote = await (await requoteResponsePromise).json();
+    await expect(
+      directCheckoutSummary.getByRole("button", {
+        name: `Place order · ৳${Number(requote.totalBdt).toLocaleString("en-BD")}`,
+      }),
+    ).toBeVisible();
+  }
+  await page.unroute(slowQuotes);
   const browserStorage = await page.evaluate(() =>
     JSON.stringify({
       local: Object.fromEntries(
@@ -1650,7 +1675,6 @@ test("catalog operator configures a product through to storefront visibility", a
   expect(browserStorage.toLowerCase()).not.toContain("cart");
 
   await page.goto("/cart");
-  await chooseSelectOption(page, "Division", "ঢাকা বিভাগ");
   await chooseSelectOption(page, "District", "ঢাকা জেলা");
   const guestQuoteResponsePromise = page.waitForResponse(
     (response) =>
@@ -1694,7 +1718,6 @@ test("catalog operator configures a product through to storefront visibility", a
     ).status(),
   ).toBe(404);
 
-  await chooseSelectOption(page, "Division", "ঢাকা বিভাগ");
   await chooseSelectOption(page, "District", "ঢাকা জেলা");
   const customerQuoteResponsePromise = page.waitForResponse(
     (response) =>
@@ -1711,12 +1734,28 @@ test("catalog operator configures a product through to storefront visibility", a
   ).toBeVisible();
   await expect(quoteSection.getByText("৳80", { exact: true })).toBeVisible();
 
+  const customerQuote = await customerQuoteResponse.json();
+  const checkoutQuoteRequests: string[] = [];
+  const recordQuoteRequest = (request: Request) => {
+    if (request.method() === "POST" && request.url().endsWith("/api/v1/quotes"))
+      checkoutQuoteRequests.push(request.url());
+  };
+  page.on("request", recordQuoteRequest);
   await quoteSection
     .getByRole("link", { name: "Continue to checkout" })
     .click();
   await expect(
     page.getByRole("heading", { name: "Checkout", level: 1 }),
   ).toBeVisible();
+  // Checkout reuses the cart page's quote instead of requesting a new one.
+  await expect(
+    page.getByRole("button", {
+      name: `Place order · ৳${Number(customerQuote.totalBdt).toLocaleString("en-BD")}`,
+    }),
+  ).toBeVisible();
+  page.off("request", recordQuoteRequest);
+  expect(checkoutQuoteRequests).toEqual([]);
+  expect(new URL(page.url()).searchParams.get("quote")).toBe(customerQuote.id);
   await page.getByLabel("Full name").fill("Integration Customer");
   await page.getByLabel("Mobile number").fill("01712345678");
   await page
@@ -1737,7 +1776,7 @@ test("catalog operator configures a product through to storefront visibility", a
     createdOrderId = (await response.json()).id as string;
     await route.abort("connectionreset");
   });
-  await page.getByRole("button", { name: "Place COD order" }).click();
+  await page.getByRole("button", { name: /^Place order/ }).click();
   await expect.poll(() => checkoutRequestAborted).toBe(true);
   await expect(page.locator("form").getByRole("alert")).toBeVisible();
   expect(checkoutRequestAborted).toBe(true);
@@ -2192,7 +2231,6 @@ test("catalog operator configures a product through to storefront visibility", a
   const guestQuoteSection = page.getByRole("region", {
     name: "Delivery and quote",
   });
-  await chooseSelectOption(page, "Division", "ঢাকা বিভাগ");
   await chooseSelectOption(page, "District", "ঢাকা জেলা");
   await guestQuoteSection
     .getByRole("button", { name: "Get delivery quote" })
@@ -2208,7 +2246,7 @@ test("catalog operator configures a product through to storefront visibility", a
   await page
     .getByLabel("Delivery address")
     .fill("House 8, Road 3, near the market");
-  await page.getByRole("button", { name: "Place COD order" }).click();
+  await page.getByRole("button", { name: /^Place order/ }).click();
   await expect(page).toHaveURL(/\/orders\/[0-9a-f-]{36}$/i);
   const guestOrderUrl = page.url();
   expect(guestOrderUrl).not.toMatch(/token|credential|access/i);

@@ -53,11 +53,12 @@ import {
   readApiErrorResponse,
 } from "@/lib/api-error-response";
 import { hasDirtyFieldsExcept } from "@/lib/form-dirty-state";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
-import { Trash2 } from "lucide-react";
+import { ImageOff, Trash2 } from "lucide-react";
 import {
   Field,
   FieldDescription,
@@ -137,7 +138,7 @@ export function CatalogManager({
     setError,
     setValue,
     reset,
-    formState: { errors, isSubmitting, dirtyFields },
+    formState: { errors, isSubmitting, dirtyFields, submitCount },
   } = useForm<ProductForm, unknown, ProductSubmission>({
     resolver: zodResolver(productFormSchema),
     defaultValues: initialProduct
@@ -198,6 +199,13 @@ export function CatalogManager({
     dirtyFields.comboComponents,
   );
   const slugError = errors.slug?.message;
+  // List-level errors sit on `.root` when the list has rows, but on the list
+  // itself when it is empty, which is exactly when "add an item" errors fire.
+  const comboComponentsError =
+    errors.comboComponents?.root?.message ?? errors.comboComponents?.message;
+  const variantsError =
+    errors.variants?.root?.message ?? errors.variants?.message;
+  const hasFieldErrors = Object.keys(errors).length > 0;
   const [formErrorMessage, setFormErrorMessage] = useState<string | null>(null);
   const comboItemCountIsLocked = Boolean(initialProduct?.combo);
   const fixedComboCountMismatch = Boolean(
@@ -233,6 +241,7 @@ export function CatalogManager({
       initialProduct?.combo?.components.map((component) => ({
         id: component.productId,
         name: component.productName,
+        thumbnail: component.thumbnails?.[0] ?? null,
         variants: component.variants.map((variant) => ({
           id: variant.variantId,
           color: variant.color,
@@ -1126,13 +1135,31 @@ export function CatalogManager({
                                 key={candidate.id}
                                 role="listitem"
                               >
-                                <div>
-                                  <p className="font-medium">
-                                    {candidate.name}
-                                  </p>
-                                  <p className="text-sm text-muted-foreground">
-                                    {describeComboCandidate(candidate)}
-                                  </p>
+                                <div className="flex min-w-0 items-center gap-3">
+                                  <div className="relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-muted">
+                                    {candidate.thumbnail ? (
+                                      <Image
+                                        alt=""
+                                        className="object-cover"
+                                        fill
+                                        sizes="48px"
+                                        src={candidate.thumbnail.card.src}
+                                      />
+                                    ) : (
+                                      <ImageOff
+                                        aria-hidden="true"
+                                        className="size-4 text-muted-foreground"
+                                      />
+                                    )}
+                                  </div>
+                                  <div className="min-w-0">
+                                    <p className="font-medium">
+                                      {candidate.name}
+                                    </p>
+                                    <p className="text-sm text-muted-foreground">
+                                      {describeComboCandidate(candidate)}
+                                    </p>
+                                  </div>
                                 </div>
                                 <Button
                                   aria-label={
@@ -1289,10 +1316,8 @@ export function CatalogManager({
                           </div>
                         );
                       })}
-                      {errors.comboComponents?.root?.message && (
-                        <FieldError>
-                          {errors.comboComponents.root.message}
-                        </FieldError>
+                      {comboComponentsError && (
+                        <FieldError>{comboComponentsError}</FieldError>
                       )}
                       {comboCandidateSearch.trim() &&
                         matchingComboCandidates.length === 0 &&
@@ -1479,9 +1504,7 @@ export function CatalogManager({
                     <section
                       aria-labelledby="product-variants-heading"
                       aria-describedby={
-                        errors.variants?.root
-                          ? "product-variants-error"
-                          : undefined
+                        variantsError ? "product-variants-error" : undefined
                       }
                       className="space-y-3 rounded-xl border border-border p-4"
                     >
@@ -1740,9 +1763,9 @@ export function CatalogManager({
                           BDT amounts.
                         </FieldDescription>
                       )}
-                      {errors.variants?.root?.message && (
+                      {variantsError && (
                         <FieldError id="product-variants-error">
-                          {errors.variants.root.message}
+                          {variantsError}
                         </FieldError>
                       )}
                     </section>
@@ -1876,6 +1899,11 @@ export function CatalogManager({
                   </FieldDescription>
                 )}
 
+                {submitCount > 0 && hasFieldErrors && !isSubmitting && (
+                  <p className="text-sm text-destructive" role="alert">
+                    Some fields need attention. Check the messages above.
+                  </p>
+                )}
                 {formErrorMessage && (
                   <p
                     className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"

@@ -346,6 +346,20 @@ test("staff manages reusable size guides and apparel products safely", async ({
   await expect(
     page.getByText("Delivery & returns", { exact: true }),
   ).toHaveCount(0);
+  // WhatsApp opens the support chat with the product and a link back to it.
+  const productWhatsapp = new URL(
+    (await page
+      .getByRole("link", { name: /On WhatsApp$/ })
+      .getAttribute("href"))!,
+  );
+  expect(`${productWhatsapp.origin}${productWhatsapp.pathname}`).toBe(
+    "https://wa.me/8801712345678",
+  );
+  const productMessage = productWhatsapp.searchParams.get("text")!;
+  expect(productMessage).toContain("LK Fashion Mart E2E Tee");
+  expect(productMessage).toContain(
+    "http://localhost:3000/shop/products/lkfashionmart-e2e-tee",
+  );
 
   await page.goto("/admin/catalog");
   const managedProducts = page.getByRole("main");
@@ -912,7 +926,7 @@ test("staff manages reusable size guides and apparel products safely", async ({
   ).toBeVisible();
 });
 
-test("combo option selections stay saved per color and the cart receives the chosen variants", async ({
+test("combo items are chosen one card at a time and the cart receives the chosen variants", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -928,54 +942,82 @@ test("combo option selections stay saved per color and the cart receives the cho
   expect((await cartLoaded).status()).toBe(200);
   await expect(page.getByText("Preparing your cart…")).toHaveCount(0);
   await expect(page.getByText("Loading your cart…")).toHaveCount(0);
-  const colors = page.getByRole("group", { name: /^Color/ });
-  await colors.getByRole("button", { name: "Choose color Navy" }).click();
-  const fullZip = page.getByRole("region", { name: "Full Zip Jacket" });
-  const sizeGrid = fullZip.locator(".grid").first();
-  const visibleColumnCount = () =>
-    sizeGrid.evaluate(
-      (element) =>
-        getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/)
-          .length,
-    );
-  await expect.poll(visibleColumnCount).toBe(2);
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await expect.poll(visibleColumnCount).toBe(4);
-  await page.setViewportSize({ width: 390, height: 844 });
-  const navyAdd = fullZip.getByRole("button", {
-    name: "Add one Full Zip Jacket Navy size M",
+
+  const firstItem = page.getByRole("region", { name: "Item 1 of 2" });
+  const secondItem = page.getByRole("region", { name: "Item 2 of 2" });
+  // Each color is its own product in the catalog, but every item shows one
+  // style with that style's colors only, one of each product by default.
+  await expect(firstItem.getByText("Full Zip Jacket - Navy")).toBeVisible();
+  await expect(secondItem.getByText("Half Zip Jacket - Black")).toBeVisible();
+  const firstItemColors = firstItem.getByRole("group", {
+    name: "Color for item 1",
   });
-  await navyAdd.click();
-  const navyRemove = fullZip.getByRole("button", {
-    name: "Remove one Full Zip Jacket Navy size M",
+  const secondItemColors = secondItem.getByRole("group", {
+    name: "Color for item 2",
   });
-  await expect(navyRemove).toBeEnabled();
-  await colors.getByRole("button", { name: "Choose color Olive" }).click();
-  const halfZip = page.getByRole("region", { name: "Half Zip Jacket" });
-  const oliveAdd = halfZip.getByRole("button", {
-    name: "Add one Half Zip Jacket Olive size L",
-  });
-  await oliveAdd.click();
+  // Colors are photo swatches when every color has its own product photo.
+  await expect(firstItemColors.locator("img")).toHaveCount(2);
   await expect(
-    halfZip.getByRole("button", {
-      name: "Remove one Half Zip Jacket Olive size L",
-    }),
-  ).toBeEnabled();
-  await expect(page.getByText("2 of 2 selected")).toBeVisible();
+    firstItemColors.getByRole("button", { name: "Navy" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  const firstItemSizes = firstItem.getByRole("group", {
+    name: "Size for item 1",
+  });
+  const secondItemSizes = secondItem.getByRole("group", {
+    name: "Size for item 2",
+  });
+  // Each preselected color comes only in M, so the set starts complete.
+  await expect(firstItemSizes.locator('[aria-pressed="true"]')).toHaveText("M");
+  await expect(secondItemSizes.locator('[aria-pressed="true"]')).toHaveText(
+    "M",
+  );
+  // The original price comes first, with no "Save" line.
+  await expect(page.getByText(/^Save /)).toHaveCount(0);
+  await expect(page.getByRole("deletion").first()).toHaveText("৳4,300");
+
+  // Each item's size can change on its own and moves to a color in that size.
+  await secondItemSizes.getByRole("button", { name: "L", exact: true }).click();
   await expect(
-    colors.getByRole("button", { name: "Choose color Olive, 1 selected" }),
-  ).toBeVisible();
-  await colors
-    .getByRole("button", { name: "Choose color Navy, 1 selected" })
+    secondItemColors.getByRole("button", { name: "Olive" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    secondItemColors.getByRole("button", { name: "Black" }),
+  ).toBeDisabled();
+  await expect(firstItemSizes.locator('[aria-pressed="true"]')).toHaveText("M");
+  await expect(page.getByText(/^Choose a (size|color) for /)).toHaveCount(0);
+
+  // "Change" lets an item repeat a product: two full-zips in different sizes.
+  await secondItem
+    .getByRole("combobox", { name: "Change product for item 2" })
     .click();
-  await expect(navyRemove).toBeEnabled();
-  await navyRemove.click();
-  await expect(page.getByText("1 of 2 selected")).toBeVisible();
-  await navyAdd.click();
-  await expect(page.getByText("2 of 2 selected")).toBeVisible();
-  await colors
-    .getByRole("button", { name: "Choose color Olive, 1 selected" })
+  await page
+    .getByRole("option", { name: "Full Zip Jacket", exact: true })
     .click();
+  await expect(secondItem.getByText("Full Zip Jacket - Red")).toBeVisible();
+  await expect(secondItemSizes.locator('[aria-pressed="true"]')).toHaveText(
+    "L",
+  );
+  await expect(
+    secondItemColors.getByRole("button", { name: "Red" }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  // The WhatsApp message lists each chosen item under the combo and price.
+  const comboWhatsapp = new URL(
+    (await page
+      .getByRole("link", { name: "Order On WhatsApp" })
+      .getAttribute("href"))!,
+  );
+  expect(comboWhatsapp.searchParams.get("text")).toBe(
+    [
+      "Hi! I'd like to order:",
+      "",
+      "E2E Color and Size Combo (৳2,000)",
+      "1. Full Zip Jacket - Navy, M",
+      "2. Full Zip Jacket - Red, L",
+      "",
+      "http://localhost:3000/shop/products/e2e-combo",
+    ].join("\n"),
+  );
 
   const addRequest = page.waitForRequest(
     (request) =>
@@ -993,8 +1035,8 @@ test("combo option selections stay saved per color and the cart receives the cho
         variantId: "00000000-0000-4000-8000-000000000311",
       },
       {
-        componentId: "00000000-0000-4000-8000-000000000302",
-        variantId: "00000000-0000-4000-8000-000000000322",
+        componentId: "00000000-0000-4000-8000-000000000305",
+        variantId: "00000000-0000-4000-8000-000000000312",
       },
     ],
   });
@@ -1074,3 +1116,75 @@ function variantField(page: Page, index: number, label: string) {
     .getByRole("row", { name: `Variant ${index}` })
     .getByLabel(label, { exact: true });
 }
+
+test("combo create form explains missing combo items instead of a raw count error", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await context.addCookies([
+    {
+      name: "lkfashionmart-e2e-role",
+      value: "staff",
+      url: baseURL!,
+      httpOnly: true,
+      sameSite: "Lax",
+    },
+  ]);
+  await page.route(
+    "**/api/v1/catalog/combos/manage/candidates**",
+    async (route) => {
+      await route.fulfill({
+        json: [
+          {
+            id: "6f1d7c39-2f0b-4b0e-9a57-1f9f1f0d7a11",
+            name: "Half-Zip Sweatshirt (Pullover) - Navy",
+            variants: [
+              {
+                id: "0b7f3c2e-5d1a-4f6b-8a9e-2c4d6e8f0a12",
+                color: "Navy",
+                sizeLabel: "M",
+                price: { amountBdt: 990 },
+              },
+            ],
+          },
+        ],
+      });
+    },
+  );
+  await page.goto("/admin/catalog/create");
+  await chooseSelectOption(page, "Product type", "Combo");
+  await page
+    .getByLabel("Name", { exact: true })
+    .fill("Sweatshirt & Jacket Combo - Navy");
+  await chooseSelectOption(page, "Audience", "Unisex");
+  await page.getByLabel("Combo price (BDT)").fill("1680");
+  await page.getByLabel("Regular price (BDT, optional)").fill("2300");
+  await page.getByRole("button", { name: "Create combo draft" }).click();
+
+  await expect(
+    page.getByText("Choose at least two items for this fixed combo."),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Some fields need attention. Check the messages above."),
+  ).toBeVisible();
+  await expect(page.getByText(/Too small/)).toHaveCount(0);
+  await expect(page.getByLabel("Items in combo")).not.toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+
+  // One item is still not enough for a fixed combo, and the message stays.
+  await page.getByLabel("Search products to add").fill("Half-Zip");
+  await page
+    .getByRole("button", {
+      name: "Add Half-Zip Sweatshirt (Pullover) - Navy to combo",
+    })
+    .click();
+  await page.getByRole("button", { name: "Create combo draft" }).click();
+  await expect(
+    page.getByText("Choose at least two items for this fixed combo."),
+  ).toBeVisible();
+  await expect(page.getByText(/Too small/)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/admin\/catalog\/create$/);
+});

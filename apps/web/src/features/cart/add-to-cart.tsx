@@ -83,12 +83,7 @@ export function AddToCart({
     (!isReady && !error) ||
     (isReady && (soldOut || quantityLimitReached));
   const buyNowDisabled =
-    isMutating ||
-    isBuyingNow ||
-    isLoading ||
-    !isReady ||
-    Boolean(error) ||
-    soldOut;
+    isMutating || isBuyingNow || isLoading || !isReady || soldOut;
 
   function renderCartButton() {
     return (

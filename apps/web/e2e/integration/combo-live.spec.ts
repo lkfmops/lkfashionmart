@@ -492,6 +492,20 @@ test("Combo management to partial COD fulfillment works through the real browser
   const comboItems = page.getByRole("group", { name: "Combo items" });
   await expect(comboItems).toContainText("No items added yet.");
   await page.getByLabel("Search products to add").fill(fullZip.name);
+  // Search results show the product's published image.
+  const fullZipResultImage = page
+    .getByRole("list", { name: "Matching products" })
+    .getByRole("listitem")
+    .filter({ has: page.getByText(fullZip.name, { exact: true }) })
+    .locator("img");
+  await expect(fullZipResultImage).toHaveCount(1);
+  await expect
+    .poll(() =>
+      fullZipResultImage.evaluate(
+        (image: HTMLImageElement) => image.complete && image.naturalWidth,
+      ),
+    )
+    .toBeGreaterThan(0);
   await page
     .getByRole("button", { name: `Add ${fullZip.name} to combo` })
     .click();
@@ -1019,61 +1033,69 @@ test("Combo management to partial COD fulfillment works through the real browser
     ).toBeVisible();
     expect((await cartLoad).status()).toBe(200);
 
-    const fullZipCard = customerPage.getByRole("region", {
-      name: fullZip.name,
-    });
-    const halfZipCard = customerPage.getByRole("region", {
-      name: halfZip.name,
-    });
-    const mixColors = customerPage.getByRole("group", {
-      name: /^Color/,
-    });
+    const comboItem = (number: number) =>
+      customerPage.getByRole("region", { name: `Item ${number} of 3` });
+    const comboColors = (number: number) =>
+      comboItem(number).getByRole("group", {
+        name: `Color for item ${number}`,
+      });
+    const comboSizes = (number: number) =>
+      comboItem(number).getByRole("group", { name: `Size for item ${number}` });
+    // Items start on different products: one of each style.
+    const comboTitle = (number: number, name: string) =>
+      comboItem(number).getByText(new RegExp(`^${name} - `));
+    await expect(comboTitle(1, fullZip.name)).toBeVisible();
+    await expect(comboTitle(2, halfZip.name)).toBeVisible();
+    await expect(comboTitle(3, hoodie.name)).toBeVisible();
+    // No "Choose a size" hint; Add to cart points to the missing size instead.
     await expect(
-      mixColors.getByRole("button", { name: "Choose color Black" }),
+      customerPage.getByText(/^Choose a (size|color) for /),
+    ).toHaveCount(0);
+    await expect(
+      comboColors(1).getByRole("button", { name: "Black" }),
     ).toHaveAttribute("aria-pressed", "true");
+    // Size S is seeded as sold out everywhere.
     await expect(
-      customerPage.getByText("(Choose 3 items across colors and sizes)"),
-    ).toBeVisible();
-    const unavailableBlackMedium = fullZipCard.getByRole("article", {
-      name: `${fullZip.name}, Black, size M, unavailable`,
-    });
-    await expect(unavailableBlackMedium).toBeVisible();
-    await expect(fullZipCard.getByText("Sold out")).toHaveCount(0);
-    const addNavyColor = mixColors.getByRole("button", {
-      name: "Choose color Navy",
-    });
-    await addNavyColor.click();
-    await expect(fullZipCard).toBeVisible();
-    await expect(halfZipCard).toHaveCount(0);
-    const addNavyMedium = fullZipCard.getByRole("button", {
-      name: `Add one ${fullZip.name} Navy size M`,
-    });
-    await expect(customerPage.getByText("0 of 3 selected")).toBeVisible();
-    await addNavyMedium.click();
-    await addNavyMedium.click();
-    await expect(customerPage.getByText("2 of 3 selected")).toBeVisible();
-    await expect(
-      mixColors.getByRole("button", { name: "Choose color Navy, 2 selected" }),
-    ).toBeVisible();
+      comboSizes(1).getByRole("button", { name: "S", exact: true }),
+    ).toBeDisabled();
 
-    await mixColors.getByRole("button", { name: "Choose color White" }).click();
-    await expect(halfZipCard).toBeVisible();
-    const addWhiteLarge = halfZipCard.getByRole("button", {
-      name: `Add one ${halfZip.name} White size L`,
-    });
-    await addWhiteLarge.click();
-    await expect(customerPage.getByText("3 of 3 selected")).toBeVisible();
-    await mixColors
-      .getByRole("button", { name: "Choose color Navy, 2 selected" })
+    // An incomplete set keeps Add to cart usable and points to the next step.
+    await customerPage.getByRole("button", { name: "Add to cart" }).click();
+    await expect(
+      comboSizes(1).getByRole("button", { name: "M", exact: true }),
+    ).toBeFocused();
+    await comboSizes(1).getByRole("button", { name: "M", exact: true }).click();
+    // Black M is sold out, so the full-zip moves to its only color in M.
+    await expect(
+      comboColors(1).getByRole("button", { name: "Black" }),
+    ).toBeDisabled();
+    await expect(
+      comboColors(1).getByRole("button", { name: "Navy" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(comboSizes(2).locator('[aria-pressed="true"]')).toHaveCount(0);
+    await expect(comboSizes(3).locator('[aria-pressed="true"]')).toHaveCount(0);
+
+    // Any item can switch product; this set takes a second full-zip in M.
+    await comboItem(3)
+      .getByRole("combobox", { name: "Change product for item 3" })
       .click();
+    await customerPage.getByRole("option", { name: fullZip.name }).click();
+    await expect(comboTitle(3, fullZip.name)).toBeVisible();
+    await comboSizes(3).getByRole("button", { name: "M", exact: true }).click();
     await expect(
-      fullZipCard.getByRole("button", {
-        name: `Remove one ${fullZip.name} Navy size M`,
-      }),
-    ).toBeEnabled();
+      comboColors(3).getByRole("button", { name: "Navy" }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    // The half-zip goes in a different size and color.
+    await comboSizes(2).getByRole("button", { name: "L", exact: true }).click();
+    await comboColors(2).getByRole("button", { name: "White" }).click();
+    await expect(comboSizes(1).locator('[aria-pressed="true"]')).toHaveText(
+      "M",
+    );
+    await expect(customerPage.getByText("Item 3 ready")).toHaveCount(1);
     await expect(
-      mixColors.getByRole("button", { name: "Choose color White, 1 selected" }),
-    ).toBeVisible();
+      customerPage.getByText(/^Choose a (size|color) for /),
+    ).toHaveCount(0);
     await expect(customerPage.getByText("Regular/Base price:")).toHaveCount(0);
     await expect(
       customerPage
@@ -1134,7 +1156,6 @@ test("Combo management to partial COD fulfillment works through the real browser
         response.request().method() === "POST" &&
         response.url().endsWith("/api/v1/quotes"),
     );
-    await chooseSelectOption(customerPage, "Division", "ঢাকা বিভাগ");
     await chooseSelectOption(customerPage, "District", "ঢাকা জেলা");
     const quoteResponse = await quotePromise;
     expect(quoteResponse.status()).toBe(201);
@@ -1158,7 +1179,7 @@ test("Combo management to partial COD fulfillment works through the real browser
         response.request().method() === "POST" &&
         response.url().endsWith("/api/v1/orders"),
     );
-    await customerPage.getByRole("button", { name: "Place COD order" }).click();
+    await customerPage.getByRole("button", { name: /^Place order/ }).click();
     const orderResponse = await orderResponsePromise;
     expect(orderResponse.status()).toBe(201);
     const createdOrder = await orderResponse.json();

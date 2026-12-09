@@ -12,8 +12,13 @@ import { CURRENCY } from "@lkfashionmart/contracts";
 import { ProductPrice } from "@/features/catalog/product-price";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { sendEcommerceEvent } from "@/features/analytics/gtm-ecommerce";
-import { Badge } from "@/components/ui/badge";
+import {
+  sendEcommerceEvent,
+  variantEcommerceItem,
+} from "@/features/analytics/gtm-ecommerce";
+import { formatBdtPrice } from "@/lib/currency";
+import { whatsappLink } from "@/lib/whatsapp";
+import { OutOfStockStatus } from "@/features/catalog/out-of-stock-status";
 import { SizeGuideSheet } from "./size-guide-table";
 
 type ProductVariant = CatalogProductDetail["variants"][number];
@@ -21,6 +26,7 @@ type ProductVariant = CatalogProductDetail["variants"][number];
 export function ProductPurchase({
   productId,
   productName,
+  productUrl,
   supportPhone,
   variants,
   sizeGuide,
@@ -29,6 +35,7 @@ export function ProductPurchase({
 }: {
   productId: string;
   productName: string;
+  productUrl: string;
   supportPhone: string | null;
   variants: ProductVariant[];
   sizeGuide: CatalogSizeGuide | null;
@@ -104,25 +111,61 @@ export function ProductPurchase({
   const displayedCompareAtPrice = selectedVariant
     ? selectedVariant.compareAtPrice
     : getCommonCompareAtPrice(lowestPriceVariants);
-  const viewItemPriceBdt =
-    selectedVariant?.price.amountBdt ??
-    (prices.length === 1 ? prices[0]! : null);
-  const viewItemVariant = selectedVariant
-    ? `${selectedVariant.color} / ${selectedVariant.sizeLabel}`
+  // Report a concrete variant so the event's id matches a Meta catalog item.
+  const viewedVariant = selectedVariant ?? inStockVariants[0] ?? variants[0];
+  const viewItemPriceBdt = viewedVariant?.price.amountBdt ?? null;
+  const viewItemVariant = viewedVariant
+    ? `${viewedVariant.color} / ${viewedVariant.sizeLabel}`
     : undefined;
-  const viewItemId = selectedVariant?.id ?? productId;
+  const viewItemId = viewedVariant?.id ?? productId;
   const viewItemKey = `${productId}:${viewItemId}`;
+  // Sold-out picks ask about availability instead of placing an order.
+  const whatsappSoldOut =
+    !hasAnyStock || (selectedVariant ? !selectedVariant.inStock : false);
+  const whatsappPageUrl = new URL(productUrl);
+  if (color) whatsappPageUrl.searchParams.set("color", color);
+  if (size) whatsappPageUrl.searchParams.set("size", size);
+  const whatsappChoice = [color, size].filter(Boolean).join(", ");
   const whatsappHref = supportPhone
-    ? `https://wa.me/${supportPhone.replace(/\D/g, "")}?text=${encodeURIComponent(
-        [
-          `Hi, I'm interested in ${productName}.`,
-          color ? `Color: ${color}.` : null,
-          size ? `Size: ${size}.` : null,
-        ]
-          .filter(Boolean)
-          .join(" "),
-      )}`
+    ? whatsappLink(
+        supportPhone,
+        whatsappSoldOut
+          ? [
+              `Hi! Is ${productName}${whatsappChoice ? ` (${whatsappChoice})` : ""} available again?`,
+              "",
+              whatsappPageUrl.toString(),
+            ]
+          : [
+              "Hi! I'd like to order:",
+              "",
+              productName,
+              color ? `Color: ${color}` : null,
+              size ? `Size: ${size}` : null,
+              selectedVariant &&
+                `Price: ${formatBdtPrice(selectedVariant.price)}`,
+              "",
+              whatsappPageUrl.toString(),
+            ],
+      )
     : null;
+  function trackWhatsappClick() {
+    sendEcommerceEvent("generate_lead", {
+      currency: CURRENCY,
+      value: selectedVariant?.price.amountBdt,
+      items: [
+        selectedVariant
+          ? variantEcommerceItem({
+              variantId: selectedVariant.id,
+              itemName: productName,
+              color: selectedVariant.color,
+              sizeLabel: selectedVariant.sizeLabel,
+              price: selectedVariant.price.amountBdt,
+              quantity: 1,
+            })
+          : { item_id: productId, item_name: productName, quantity: 1 },
+      ],
+    });
+  }
 
   useEffect(() => {
     if (viewedItemKey.current === viewItemKey) return;
@@ -296,7 +339,7 @@ export function ProductPurchase({
         ) : null}
       </div>
 
-      {selectionPrompt && (
+      {hasAnyStock && selectionPrompt && (
         <p
           className={`text-sm ${selectionRequested ? "font-medium text-destructive" : "text-muted-foreground"}`}
           role={selectionRequested ? "alert" : undefined}
@@ -305,25 +348,31 @@ export function ProductPurchase({
         </p>
       )}
       {hasAnyStock && selectedVariant && !selectedVariant.inStock && (
-        <Badge variant="destructive">Stock out</Badge>
+        <p>
+          <OutOfStockStatus />
+        </p>
       )}
-      <AddToCart
-        onVariantRequired={focusVariantOptions}
-        stickyPrice={
-          displayedPrice ? (
-            <ProductPrice
-              compareAtPrice={displayedCompareAtPrice}
-              price={displayedPrice}
-              startingAt={priceVaries}
-              size="prominent"
-            />
-          ) : null
-        }
-        soldOut={
-          !hasAnyStock || Boolean(selectedVariant && !selectedVariant.inStock)
-        }
-        variantId={selectedVariant?.inStock ? selectedVariant.id : null}
-      />
+      {hasAnyStock ? (
+        <AddToCart
+          onVariantRequired={focusVariantOptions}
+          stickyPrice={
+            displayedPrice ? (
+              <ProductPrice
+                compareAtPrice={displayedCompareAtPrice}
+                price={displayedPrice}
+                startingAt={priceVaries}
+                size="prominent"
+              />
+            ) : null
+          }
+          soldOut={Boolean(selectedVariant && !selectedVariant.inStock)}
+          variantId={selectedVariant?.inStock ? selectedVariant.id : null}
+        />
+      ) : (
+        <Button className="w-full" disabled size="lg" type="button">
+          Sold out
+        </Button>
+      )}
       <PurchaseAssurance />
       {whatsappHref && (
         <a
@@ -333,6 +382,7 @@ export function ProductPurchase({
               "w-full bg-whatsapp text-white hover:bg-whatsapp hover:brightness-90",
           })}
           href={whatsappHref}
+          onClick={trackWhatsappClick}
           rel="noopener noreferrer"
           target="_blank"
         >
@@ -343,7 +393,7 @@ export function ProductPurchase({
             src="/whatsapp-glyph-white.svg"
             width={16}
           />
-          Order On WhatsApp
+          {whatsappSoldOut ? "Ask On WhatsApp" : "Order On WhatsApp"}
         </a>
       )}
     </div>
