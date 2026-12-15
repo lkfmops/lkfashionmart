@@ -75,6 +75,42 @@ sudo usermod -aG docker "$USER"
 
 Docker group membership grants root-level access. Never run `pnpm dev` with `sudo`.
 
+#### Windows 11
+
+Run the commands in this README in **Git Bash** (installed with Git for
+Windows). In VS Code, make it the default terminal with the setting
+`"terminal.integrated.defaultProfile.windows": "Git Bash"`. Windows PowerShell
+blocks the `pnpm` script launcher under its default execution policy; if you
+must use PowerShell, type `pnpm.cmd` instead of `pnpm`.
+
+1. **Node.js 24.** Install the 24 line explicitly. The `OpenJS.NodeJS.LTS`
+   package is a newer major version that this repository rejects.
+
+   ```bash
+   winget install --id OpenJS.NodeJS.24 --exact
+   npm install --global pnpm@12.15.0
+   ```
+
+2. **WSL 2.** Docker Desktop runs its engine in WSL 2, which needs the Virtual
+   Machine Platform feature. In PowerShell opened with **Run as administrator**:
+
+   ```powershell
+   wsl --install --no-distribution
+   ```
+
+   Restart Windows afterwards. No Linux distribution is needed.
+
+3. **Docker Desktop.** Install it with `winget install --id Docker.DockerDesktop
+--exact` or from the Microsoft Store. Open it, choose **Skip** at sign-in (no
+   account is needed for local development), and wait until it shows **Engine
+   running**. Docker Desktop must be running whenever you use `pnpm dev`.
+
+4. Close every terminal, or restart VS Code, so new terminals pick up the
+   updated `PATH`. Then check `node --version`, `pnpm --version`, and
+   `docker info` in Git Bash before continuing.
+
+`chmod` in step 3 below has no effect on Windows; the file is still git-ignored.
+
 ### 2. Install dependencies
 
 ```bash
@@ -363,7 +399,8 @@ Never edit or delete a migration that has been released.
 
 ## Production deployment
 
-**How it works.** Every push to `main` runs the **Release** workflow: CI, then
+**How it works.** Every push to `main` that changes more than documentation
+(`*.md` files and `docs/`) runs the **Release** workflow: CI, then
 build the API and storefront images, test them end to end, publish them to the
 GitHub container registry, and deploy. The deploy job reads every setting from
 the GitHub environment `lkfashionmart-production` and logs in to the server as
@@ -524,18 +561,23 @@ then. Recommended host hardening for the shared server is listed in the
 
 ## Troubleshooting
 
-| Symptom                                                      | Cause and fix                                                                                                                     |
-| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| `copy infrastructure/local/.env.example to .env.local first` | Create the local environment file                                                                                                 |
-| Docker "permission denied"                                   | Add your user to the `docker` group and log in again                                                                              |
-| Port 3000, 3001, 5432, or 6379 in use                        | Stop the other process or container; database ports can be changed with `POSTGRES_PORT` and `REDIS_PORT` (update `REDIS_URL` too) |
-| Proxy errors right after `pnpm dev`                          | The API is still starting; wait for it                                                                                            |
-| Image upload fails                                           | The `R2_*` values are missing or invalid                                                                                          |
-| Build fails with `API_INTERNAL_URL must be configured`       | Set it for the build                                                                                                              |
-| Build fails on `git rev-parse`                               | Make a first commit or set `RELEASE_COMMIT_SHA`                                                                                   |
-| Deploy job: "Configuration error: X is not set"              | Add `X` to the GitHub environment and run the Release workflow again                                                              |
-| Deploy job: "Permission denied (publickey)"                  | Run step 3 again with the public half of `DEPLOY_SSH_KEY`                                                                         |
-| Deploy job: "Host key verification failed"                   | `DEPLOY_KNOWN_HOSTS` does not match the server; take it again from the server                                                     |
+| Symptom                                                                            | Cause and fix                                                                                                                     |
+| ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `copy infrastructure/local/.env.example to .env.local first`                       | Create the local environment file                                                                                                 |
+| Docker "permission denied"                                                         | Add your user to the `docker` group and log in again                                                                              |
+| `pnpm: command not found` or `'docker' is not recognized`                          | Install it (see [Windows 11](#windows-11)), then open a new terminal or restart VS Code so it sees the updated `PATH`             |
+| PowerShell: "running scripts is disabled on this system"                           | Use Git Bash, or type `pnpm.cmd` instead of `pnpm`                                                                                |
+| `docker info` hangs, or Docker Desktop never reaches "Engine running"              | Windows: WSL 2 or Virtual Machine Platform is off. Run `wsl --install --no-distribution` as administrator and restart             |
+| Port 3000, 3001, 5432, or 6379 in use                                              | Stop the other process or container; database ports can be changed with `POSTGRES_PORT` and `REDIS_PORT` (update `REDIS_URL` too) |
+| Proxy errors right after `pnpm dev`                                                | The API is still starting; wait for it                                                                                            |
+| Image upload fails                                                                 | The `R2_*` values are missing or invalid                                                                                          |
+| `failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine` | Docker Desktop is not running. Start it and wait for **Engine running**                                                           |
+| API log: `Catalog media orphan reconciliation failed.`                             | Expected locally while the `R2_*` values are empty; it retries hourly and affects nothing else                                    |
+| Build fails with `API_INTERNAL_URL must be configured`                             | Set it for the build                                                                                                              |
+| Build fails on `git rev-parse`                                                     | Make a first commit or set `RELEASE_COMMIT_SHA`                                                                                   |
+| Deploy job: "Configuration error: X is not set"                                    | Add `X` to the GitHub environment and run the Release workflow again                                                              |
+| Deploy job: "Permission denied (publickey)"                                        | Run step 3 again with the public half of `DEPLOY_SSH_KEY`                                                                         |
+| Deploy job: "Host key verification failed"                                         | `DEPLOY_KNOWN_HOSTS` does not match the server; take it again from the server                                                     |
 
 ---
 

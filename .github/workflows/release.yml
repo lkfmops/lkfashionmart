@@ -3,10 +3,15 @@ name: Release
 # On every push to main: run CI, build the two images, test them end to end,
 # publish them to the GitHub container registry, then deploy them to the VPS
 # with the settings from the lkfashionmart-production environment.
+# Pushes that change only documentation do not release; to release anyway,
+# start this workflow by hand.
 
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
   workflow_dispatch:
 
 permissions:

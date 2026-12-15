@@ -7,9 +7,9 @@ This document records the design and the reasons for it.
 ## Summary
 
 LK Fashion Mart runs as a Docker Compose stack on the existing Contabo VPS (Ubuntu
-24.04, shared with another site). Every push to `main` makes GitHub build and test
-two images, publish them, and deploy them with the settings stored in the GitHub
-environment `lkfashionmart-production`.
+24.04, shared with another site). Every push to `main` that changes more than
+documentation makes GitHub build and test two images, publish them, and deploy
+them with the settings stored in the GitHub environment `lkfashionmart-production`.
 
 ```text
 Internet -> host Nginx (80/443, Let's Encrypt) -> 127.0.0.1:3100
