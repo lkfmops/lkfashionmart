@@ -1,4 +1,4 @@
-import type { Order } from "@lkfashionmart/contracts";
+import type { Order, OrderPayment } from "@lkfashionmart/contracts";
 
 export type ComboBillableRow = {
   key: string;
@@ -8,6 +8,50 @@ export type ComboBillableRow = {
   unitPriceBdt: number;
   grossAmountBdt: number;
 };
+
+export const orderPaymentMethodLabels: Record<OrderPayment["method"], string> =
+  {
+    bkash: "bKash",
+    nagad: "Nagad",
+    rocket: "Rocket",
+    bank: "Bank transfer",
+    cash: "Cash",
+    other: "Other",
+    exchange: "Exchange",
+  };
+
+export function isOrderPaidInFull(
+  order: Pick<Order, "advancePaidBdt" | "amountPayableBdt" | "codAmountDueBdt">,
+): boolean {
+  return (
+    order.advancePaidBdt > 0 &&
+    order.amountPayableBdt > 0 &&
+    order.codAmountDueBdt === 0
+  );
+}
+
+export function formatOrderPaymentMethod(
+  order: Pick<Order, "advancePaidBdt" | "amountPayableBdt" | "codAmountDueBdt">,
+): string {
+  if (isOrderPaidInFull(order)) return "Paid in advance";
+  return order.advancePaidBdt > 0
+    ? "Advance payment and Cash on Delivery"
+    : "Cash on Delivery";
+}
+
+export function formatItemStyle(
+  productName: string,
+  color: string,
+  sizeLabel?: string,
+): string {
+  const nameHasColor = productName
+    .trim()
+    .toLocaleLowerCase()
+    .endsWith(color.trim().toLocaleLowerCase());
+  return [productName.trim(), nameHasColor ? null : color, sizeLabel]
+    .filter(Boolean)
+    .join(" · ");
+}
 
 const POST_DISPATCH_STATUSES = new Set([
   "partially_delivered",
@@ -111,7 +155,7 @@ export function getOrderDiscountForAcceptedMerchandise(
 
 export function getOrderDeliveryAmount(order: Order): number {
   return POST_DISPATCH_STATUSES.has(order.fulfillmentStatus) &&
-    order.codAmountDueBdt === 0
+    order.amountPayableBdt === 0
     ? 0
     : order.delivery.grossAmountBdt;
 }

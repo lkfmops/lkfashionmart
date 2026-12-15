@@ -33,7 +33,10 @@ import {
   type PurchasableCatalogVariant,
   type PurchasableCatalogCombo,
 } from "../catalog/catalog-cart.port.js";
-import { assertComboSelections } from "../catalog/catalog-combo.helpers.js";
+import {
+  allocateComboUnitPrices,
+  assertComboSelections,
+} from "../catalog/catalog-combo.helpers.js";
 import { Inject } from "@nestjs/common";
 import { DatabaseService } from "../platform/database/database.service.js";
 import type { AuditTransaction } from "../platform/audit/audit.types.js";
@@ -236,6 +239,29 @@ export class QuoteService {
     return this.toPublicQuote(saved);
   }
 
+  async resolveDelivery(
+    input: QuoteDestinationInput,
+    transaction?: AuditTransaction,
+  ) {
+    const destination = await this.geography.resolveDestination(
+      input,
+      transaction,
+    );
+    const tariff = transaction
+      ? await this.delivery.resolveDeliveryFeeWithinTransaction(
+          transaction,
+          input.geographyVersion,
+          destination.district.id,
+          destination.upazila?.id,
+        )
+      : await this.delivery.resolveDeliveryFee(
+          input.geographyVersion,
+          destination.district.id,
+          destination.upazila?.id,
+        );
+    return { destination, tariff };
+  }
+
   private async priceSelection(
     selections: readonly { variantId: string; quantity: number }[],
     input: QuoteDestinationInput,
@@ -249,19 +275,10 @@ export class QuoteService {
         "Add an item before requesting a quote.",
       );
     }
-    const destination = await this.geography.resolveDestination(input);
-    const tariff = transaction
-      ? await this.delivery.resolveDeliveryFeeWithinTransaction(
-          transaction,
-          input.geographyVersion,
-          destination.district.id,
-          destination.upazila?.id,
-        )
-      : await this.delivery.resolveDeliveryFee(
-          input.geographyVersion,
-          destination.district.id,
-          destination.upazila?.id,
-        );
+    const { destination, tariff } = await this.resolveDelivery(
+      input,
+      transaction,
+    );
     const requestedVariantIds = [
       ...new Set([
         ...selections.map(({ variantId }) => variantId),
@@ -303,13 +320,15 @@ export class QuoteService {
         grossAmountBdt,
       };
     });
+    const comboProductIds = comboLines.map(({ productId }) => productId);
     const currentCombos =
       knownCombos ??
-      (comboLines.length
-        ? await this.catalog.findPurchasableCombos(
-            comboLines.map(({ productId }) => productId),
+      (transaction
+        ? await this.catalog.findPurchasableCombosWithinTransaction(
+            transaction,
+            comboProductIds,
           )
-        : []);
+        : await this.catalog.findPurchasableCombos(comboProductIds));
     const comboById = new Map(
       currentCombos.map((combo) => [combo.productId, combo]),
     );
@@ -368,16 +387,12 @@ export class QuoteService {
         grossAmountBdt: groupGrossAmountBdt,
         selections: selectedComponents,
       });
-      const baseAllocation = Math.floor(
-        current.priceBdt / selectedComponents.length,
+      const unitPrices = allocateComboUnitPrices(
+        current.priceBdt,
+        selectedComponents.length,
       );
-      let allocated = 0;
       for (const [index, selected] of selectedComponents.entries()) {
-        const allocation =
-          index === selectedComponents.length - 1
-            ? current.priceBdt - allocated
-            : baseAllocation;
-        allocated += allocation;
+        const allocation = unitPrices[index]!;
         comboComponentLines.push({
           variantId: selected.variantId,
           selectionIndex: selected.selectionIndex,

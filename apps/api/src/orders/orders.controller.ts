@@ -10,6 +10,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   Res,
   StandardSchemaValidationPipe,
@@ -28,10 +29,13 @@ import {
 } from "@thallesp/nestjs-better-auth";
 import {
   CreateOrderInputSchema,
-  OrderItemAddInputSchema,
-  OrderItemRemoveQuerySchema,
+  OrderItemsUpdateInputSchema,
   OrderManualDiscountUpdateInputSchema,
-  OrderComboSelectionsUpdateInputSchema,
+  OrderAddressUpdateInputSchema,
+  OrderDeliveryFeeInputSchema,
+  OrderFreeDeliveryInputSchema,
+  OrderPaymentInputSchema,
+  OrderRestockInputSchema,
   OrderCollectionInputSchema,
   OrderDispatchCommandIdSchema,
   OrderDispatchInputSchema,
@@ -44,10 +48,13 @@ import {
   OrderListQuerySchema,
   OrderStatusUpdateInputSchema,
   type CreateOrderInput,
-  type OrderItemAddInput,
-  type OrderItemRemoveQuery,
+  type OrderItemsUpdateInput,
   type OrderManualDiscountUpdateInput,
-  type OrderComboSelectionsUpdateInput,
+  type OrderAddressUpdateInput,
+  type OrderDeliveryFeeInput,
+  type OrderFreeDeliveryInput,
+  type OrderPaymentInput,
+  type OrderRestockInput,
   type OrderCollectionInput,
   type OrderDispatchInput,
   type OrderFulfillmentOutcomeInput,
@@ -236,37 +243,18 @@ export class OrdersController {
     return this.orders.getManagementDetail(orderId);
   }
 
-  @Patch("manage/:orderId/items")
+  @Put("manage/:orderId/items")
   @ApiCookieAuth()
   @Header("Cache-Control", "no-store")
   @Can(OrdersPolicy, "manage")
   @UseGuards(CookieMutationGuard)
-  addCatalogItem(
+  updateItems(
     @Session() session: UserSession,
     @Param("orderId", { schema: OrderIdSchema }) orderId: string,
-    @Body({ schema: OrderItemAddInputSchema }) input: OrderItemAddInput,
+    @Body({ schema: OrderItemsUpdateInputSchema })
+    input: OrderItemsUpdateInput,
   ) {
-    return this.orders.addCatalogItem(orderId, session.user.id, input);
-  }
-
-  @Delete("manage/:orderId/items/:variantId")
-  @ApiCookieAuth()
-  @Header("Cache-Control", "no-store")
-  @Can(OrdersPolicy, "manage")
-  @UseGuards(CookieMutationGuard)
-  removeCatalogItem(
-    @Session() session: UserSession,
-    @Param("orderId", { schema: OrderIdSchema }) orderId: string,
-    @Param("variantId", { schema: OrderIdSchema }) variantId: string,
-    @Query({ schema: OrderItemRemoveQuerySchema })
-    query: OrderItemRemoveQuery,
-  ) {
-    return this.orders.removeCatalogItem(
-      orderId,
-      variantId,
-      query.expectedQuantity,
-      session.user.id,
-    );
+    return this.orders.updateItems(orderId, session.user.id, input);
   }
 
   @Patch("manage/:orderId/discount")
@@ -283,35 +271,85 @@ export class OrdersController {
     return this.orders.updateManualDiscount(orderId, session.user.id, input);
   }
 
-  @Get("manage/:orderId/combos/:groupId/options")
+  @Post("manage/:orderId/delivery-fee")
   @ApiCookieAuth()
+  @HttpCode(200)
   @Header("Cache-Control", "no-store")
   @Can(OrdersPolicy, "manage")
-  getComboEditOptions(
+  @UseGuards(CookieMutationGuard)
+  getDeliveryFee(
     @Param("orderId", { schema: OrderIdSchema }) orderId: string,
-    @Param("groupId", { schema: OrderIdSchema }) groupId: string,
+    @Body({ schema: OrderDeliveryFeeInputSchema })
+    input: OrderDeliveryFeeInput,
   ) {
-    return this.orders.getComboEditOptions(orderId, groupId);
+    return this.orders.getDeliveryFee(orderId, input);
   }
 
-  @Patch("manage/:orderId/combos/:groupId/selections")
+  @Put("manage/:orderId/address")
   @ApiCookieAuth()
   @Header("Cache-Control", "no-store")
   @Can(OrdersPolicy, "manage")
   @UseGuards(CookieMutationGuard)
-  updateComboSelections(
+  updateAddress(
     @Session() session: UserSession,
     @Param("orderId", { schema: OrderIdSchema }) orderId: string,
-    @Param("groupId", { schema: OrderIdSchema }) groupId: string,
-    @Body({ schema: OrderComboSelectionsUpdateInputSchema })
-    input: OrderComboSelectionsUpdateInput,
+    @Body({ schema: OrderAddressUpdateInputSchema })
+    input: OrderAddressUpdateInput,
   ) {
-    return this.orders.updateComboSelections(
-      orderId,
-      groupId,
-      session.user.id,
-      input,
-    );
+    return this.orders.updateAddress(orderId, session.user.id, input);
+  }
+
+  @Patch("manage/:orderId/free-delivery")
+  @ApiCookieAuth()
+  @Header("Cache-Control", "no-store")
+  @Can(OrdersPolicy, "manage")
+  @UseGuards(CookieMutationGuard)
+  updateFreeDelivery(
+    @Session() session: UserSession,
+    @Param("orderId", { schema: OrderIdSchema }) orderId: string,
+    @Body({ schema: OrderFreeDeliveryInputSchema })
+    input: OrderFreeDeliveryInput,
+  ) {
+    return this.orders.updateFreeDelivery(orderId, session.user.id, input);
+  }
+
+  @Post("manage/:orderId/restock")
+  @ApiCookieAuth()
+  @Header("Cache-Control", "no-store")
+  @Can(OrdersPolicy, "manage")
+  @UseGuards(CookieMutationGuard)
+  restock(
+    @Session() session: UserSession,
+    @Param("orderId", { schema: OrderIdSchema }) orderId: string,
+    @Body({ schema: OrderRestockInputSchema }) input: OrderRestockInput,
+  ) {
+    return this.orders.restock(orderId, session.user.id, input);
+  }
+
+  @Post("manage/:orderId/payments")
+  @ApiCookieAuth()
+  @Header("Cache-Control", "no-store")
+  @Can(OrdersPolicy, "manage")
+  @UseGuards(CookieMutationGuard)
+  recordPayment(
+    @Session() session: UserSession,
+    @Param("orderId", { schema: OrderIdSchema }) orderId: string,
+    @Body({ schema: OrderPaymentInputSchema }) input: OrderPaymentInput,
+  ) {
+    return this.orders.recordPayment(orderId, session.user.id, input);
+  }
+
+  @Delete("manage/:orderId/payments/:paymentId")
+  @ApiCookieAuth()
+  @Header("Cache-Control", "no-store")
+  @Can(OrdersPolicy, "manage")
+  @UseGuards(CookieMutationGuard)
+  removePayment(
+    @Session() session: UserSession,
+    @Param("orderId", { schema: OrderIdSchema }) orderId: string,
+    @Param("paymentId", { schema: OrderIdSchema }) paymentId: string,
+  ) {
+    return this.orders.removePayment(orderId, paymentId, session.user.id);
   }
 
   @Patch("manage/:orderId/status")

@@ -36,3 +36,21 @@ index. The current live operations counters use one aggregate scan over the
 current order table. Keep this as a live read model while query volume is small;
 add a summary table only if production query measurements show that this view
 is slow.
+
+## Daily briefing
+
+The [daily Telegram briefing](lkfashionmart-production-hosting.md#daily-telegram-briefing)
+reports two counts from one read-only snapshot:
+
+- **Orders placed today:** orders created from Dhaka midnight to the report
+  time, including later cancellations.
+- **Today’s orders still awaiting Pathao booking:** orders from that same window
+  that are `confirmed` and `awaiting_dispatch`, with no Pathao booking claim and
+  no booking other than a `cancelled` one. Uncertain booking attempts are
+  excluded. Unbooked orders from earlier days are not counted.
+
+The second count does not mean a parcel is ready or safe to book. Resetting a
+booking changes only LK Fashion Mart's record, so the order is counted again even if the
+old parcel still exists at Pathao. Check Pathao before booking it again. Orders
+planned for another courier are also counted until they are dispatched, and
+Pathao can still reject invalid recipient details.

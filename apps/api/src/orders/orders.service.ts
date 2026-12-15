@@ -23,18 +23,23 @@ import {
   ManualOrderCustomerSearchSchema,
   ManagedCustomerDirectorySchema,
   ManagedCustomerOrdersPageSchema,
-  MAX_ORDER_LINES,
   MAX_ORDER_COMPONENT_LINES,
   MAX_LIST_OFFSET,
-  MAX_CART_QUANTITY_PER_VARIANT,
   type CheckoutAddressInput,
   type AuthoritativeQuote,
   type CreateOrderInput,
-  type OrderItemAddInput,
+  type OrderItemsUpdateInput,
   type OrderManualDiscountUpdateInput,
-  type OrderComboSelectionsUpdateInput,
-  type OrderComboEditOptions,
-  type CatalogCombo,
+  type OrderAddressUpdateInput,
+  type OrderDeliveryFee,
+  type OrderCustomerHistory,
+  type OrderDeliveryFeeInput,
+  type OrderExchangeInput,
+  type OrderFreeDeliveryInput,
+  type OrderPayment,
+  type OrderPaymentInput,
+  type OrderRestockInput,
+  type OrderRestockableItem,
   type Order,
   type OrderManagementDetail,
   type OrderAddress,
@@ -61,6 +66,7 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import {
+  ne,
   and,
   asc,
   count,
@@ -74,8 +80,12 @@ import {
   sql,
 } from "drizzle-orm";
 import { CartService, type CartQuoteOwner } from "../cart/cart.service.js";
-import { assertComboSelections } from "../catalog/catalog-combo.helpers.js";
+import {
+  allocateComboUnitPrices,
+  assertComboSelections,
+} from "../catalog/catalog-combo.helpers.js";
 import { user } from "../auth/auth-schema.js";
+import { catalogProductVariant } from "../catalog/catalog-schema.js";
 import { lockCartOwner } from "../cart/cart-owner-lock.js";
 import {
   CATALOG_CART_PORT,
@@ -112,6 +122,8 @@ import {
   orderIdempotency,
   orderReferenceCounter,
   orderPathaoBookingClaim,
+  orderPayment,
+  orderRestock,
   checkoutDraft,
 } from "./orders-schema.js";
 import {
@@ -201,6 +213,7 @@ type ManagedOrderListRecord = Pick<
   | "fulfillmentStatus"
   | "collectionStatus"
   | "deliveryProvider"
+  | "advancePaidBdt"
   | "codAmountDueBdt"
   | "createdAt"
 >;
@@ -217,6 +230,19 @@ type CustomerDirectoryRecord = {
   address_snapshot: unknown;
 };
 
+const OPEN_FULFILLMENT_STATUSES = [
+  "not_started",
+  "awaiting_dispatch",
+  "dispatched",
+] as const;
+
+const POST_DELIVERY_STATUSES = new Set([
+  "partially_delivered",
+  "delivered",
+  "delivery_failed",
+  "returned",
+]);
+
 const MANAGED_ORDER_LIST_SELECTION = {
   id: customerOrder.id,
   reference: customerOrder.reference,
@@ -227,6 +253,7 @@ const MANAGED_ORDER_LIST_SELECTION = {
   fulfillmentStatus: customerOrder.fulfillmentStatus,
   collectionStatus: customerOrder.collectionStatus,
   deliveryProvider: customerOrder.deliveryProvider,
+  advancePaidBdt: customerOrder.advancePaidBdt,
   codAmountDueBdt: customerOrder.codAmountDueBdt,
   createdAt: customerOrder.createdAt,
 };
@@ -244,12 +271,19 @@ type PersistOrderSnapshotInput = {
   fulfillmentStatus: "not_started" | "awaiting_dispatch";
   sourceDraftId?: string;
   createdByStaffId?: string;
+  manualDiscountBdt?: number;
+  freeDelivery?: boolean;
 };
 
 async function persistOrderSnapshot(
   transaction: AuditTransaction,
   input: PersistOrderSnapshotInput,
 ): Promise<OrderRow> {
+  const manualDiscountBdt = input.manualDiscountBdt ?? 0;
+  const feeBdt = input.quote.delivery.grossAmountBdt;
+  const deliveryAmountBdt = input.freeDelivery ? 0 : feeBdt;
+  const totalBdt =
+    input.quote.merchandiseGrossBdt + deliveryAmountBdt - manualDiscountBdt;
   const [row] = await transaction
     .insert(customerOrder)
     .values({
@@ -280,9 +314,10 @@ async function persistOrderSnapshot(
       collectionStatus: "uncollected",
       fulfillmentStatus: input.fulfillmentStatus,
       merchandiseGrossBdt: input.quote.merchandiseGrossBdt,
-      deliveryAmountBdt: input.quote.delivery.grossAmountBdt,
-      totalBdt: input.quote.totalBdt,
-      codAmountDueBdt: input.quote.totalBdt,
+      manualDiscountBdt,
+      deliveryAmountBdt,
+      totalBdt,
+      codAmountDueBdt: totalBdt,
       deliverySnapshot: {
         tariffVersion: input.quote.delivery.tariffVersion,
         effectiveFrom: input.quote.delivery.effectiveFrom,
@@ -291,6 +326,7 @@ async function persistOrderSnapshot(
         divisionId: input.quote.destination.divisionId,
         districtId: input.quote.destination.districtId,
         upazilaId: input.quote.destination.upazilaId,
+        ...(input.freeDelivery ? { waivedAmountBdt: feeBdt } : {}),
       },
     })
     .returning();
@@ -485,8 +521,10 @@ export class OrdersService implements OrdersPathaoPort {
       lines: priced.lines,
       comboGroups: priced.comboGroups,
       merchandiseGrossBdt: priced.merchandiseGrossBdt,
-      deliveryAmountBdt: priced.tariff.feeBdt,
-      totalBdt: priced.totalBdt,
+      manualDiscountBdt: input.manualDiscountBdt,
+      deliveryAmountBdt: input.freeDelivery ? 0 : priced.tariff.feeBdt,
+      totalBdt: manualOrderTotal(priced, priced.tariff.feeBdt, input),
+      customerHistory: await this.loadCustomerHistory(address.phone),
       fingerprint: fingerprintManualOrder(input, address, {
         lines: priced.lines,
         comboGroups: priced.comboGroups,
@@ -512,6 +550,10 @@ export class OrdersService implements OrdersPathaoPort {
         address: addressInput,
         lines: input.lines,
         combos: input.combos,
+        manualDiscountBdt: input.manualDiscountBdt,
+        freeDelivery: input.freeDelivery,
+        advance: input.advance,
+        exchange: input.exchange,
         acceptedTotalBdt: input.acceptedTotalBdt,
         previewFingerprint: input.previewFingerprint,
       }),
@@ -544,12 +586,17 @@ export class OrdersService implements OrdersPathaoPort {
       }
 
       const orderId = randomUUID();
+      const customerId =
+        input.customerId ??
+        (input.exchange
+          ? (await this.lockOrder(tx, input.exchange.orderId)).order.customerId
+          : null);
       let owner: CartQuoteOwner;
-      if (input.customerId) {
+      if (customerId) {
         const [customer] = await tx
           .select({ id: user.id })
           .from(user)
-          .where(eq(user.id, input.customerId))
+          .where(eq(user.id, customerId))
           .limit(1);
         if (!customer) {
           throw new UnprocessableEntityException(
@@ -574,7 +621,8 @@ export class OrdersService implements OrdersPathaoPort {
         input.combos,
       );
       if (
-        quote.totalBdt !== input.acceptedTotalBdt ||
+        manualOrderTotal(quote, quote.delivery.grossAmountBdt, input) !==
+          input.acceptedTotalBdt ||
         fingerprintManualOrder(input, addressInput, {
           lines: quote.lines,
           comboGroups: quote.comboGroups,
@@ -594,8 +642,6 @@ export class OrdersService implements OrdersPathaoPort {
         );
       }
 
-      const reference = await allocateOrderReference(tx);
-
       const reservation = await this.inventory.reserveWithinTransaction(tx, {
         commandId: orderId,
         lines: quote.lines.map(({ variantId, quantity }) => ({
@@ -604,6 +650,7 @@ export class OrdersService implements OrdersPathaoPort {
         })),
       });
       const address = this.resolveAddress(addressInput, quote.destination);
+      const reference = await allocateOrderReference(tx);
       const row = await persistOrderSnapshot(tx, {
         id: orderId,
         reference,
@@ -615,6 +662,8 @@ export class OrdersService implements OrdersPathaoPort {
         status: "confirmed",
         fulfillmentStatus: "awaiting_dispatch",
         createdByStaffId: staffId,
+        manualDiscountBdt: input.manualDiscountBdt,
+        freeDelivery: input.freeDelivery,
       });
       await tx.insert(orderIdempotency).values({
         ownerHash: staffOwnerHash,
@@ -630,10 +679,11 @@ export class OrdersService implements OrdersPathaoPort {
         subjectId: orderId,
         metadata: {
           source: "manual_admin",
-          totalBdt: quote.totalBdt,
+          totalBdt: row.totalBdt,
+          manualDiscountBdt: row.manualDiscountBdt,
           quoteId: quote.id,
           reservationId: reservation.id,
-          customerType: input.customerId ? "account" : "guest",
+          customerType: customerId ? "account" : "guest",
           status: "confirmed",
         },
       });
@@ -645,7 +695,14 @@ export class OrdersService implements OrdersPathaoPort {
         subjectId: orderId,
         metadata: { source: "manual_admin", status: "confirmed" },
       });
-      return { row, replayed: false };
+      let saved = row;
+      if (input.exchange) {
+        saved = await this.recordExchange(tx, saved, staffId, input.exchange);
+      }
+      if (input.advance) {
+        saved = await this.recordAdvance(tx, saved, staffId, input.advance);
+      }
+      return { row: saved, replayed: false };
     });
     return toCreated(result.row, result.replayed);
   }
@@ -664,6 +721,13 @@ export class OrdersService implements OrdersPathaoPort {
     const draft = await this.drafts.getEligible(id);
     const owner = draftOwner(draft);
     const normalizedInput = normalizeCheckoutInput(input.address);
+    const ownerCustomerId =
+      owner.kind === "customer" ? owner.customerId : undefined;
+    const guestCartId = readDraftGuestCartId(draft);
+    const cartContext = await this.cart.getQuoteContext(
+      ownerCustomerId,
+      guestCartId,
+    );
     const orderId = randomUUID();
     let saved: OrderRow;
     try {
@@ -689,13 +753,13 @@ export class OrdersService implements OrdersPathaoPort {
             errorCode: "DRAFT_STALE",
           });
         }
-        const guestCartId = readDraftGuestCartId(current);
-        const cartContext = await this.cart.getQuoteContext(
-          owner.kind === "customer" ? owner.customerId : undefined,
-          guestCartId,
-        );
         if (
           cartContext.cart.revision !== current.cartRevision ||
+          (await this.cart.getRevisionWithinTransaction(
+            tx,
+            ownerCustomerId,
+            guestCartId,
+          )) !== current.cartRevision ||
           !checkoutDraftMatchesCart(
             readDraftItems(current),
             cartContext.cart,
@@ -754,7 +818,6 @@ export class OrdersService implements OrdersPathaoPort {
             { errorCode: "DRAFT_PREVIEW_CHANGED" },
           );
         }
-        const reference = await allocateOrderReference(tx);
         const reservation = await this.inventory.reserveWithinTransaction(tx, {
           commandId: orderId,
           lines: quote.lines.map(({ variantId, quantity }) => ({
@@ -762,6 +825,7 @@ export class OrdersService implements OrdersPathaoPort {
             quantity,
           })),
         });
+        const reference = await allocateOrderReference(tx);
         const row = await persistOrderSnapshot(tx, {
           id: orderId,
           reference,
@@ -820,7 +884,7 @@ export class OrdersService implements OrdersPathaoPort {
     }
     if (owner.kind === "guest") {
       await this.cart.clearGuestCartAfterCheckout(
-        readDraftGuestCartId(draft),
+        guestCartId,
         draft.cartRevision,
       );
     }
@@ -1003,96 +1067,18 @@ export class OrdersService implements OrdersPathaoPort {
           },
         );
         const reference = await allocateOrderReference(transaction);
-
-        const [row] = await transaction
-          .insert(customerOrder)
-          .values({
-            id: orderId,
-            reference,
-            customerId: owner.kind === "customer" ? owner.customerId : null,
-            guestCartHash: owner.kind === "guest" ? owner.guestCartHash : null,
-            guestAccessTokenHash: guestCredential
-              ? sha256(guestCredential)
-              : null,
-            guestAccessExpiresAt: guestCredential
-              ? sql`now() + interval '30 days'`
-              : null,
-            quoteId: quote.id,
-            cartRevision: quote.cartRevision,
-            reservationId: reservation.id,
-            addressSnapshot: encryptOrderAddressSnapshot(orderId, address),
-            addressSearchTokens: orderAddressSearchTokens(address),
-            status: "pending",
-            paymentMethod: "cod",
-            collectionStatus: "uncollected",
-            fulfillmentStatus: "not_started",
-            merchandiseGrossBdt: quote.merchandiseGrossBdt,
-            deliveryAmountBdt: quote.delivery.grossAmountBdt,
-            totalBdt: quote.totalBdt,
-            codAmountDueBdt: quote.totalBdt,
-            deliverySnapshot: {
-              tariffVersion: quote.delivery.tariffVersion,
-              effectiveFrom: quote.delivery.effectiveFrom,
-              zone: quote.delivery.zone,
-              geographyVersion: quote.destination.geographyVersion,
-              divisionId: quote.destination.divisionId,
-              districtId: quote.destination.districtId,
-              upazilaId: quote.destination.upazilaId,
-            },
-          })
-          .returning({
-            id: customerOrder.id,
-            reference: customerOrder.reference,
-            totalBdt: customerOrder.totalBdt,
-            codAmountDueBdt: customerOrder.codAmountDueBdt,
-            status: customerOrder.status,
-            paymentMethod: customerOrder.paymentMethod,
-            collectionStatus: customerOrder.collectionStatus,
-            fulfillmentStatus: customerOrder.fulfillmentStatus,
-            createdAt: customerOrder.createdAt,
-            guestAccessExpiresAt: customerOrder.guestAccessExpiresAt,
-            cartRevision: customerOrder.cartRevision,
-          });
-        if (!row) throw new Error("Order insert returned no row.");
-
-        if (quote.comboGroups.length > 0) {
-          await transaction.insert(orderComboGroup).values(
-            quote.comboGroups.map((group) => ({
-              id: group.groupId,
-              orderId,
-              comboProductId: group.productId,
-              comboRevision: group.comboRevision,
-              comboName: group.comboName,
-              selectionMode: group.selectionMode,
-              quantity: group.quantity,
-              unitPriceBdt: group.unitPriceBdt,
-              grossAmountBdt: group.grossAmountBdt,
-              selections: group.selections,
-              deliveryOutcome: "pending" as const,
-              outcomeReason: null,
-            })),
-          );
-        }
-        await transaction.insert(customerOrderLine).values(
-          quote.lines.map((line) => ({
-            orderId,
-            variantId: line.variantId,
-            comboGroupId: line.comboGroupId,
-            acceptedQuantity: null,
-            quantity: line.quantity,
-            unitPriceBdt: line.unitPriceBdt,
-            grossAmountBdt: line.grossAmountBdt,
-            productSnapshot: {
-              productName: line.productName,
-              color: line.color,
-              sizeLabel: line.sizeLabel,
-              compareAtPriceBdt: line.compareAtPriceBdt,
-              ...(line.selectionIndex === undefined
-                ? {}
-                : { selectionIndex: line.selectionIndex }),
-            },
-          })),
-        );
+        const row = await persistOrderSnapshot(transaction, {
+          id: orderId,
+          reference,
+          owner,
+          guestCredential,
+          quote,
+          cartRevision: quote.cartRevision,
+          reservationId: reservation.id,
+          addressSnapshot: address,
+          status: "pending",
+          fulfillmentStatus: "not_started",
+        });
         await transaction.insert(orderIdempotency).values({
           ownerHash,
           keyHash,
@@ -1440,6 +1426,9 @@ export class OrdersService implements OrdersPathaoPort {
         pageRows,
         addressesByOrderId,
       );
+    const openOrderCounts = await this.loadOpenOrderCounts(
+      [...addressesByOrderId.values()].map(({ phone }) => phone),
+    );
     const pageOrderIds = pageRows.map((row) => row.id);
     const lineRows =
       pageOrderIds.length > 0
@@ -1492,6 +1481,9 @@ export class OrdersService implements OrdersPathaoPort {
           customerPhone: address.phone,
           customerCompletedOrderCount:
             customerCompletedOrderCounts.get(row.id) ?? 0,
+          customerOpenOrderCount: isOpenOrder(row)
+            ? (openOrderCounts.get(address.phone) ?? 0)
+            : 0,
           deliveryZone: parseDeliveryZone(row.deliverySnapshot),
           items: [
             ...(linesByOrderId.get(row.id) ?? [])
@@ -1518,6 +1510,7 @@ export class OrdersService implements OrdersPathaoPort {
           fulfillmentStatus: row.fulfillmentStatus,
           collectionStatus: row.collectionStatus,
           deliveryProvider: row.deliveryProvider,
+          advancePaidBdt: row.advancePaidBdt,
           codAmountDueBdt: row.codAmountDueBdt,
           createdAt: row.createdAt.toISOString(),
         };
@@ -1842,6 +1835,66 @@ export class OrdersService implements OrdersPathaoPort {
     );
   }
 
+  private async loadOpenOrderCounts(
+    phones: string[],
+  ): Promise<Map<string, number>> {
+    const phoneByToken = new Map(
+      phones.map((phone) => [phoneSearchToken(phone), phone]),
+    );
+    if (phoneByToken.size === 0) return new Map();
+    const result = await this.database.db.execute(sql`
+      select requested.token, count(*)::integer as open_count
+      from (values ${sql.join(
+        [...phoneByToken.keys()].map((token) => sql`(${token}::text)`),
+        sql`, `,
+      )}) as requested(token)
+      join ${customerOrder}
+        on ${customerOrder.addressSearchTokens} @> ARRAY[requested.token]::text[]
+        and ${customerOrder.status} <> 'cancelled'
+        and ${inArray(customerOrder.fulfillmentStatus, OPEN_FULFILLMENT_STATUSES)}
+      group by requested.token
+    `);
+    return new Map(
+      (result.rows as { token: string; open_count: number }[]).map((row) => [
+        phoneByToken.get(row.token)!,
+        row.open_count,
+      ]),
+    );
+  }
+
+  private async loadCustomerHistory(
+    phone: string,
+    currentOrderId?: string,
+  ): Promise<OrderCustomerHistory> {
+    const orders = await this.database.db
+      .select({
+        id: customerOrder.id,
+        reference: customerOrder.reference,
+        status: customerOrder.status,
+        fulfillmentStatus: customerOrder.fulfillmentStatus,
+      })
+      .from(customerOrder)
+      .where(
+        and(
+          sql`${customerOrder.addressSearchTokens} @> ARRAY[${phoneSearchToken(phone)}]::text[]`,
+          currentOrderId ? ne(customerOrder.id, currentOrderId) : undefined,
+        ),
+      )
+      .orderBy(desc(customerOrder.createdAt))
+      .limit(200);
+    const countWith = (...statuses: string[]) =>
+      orders.filter((order) => statuses.includes(order.fulfillmentStatus))
+        .length;
+    return {
+      deliveredCount: countWith("delivered", "partially_delivered"),
+      returnedCount: countWith("returned", "delivery_failed"),
+      cancelledCount: countWith("cancelled"),
+      openOrders: orders
+        .filter(isOpenOrder)
+        .map(({ id, reference }) => ({ id, reference })),
+    };
+  }
+
   private async getManagedOrderCompletedOrderCounts(
     records: ManagedOrderListRecord[],
     addressesByOrderId: Map<string, OrderAddress>,
@@ -1878,7 +1931,13 @@ export class OrdersService implements OrdersPathaoPort {
                   count(*) filter (
                     where prior_orders.status = 'confirmed'
                       and prior_orders.fulfillment_status = 'delivered'
-                      and prior_orders.collection_status = 'collected'
+                      and (
+                        prior_orders.collection_status = 'collected'
+                        or (
+                          prior_orders.cod_amount_due_bdt = 0
+                          and prior_orders.advance_paid_bdt > 0
+                        )
+                      )
                   ) over (
                     partition by prior_orders.customer_id
                     order by prior_orders.created_at, prior_orders.id
@@ -1920,7 +1979,13 @@ export class OrdersService implements OrdersPathaoPort {
                   count(*) filter (
                     where prior_orders.status = 'confirmed'
                       and prior_orders.fulfillment_status = 'delivered'
-                      and prior_orders.collection_status = 'collected'
+                      and (
+                        prior_orders.collection_status = 'collected'
+                        or (
+                          prior_orders.cod_amount_due_bdt = 0
+                          and prior_orders.advance_paid_bdt > 0
+                        )
+                      )
                   ) over (
                     partition by requested_tokens.phone_token
                     order by prior_orders.created_at, prior_orders.id
@@ -2021,9 +2086,13 @@ export class OrdersService implements OrdersPathaoPort {
 
     const row = result.order;
     const order = await this.loadPrivateOrder(row);
-    const canEditPricing = canEditOrderPricing(
-      row,
-      result.pathaoClaimStatus !== null,
+    const hasPathaoClaim = result.pathaoClaimStatus !== null;
+    const canEditPricing = canEditOrderPricing(row, hasPathaoClaim);
+    const payments = await this.loadPayments(this.database.db, row.id);
+    const refundable = refundableAmounts(row, order.amountPayableBdt, payments);
+    const restocked = await this.loadRestockedQuantities(
+      this.database.db,
+      row.id,
     );
     return OrderManagementDetailSchema.parse({
       ...order,
@@ -2031,17 +2100,38 @@ export class OrdersService implements OrdersPathaoPort {
         row,
         result.pathaoClaimStatus !== null,
       ),
-      canEditItems: canEditPricing && order.comboGroups.length === 0,
-      canEditDiscount: canEditPricing && order.comboGroups.length === 0,
-      canEditCombos:
-        canEditPricing && order.comboGroups.some(isComboGroupEditable),
+      canEditItems: canEditPricing,
+      canEditDiscount: canEditPricing,
+      canEditAddress: canEditAddress(row, hasPathaoClaim),
+      canRecordAdvance: canRecordAdvance(row, hasPathaoClaim),
+      refundableBdt:
+        hasPathaoClaim && isBeforeDispatch(row)
+          ? 0
+          : refundable.advanceBdt || refundable.returnBdt,
+      exchangeableBdt: refundable.returnBdt,
+      customerHistory: await this.loadCustomerHistory(
+        order.address.phone,
+        row.id,
+      ),
+      payments: payments.map((payment) => ({
+        id: payment.id,
+        kind: payment.kind,
+        amountBdt: payment.amountBdt,
+        method: payment.method,
+        reference: payment.reference,
+        createdAt: payment.createdAt.toISOString(),
+        canRemove: canRemovePayment(payment, row, hasPathaoClaim),
+      })),
+      restockableItems: restockableItems(order, restocked),
+      restockedQuantity: totalQuantity(restocked),
+      updatedAt: row.updatedAt?.toISOString() ?? null,
     });
   }
 
-  async addCatalogItem(
+  async updateItems(
     orderId: string,
     staffId: string,
-    input: OrderItemAddInput,
+    input: OrderItemsUpdateInput,
   ): Promise<OrderManagementDetail> {
     await this.database.db.transaction(async (transaction) => {
       const [row] = await transaction
@@ -2057,284 +2147,14 @@ export class OrdersService implements OrdersPathaoPort {
           reservationId: customerOrder.reservationId,
           totalBdt: customerOrder.totalBdt,
           codAmountDueBdt: customerOrder.codAmountDueBdt,
+          advancePaidBdt: customerOrder.advancePaidBdt,
+          updatedAt: customerOrder.updatedAt,
         })
         .from(customerOrder)
         .where(eq(customerOrder.id, orderId))
         .for("update")
         .limit(1);
       if (!row) throw orderNotFound();
-      if (await hasOrderComboGroups(transaction, row.id)) {
-        throw new ConflictException(
-          "Order items cannot be edited individually when the Order contains a combo.",
-          { errorCode: "ORDER_COMBO_ITEMS_ARE_FIXED" },
-        );
-      }
-
-      const lines = await transaction
-        .select({
-          id: customerOrderLine.id,
-          variantId: customerOrderLine.variantId,
-          quantity: customerOrderLine.quantity,
-          unitPriceBdt: customerOrderLine.unitPriceBdt,
-          grossAmountBdt: customerOrderLine.grossAmountBdt,
-        })
-        .from(customerOrderLine)
-        .where(eq(customerOrderLine.orderId, row.id))
-        .orderBy(asc(customerOrderLine.variantId));
-      const existingLine = lines.find(
-        ({ variantId }) => variantId === input.variantId,
-      );
-      if ((existingLine?.quantity ?? 0) !== input.expectedQuantity) {
-        throw new ConflictException(
-          "The item quantity changed. Refresh the Order before trying again.",
-          { errorCode: "ORDER_ITEM_QUANTITY_CHANGED" },
-        );
-      }
-      if (
-        existingLine &&
-        existingLine.quantity + input.quantity > MAX_CART_QUANTITY_PER_VARIANT
-      ) {
-        throw new ConflictException(
-          `The quantity for this variant cannot exceed ${MAX_CART_QUANTITY_PER_VARIANT}.`,
-          { errorCode: "ORDER_ITEM_QUANTITY_LIMIT_REACHED" },
-        );
-      }
-      if (!existingLine && lines.length >= MAX_ORDER_LINES) {
-        throw new ConflictException("This Order has reached its item limit.", {
-          errorCode: "ORDER_ITEM_LIMIT_REACHED",
-        });
-      }
-
-      const [pathaoClaim] = await transaction
-        .select({ orderId: orderPathaoBookingClaim.orderId })
-        .from(orderPathaoBookingClaim)
-        .where(eq(orderPathaoBookingClaim.orderId, row.id))
-        .for("update")
-        .limit(1);
-      if (pathaoClaim) {
-        throw new ConflictException(
-          "Items cannot be changed while a Pathao consignment exists for this Order.",
-          { errorCode: "ORDER_PATHAO_BOOKING_BLOCKS_ITEM_EDIT" },
-        );
-      }
-      if (!canEditOrderPricing(row, false)) {
-        throw new ConflictException(
-          "Only pending or confirmed, unbooked Orders with an uncollected COD amount can have items added.",
-          { errorCode: "ORDER_ITEMS_NOT_EDITABLE" },
-        );
-      }
-
-      const [variant] =
-        await this.catalog.findPurchasableVariantsWithinTransaction(
-          transaction,
-          [input.variantId],
-        );
-      if (!variant) {
-        throw new UnprocessableEntityException(
-          "This product variant is no longer available for sale.",
-          { errorCode: "ORDER_ITEM_VARIANT_UNAVAILABLE" },
-        );
-      }
-      const unitPriceBdt = existingLine?.unitPriceBdt ?? variant.unitPriceBdt;
-      if (unitPriceBdt !== input.expectedUnitPriceBdt) {
-        throw new ConflictException(
-          existingLine
-            ? "The saved Order price changed. Refresh the Order before trying again."
-            : "The product price changed. Confirm the updated price with the customer before adding it.",
-          { errorCode: "ORDER_ITEM_PRICE_CHANGED" },
-        );
-      }
-
-      const currentMerchandiseBdt = lines.reduce(
-        (total, line) => total + line.grossAmountBdt,
-        0,
-      );
-      if (
-        currentMerchandiseBdt !== row.merchandiseGrossBdt ||
-        row.totalBdt !==
-          row.merchandiseGrossBdt +
-            row.deliveryAmountBdt -
-            row.manualDiscountBdt ||
-        row.codAmountDueBdt !== row.totalBdt ||
-        !Number.isSafeInteger(currentMerchandiseBdt)
-      ) {
-        throw new Error("The Order item totals do not match its saved total.");
-      }
-      const grossAmountBdt = unitPriceBdt * input.quantity;
-      const merchandiseGrossBdt = currentMerchandiseBdt + grossAmountBdt;
-      const totalBdt =
-        merchandiseGrossBdt + row.deliveryAmountBdt - row.manualDiscountBdt;
-      if (
-        !Number.isSafeInteger(grossAmountBdt) ||
-        !Number.isSafeInteger(merchandiseGrossBdt) ||
-        !Number.isSafeInteger(totalBdt)
-      ) {
-        throw new UnprocessableEntityException(
-          "The updated Order amount exceeds the supported limit.",
-          { errorCode: "ORDER_AMOUNT_LIMIT_EXCEEDED" },
-        );
-      }
-
-      const reservation = await this.inventory.extendWithinTransaction(
-        transaction,
-        {
-          commandId: randomUUID(),
-          reservationId: row.reservationId,
-          lines: [{ variantId: input.variantId, quantity: input.quantity }],
-        },
-      );
-      if (reservation.status !== "held") {
-        throw new ConflictException(
-          "The Order stock reservation is no longer active.",
-          { errorCode: "ORDER_RESERVATION_NOT_HELD" },
-        );
-      }
-
-      if (existingLine) {
-        const [updatedLine] = await transaction
-          .update(customerOrderLine)
-          .set({
-            quantity: existingLine.quantity + input.quantity,
-            grossAmountBdt: existingLine.grossAmountBdt + grossAmountBdt,
-          })
-          .where(
-            and(
-              eq(customerOrderLine.id, existingLine.id),
-              eq(customerOrderLine.quantity, existingLine.quantity),
-            ),
-          )
-          .returning({ id: customerOrderLine.id });
-        if (!updatedLine) {
-          throw new ConflictException(
-            "The Order item changed before its quantity could be increased.",
-            { errorCode: "ORDER_ITEMS_UPDATE_CONFLICT" },
-          );
-        }
-      } else {
-        await transaction.insert(customerOrderLine).values({
-          orderId: row.id,
-          variantId: variant.variantId,
-          acceptedQuantity: null,
-          quantity: input.quantity,
-          unitPriceBdt,
-          grossAmountBdt,
-          productSnapshot: {
-            productName: variant.name,
-            color: variant.color,
-            sizeLabel: variant.sizeLabel,
-            compareAtPriceBdt: variant.compareAtPriceBdt,
-          },
-        });
-      }
-
-      const [updated] = await transaction
-        .update(customerOrder)
-        .set({
-          merchandiseGrossBdt,
-          totalBdt,
-          codAmountDueBdt: totalBdt,
-          updatedAt: sql`clock_timestamp()`,
-        })
-        .where(eq(customerOrder.id, row.id))
-        .returning({ updatedAt: customerOrder.updatedAt });
-      if (!updated?.updatedAt) {
-        throw new ConflictException(
-          "The Order changed before the item could be added.",
-          { errorCode: "ORDER_ITEMS_UPDATE_CONFLICT" },
-        );
-      }
-
-      await this.audit.append(transaction, {
-        actorType: "user",
-        actorId: staffId,
-        eventType: existingLine
-          ? "commerce.cod_order_item_quantity_increased"
-          : "commerce.cod_order_item_added",
-        subjectType: "order",
-        subjectId: row.id,
-        occurredAt: updated.updatedAt,
-        reason: existingLine
-          ? "Staff increased an existing Order item quantity."
-          : "Staff added a catalog item to the Order.",
-        metadata: {
-          variantId: variant.variantId,
-          quantity: input.quantity,
-          previousQuantity: existingLine?.quantity ?? 0,
-          resultingQuantity: (existingLine?.quantity ?? 0) + input.quantity,
-          unitPriceBdt,
-          grossAmountBdt,
-          previousMerchandiseGrossBdt: row.merchandiseGrossBdt,
-          merchandiseGrossBdt,
-          manualDiscountBdt: row.manualDiscountBdt,
-          previousCodAmountDueBdt: row.codAmountDueBdt,
-          codAmountDueBdt: totalBdt,
-          reservationId: row.reservationId,
-        },
-      });
-    });
-
-    return this.getManagementDetail(orderId);
-  }
-
-  async removeCatalogItem(
-    orderId: string,
-    variantId: string,
-    expectedQuantity: number,
-    staffId: string,
-  ): Promise<OrderManagementDetail> {
-    const normalizedVariantId = variantId.toLowerCase();
-    await this.database.db.transaction(async (transaction) => {
-      const [row] = await transaction
-        .select({
-          id: customerOrder.id,
-          status: customerOrder.status,
-          fulfillmentStatus: customerOrder.fulfillmentStatus,
-          collectionStatus: customerOrder.collectionStatus,
-          collectedAmountBdt: customerOrder.collectedAmountBdt,
-          merchandiseGrossBdt: customerOrder.merchandiseGrossBdt,
-          manualDiscountBdt: customerOrder.manualDiscountBdt,
-          deliveryAmountBdt: customerOrder.deliveryAmountBdt,
-          reservationId: customerOrder.reservationId,
-          totalBdt: customerOrder.totalBdt,
-          codAmountDueBdt: customerOrder.codAmountDueBdt,
-        })
-        .from(customerOrder)
-        .where(eq(customerOrder.id, orderId))
-        .for("update")
-        .limit(1);
-      if (!row) throw orderNotFound();
-      if (await hasOrderComboGroups(transaction, row.id)) {
-        throw new ConflictException(
-          "Order items cannot be edited individually when the Order contains a combo.",
-          { errorCode: "ORDER_COMBO_ITEMS_ARE_FIXED" },
-        );
-      }
-
-      const lines = await transaction
-        .select({
-          id: customerOrderLine.id,
-          variantId: customerOrderLine.variantId,
-          quantity: customerOrderLine.quantity,
-          productSnapshot: customerOrderLine.productSnapshot,
-          unitPriceBdt: customerOrderLine.unitPriceBdt,
-          grossAmountBdt: customerOrderLine.grossAmountBdt,
-        })
-        .from(customerOrderLine)
-        .where(eq(customerOrderLine.orderId, row.id))
-        .orderBy(asc(customerOrderLine.variantId));
-      const line = lines.find((item) => item.variantId === normalizedVariantId);
-      if (!line || line.quantity !== expectedQuantity) {
-        throw new ConflictException(
-          "The Order item changed. Refresh the Order before trying again.",
-          { errorCode: "ORDER_ITEM_QUANTITY_CHANGED" },
-        );
-      }
-      if (lines.length < 2) {
-        throw new ConflictException(
-          "An Order must contain at least one item. Cancel the Order to close it.",
-          { errorCode: "ORDER_LAST_ITEM" },
-        );
-      }
 
       const [pathaoClaim] = await transaction
         .select({ orderId: orderPathaoBookingClaim.orderId })
@@ -2354,113 +2174,314 @@ export class OrdersService implements OrdersPathaoPort {
           { errorCode: "ORDER_ITEMS_NOT_EDITABLE" },
         );
       }
-
-      const currentMerchandiseBdt = lines.reduce(
-        (total, item) => total + item.grossAmountBdt,
-        0,
-      );
-      if (
-        currentMerchandiseBdt !== row.merchandiseGrossBdt ||
-        row.totalBdt !==
-          row.merchandiseGrossBdt +
-            row.deliveryAmountBdt -
-            row.manualDiscountBdt ||
-        row.codAmountDueBdt !== row.totalBdt ||
-        !Number.isSafeInteger(currentMerchandiseBdt)
-      ) {
-        throw new Error("The Order item totals do not match its saved total.");
+      if ((row.updatedAt?.toISOString() ?? null) !== input.expectedUpdatedAt) {
+        throw new ConflictException(
+          "This Order changed while you were editing. Refresh it and try again.",
+          { errorCode: "ORDER_ITEMS_CHANGED" },
+        );
+      }
+      if (input.lines.length + input.combos.length === 0) {
+        throw new ConflictException(
+          "An Order must contain at least one item. Cancel the Order to close it.",
+          { errorCode: "ORDER_LAST_ITEM" },
+        );
       }
 
-      const merchandiseGrossBdt = currentMerchandiseBdt - line.grossAmountBdt;
+      const savedLines = await transaction
+        .select()
+        .from(customerOrderLine)
+        .where(eq(customerOrderLine.orderId, row.id))
+        .for("update");
+      const savedGroups = await transaction
+        .select()
+        .from(orderComboGroup)
+        .where(eq(orderComboGroup.orderId, row.id))
+        .for("update");
+      const savedLineByVariant = new Map(
+        savedLines
+          .filter(({ comboGroupId }) => comboGroupId === null)
+          .map((line) => [line.variantId, line]),
+      );
+      const savedGroupById = new Map(
+        savedGroups.map((group) => [group.id, group]),
+      );
+      const unchangedGroupIds = new Set(
+        input.combos
+          .filter((combo) => {
+            const saved = savedGroupById.get(combo.lineId);
+            return saved !== undefined && isSameOrderCombo(saved, combo);
+          })
+          .map(({ lineId }) => lineId),
+      );
+      const changedCombos = input.combos.filter(
+        ({ lineId }) => !unchangedGroupIds.has(lineId),
+      );
+      if (
+        changedCombos.length === 0 &&
+        unchangedGroupIds.size === savedGroups.length &&
+        input.lines.length === savedLineByVariant.size &&
+        input.lines.every(
+          ({ variantId, quantity }) =>
+            savedLineByVariant.get(variantId)?.quantity === quantity,
+        )
+      ) {
+        return;
+      }
+
+      await this.inventory.releaseLinesWithinTransaction(transaction, {
+        commandId: randomUUID(),
+        reservationId: row.reservationId,
+        lines: savedLines,
+      });
+
+      const variantById = new Map(
+        (
+          await this.catalog.findPurchasableVariantsWithinTransaction(
+            transaction,
+            [
+              ...input.lines
+                .filter(
+                  ({ variantId, quantity }) =>
+                    quantity >
+                    (savedLineByVariant.get(variantId)?.quantity ?? 0),
+                )
+                .map(({ variantId }) => variantId),
+              ...changedCombos.flatMap(({ selections }) =>
+                selections.map(({ variantId }) => variantId),
+              ),
+            ],
+          )
+        ).map((variant) => [variant.variantId, variant]),
+      );
+      const requireVariant = (variantId: string) => {
+        const variant = variantById.get(variantId);
+        if (!variant) {
+          throw new UnprocessableEntityException(
+            "A selected product variant is no longer available for sale.",
+            { errorCode: "ORDER_ITEM_VARIANT_UNAVAILABLE" },
+          );
+        }
+        return variant;
+      };
+      const currentComboById = new Map(
+        (
+          await this.catalog.findPurchasableCombosWithinTransaction(
+            transaction,
+            changedCombos.map(({ productId }) => productId),
+          )
+        ).map((combo) => [combo.productId, combo]),
+      );
+
+      const newLines: (typeof customerOrderLine.$inferInsert)[] = [];
+      const quantityChanges: { id: string; quantity: number; gross: number }[] =
+        [];
+      let merchandiseGrossBdt = 0;
+      for (const { variantId, quantity } of input.lines) {
+        const saved = savedLineByVariant.get(variantId);
+        if (saved) {
+          if (quantity > saved.quantity) requireVariant(variantId);
+          const gross = saved.unitPriceBdt * quantity;
+          merchandiseGrossBdt += gross;
+          if (quantity !== saved.quantity) {
+            quantityChanges.push({ id: saved.id, quantity, gross });
+          }
+          continue;
+        }
+        const variant = requireVariant(variantId);
+        const grossAmountBdt = variant.unitPriceBdt * quantity;
+        merchandiseGrossBdt += grossAmountBdt;
+        newLines.push({
+          orderId: row.id,
+          variantId,
+          quantity,
+          unitPriceBdt: variant.unitPriceBdt,
+          grossAmountBdt,
+          productSnapshot: {
+            productName: variant.name,
+            color: variant.color,
+            sizeLabel: variant.sizeLabel,
+            compareAtPriceBdt: variant.compareAtPriceBdt,
+          },
+        });
+      }
+      for (const group of savedGroups) {
+        if (unchangedGroupIds.has(group.id)) {
+          merchandiseGrossBdt += group.grossAmountBdt;
+        }
+      }
+      for (const combo of changedCombos) {
+        const current = currentComboById.get(combo.productId);
+        if (!current) {
+          throw new UnprocessableEntityException(
+            "This combo is no longer published, so it cannot be added or changed.",
+            { errorCode: "ORDER_COMBO_UNAVAILABLE" },
+          );
+        }
+        if (current.revision !== combo.comboRevision) {
+          throw new ConflictException(
+            "This combo changed in the catalog. Choose its items again.",
+            { errorCode: "ORDER_COMBO_CHANGED" },
+          );
+        }
+        const selections = assertComboSelections(
+          current.combo,
+          combo.selections,
+          combo.quantity,
+        ).map((selection) => {
+          const variant = requireVariant(selection.variantId);
+          return {
+            ...selection,
+            productName: variant.name,
+            color: variant.color,
+            sizeLabel: variant.sizeLabel,
+            unitPriceBdt: variant.unitPriceBdt,
+            compareAtPriceBdt: variant.compareAtPriceBdt,
+          };
+        });
+        const saved = savedGroupById.get(combo.lineId);
+        const unitPriceBdt =
+          saved?.comboProductId === combo.productId
+            ? saved.unitPriceBdt
+            : current.priceBdt;
+        const grossAmountBdt = unitPriceBdt * combo.quantity;
+        merchandiseGrossBdt += grossAmountBdt;
+        const groupId = saved?.id ?? randomUUID();
+        const values = {
+          comboProductId: combo.productId,
+          comboRevision: current.revision,
+          comboName: current.name,
+          selectionMode: current.combo.selectionMode,
+          quantity: combo.quantity,
+          unitPriceBdt,
+          grossAmountBdt,
+          selections,
+        };
+        if (saved) {
+          await transaction
+            .update(orderComboGroup)
+            .set({ ...values, updatedAt: sql`clock_timestamp()` })
+            .where(eq(orderComboGroup.id, groupId));
+        } else {
+          await transaction
+            .insert(orderComboGroup)
+            .values({ id: groupId, orderId: row.id, ...values });
+        }
+        const unitPrices = allocateComboUnitPrices(
+          unitPriceBdt,
+          selections.length,
+        );
+        newLines.push(
+          ...selections.map((selection, index) => ({
+            orderId: row.id,
+            comboGroupId: groupId,
+            variantId: selection.variantId,
+            quantity: combo.quantity,
+            unitPriceBdt: unitPrices[index]!,
+            grossAmountBdt: unitPrices[index]! * combo.quantity,
+            productSnapshot: {
+              productName: selection.productName,
+              color: selection.color,
+              sizeLabel: selection.sizeLabel,
+              compareAtPriceBdt: selection.compareAtPriceBdt,
+              selectionIndex: selection.selectionIndex,
+            },
+          })),
+        );
+      }
+
       if (row.manualDiscountBdt > merchandiseGrossBdt) {
         throw new ConflictException(
-          "Reduce the order discount before removing this item.",
+          "Reduce the order discount before lowering the item total.",
           { errorCode: "ORDER_DISCOUNT_EXCEEDS_MERCHANDISE" },
         );
       }
       const totalBdt =
         merchandiseGrossBdt + row.deliveryAmountBdt - row.manualDiscountBdt;
-      if (
-        merchandiseGrossBdt < 0 ||
-        !Number.isSafeInteger(merchandiseGrossBdt) ||
-        !Number.isSafeInteger(totalBdt) ||
-        totalBdt <= 0
-      ) {
+      if (!Number.isSafeInteger(merchandiseGrossBdt + row.deliveryAmountBdt)) {
         throw new UnprocessableEntityException(
-          "The updated Order amount is invalid.",
+          "The updated Order amount exceeds the supported limit.",
           { errorCode: "ORDER_AMOUNT_LIMIT_EXCEEDED" },
         );
       }
+      if (totalBdt !== input.expectedTotalBdt) {
+        throw new ConflictException(
+          `A price changed in the catalog. The new COD total would be ৳${totalBdt}. Choose the new items again and confirm the total with the customer.`,
+          { errorCode: "ORDER_ITEMS_TOTAL_CHANGED" },
+        );
+      }
 
-      const reservation = await this.inventory.releaseLinesWithinTransaction(
-        transaction,
-        {
-          commandId: randomUUID(),
-          reservationId: row.reservationId,
-          lines: [{ variantId: line.variantId, quantity: line.quantity }],
-        },
+      const codAmountDueBdt = codAfterAdvance(totalBdt, row.advancePaidBdt);
+      if (newLines.length > 0) {
+        await transaction.insert(customerOrderLine).values(newLines);
+      }
+      for (const { id, quantity, gross } of quantityChanges) {
+        await transaction
+          .update(customerOrderLine)
+          .set({ quantity, grossAmountBdt: gross })
+          .where(eq(customerOrderLine.id, id));
+      }
+      const keptVariantIds = new Set(
+        input.lines.map(({ variantId }) => variantId),
       );
-      if (reservation.status !== "held") {
-        throw new ConflictException(
-          "The Order stock reservation is no longer active.",
-          { errorCode: "ORDER_RESERVATION_NOT_HELD" },
-        );
+      const removedLineIds = savedLines
+        .filter(({ comboGroupId, variantId }) =>
+          comboGroupId === null
+            ? !keptVariantIds.has(variantId)
+            : !unchangedGroupIds.has(comboGroupId),
+        )
+        .map(({ id }) => id);
+      if (removedLineIds.length > 0) {
+        await transaction
+          .delete(customerOrderLine)
+          .where(inArray(customerOrderLine.id, removedLineIds));
+      }
+      const keptGroupIds = new Set(input.combos.map(({ lineId }) => lineId));
+      const removedGroupIds = savedGroups
+        .filter(({ id }) => !keptGroupIds.has(id))
+        .map(({ id }) => id);
+      if (removedGroupIds.length > 0) {
+        await transaction
+          .delete(orderComboGroup)
+          .where(inArray(orderComboGroup.id, removedGroupIds));
       }
 
-      const [removedLine] = await transaction
-        .delete(customerOrderLine)
-        .where(
-          and(
-            eq(customerOrderLine.id, line.id),
-            eq(customerOrderLine.quantity, expectedQuantity),
-          ),
-        )
-        .returning({ id: customerOrderLine.id });
-      if (!removedLine) {
-        throw new ConflictException(
-          "The Order item changed before it could be removed.",
-          { errorCode: "ORDER_ITEM_QUANTITY_CHANGED" },
-        );
-      }
+      const nextLines = await transaction
+        .select()
+        .from(customerOrderLine)
+        .where(eq(customerOrderLine.orderId, row.id));
+      await this.inventory.extendWithinTransaction(transaction, {
+        commandId: randomUUID(),
+        reservationId: row.reservationId,
+        lines: nextLines,
+      });
 
       const [updated] = await transaction
         .update(customerOrder)
         .set({
           merchandiseGrossBdt,
           totalBdt,
-          codAmountDueBdt: totalBdt,
+          codAmountDueBdt,
           updatedAt: sql`clock_timestamp()`,
         })
         .where(eq(customerOrder.id, row.id))
         .returning({ updatedAt: customerOrder.updatedAt });
-      if (!updated?.updatedAt) {
-        throw new ConflictException(
-          "The Order changed before the item could be removed.",
-          { errorCode: "ORDER_ITEMS_UPDATE_CONFLICT" },
-        );
-      }
 
       await this.audit.append(transaction, {
         actorType: "user",
         actorId: staffId,
-        eventType: "commerce.cod_order_item_removed",
+        eventType: "commerce.cod_order_items_updated",
         subjectType: "order",
         subjectId: row.id,
-        occurredAt: updated.updatedAt,
-        reason: "Staff removed an item from the Order.",
+        occurredAt: updated!.updatedAt!,
+        reason: "Staff changed the items in an Order.",
         metadata: {
-          removedItem: {
-            variantId: line.variantId,
-            productSnapshot: line.productSnapshot,
-            quantity: line.quantity,
-            unitPriceBdt: line.unitPriceBdt,
-            grossAmountBdt: line.grossAmountBdt,
-          },
+          previousItems: auditOrderLines(savedLines),
+          items: auditOrderLines(nextLines),
           previousMerchandiseGrossBdt: row.merchandiseGrossBdt,
           merchandiseGrossBdt,
           manualDiscountBdt: row.manualDiscountBdt,
           previousCodAmountDueBdt: row.codAmountDueBdt,
-          codAmountDueBdt: totalBdt,
+          codAmountDueBdt,
           reservationId: row.reservationId,
         },
       });
@@ -2488,18 +2509,13 @@ export class OrdersService implements OrdersPathaoPort {
           reservationId: customerOrder.reservationId,
           totalBdt: customerOrder.totalBdt,
           codAmountDueBdt: customerOrder.codAmountDueBdt,
+          advancePaidBdt: customerOrder.advancePaidBdt,
         })
         .from(customerOrder)
         .where(eq(customerOrder.id, orderId))
         .for("update")
         .limit(1);
       if (!row) throw orderNotFound();
-      if (await hasOrderComboGroups(transaction, row.id)) {
-        throw new ConflictException(
-          "Manual discounts cannot be applied to an Order that contains a combo.",
-          { errorCode: "ORDER_COMBO_DISCOUNT_NOT_ALLOWED" },
-        );
-      }
 
       const [pathaoClaim] = await transaction
         .select({ orderId: orderPathaoBookingClaim.orderId })
@@ -2524,7 +2540,8 @@ export class OrdersService implements OrdersPathaoPort {
           row.merchandiseGrossBdt +
             row.deliveryAmountBdt -
             row.manualDiscountBdt ||
-        row.codAmountDueBdt !== row.totalBdt
+        row.codAmountDueBdt !==
+          codAfterAdvance(row.totalBdt, row.advancePaidBdt)
       ) {
         throw new Error("The Order totals do not match its saved amounts.");
       }
@@ -2557,12 +2574,13 @@ export class OrdersService implements OrdersPathaoPort {
         );
       }
 
+      const codAmountDueBdt = codAfterAdvance(totalBdt, row.advancePaidBdt);
       const [updated] = await transaction
         .update(customerOrder)
         .set({
           manualDiscountBdt: input.manualDiscountBdt,
           totalBdt,
-          codAmountDueBdt: totalBdt,
+          codAmountDueBdt,
           updatedAt: sql`clock_timestamp()`,
         })
         .where(eq(customerOrder.id, row.id))
@@ -2590,7 +2608,7 @@ export class OrdersService implements OrdersPathaoPort {
           previousTotalBdt: row.totalBdt,
           totalBdt,
           previousCodAmountDueBdt: row.codAmountDueBdt,
-          codAmountDueBdt: totalBdt,
+          codAmountDueBdt,
           reservationId: row.reservationId,
         },
       });
@@ -2599,370 +2617,541 @@ export class OrdersService implements OrdersPathaoPort {
     return this.getManagementDetail(orderId);
   }
 
-  async getComboEditOptions(
+  async getDeliveryFee(
     orderId: string,
-    groupId: string,
-  ): Promise<OrderComboEditOptions> {
-    return this.database.db.transaction(async (transaction) => {
-      const [group] = await transaction
-        .select({
-          id: orderComboGroup.id,
-          comboProductId: orderComboGroup.comboProductId,
-          quantity: orderComboGroup.quantity,
-          selections: orderComboGroup.selections,
-        })
-        .from(orderComboGroup)
-        .where(
-          and(
-            eq(orderComboGroup.id, groupId),
-            eq(orderComboGroup.orderId, orderId),
-          ),
-        )
-        .limit(1);
-      if (!group) throw orderComboGroupNotFound();
-      const current = await this.loadEditableCombo(
-        transaction,
-        group.comboProductId,
-      );
-      const storedSelections = OrderComboGroupSchema.shape.selections.parse(
-        group.selections,
-      );
-      return {
-        groupId: group.id,
-        combo: freeComboGroupStock(
-          current.combo,
-          storedSelections,
-          group.quantity,
-        ),
-      };
-    });
+    input: OrderDeliveryFeeInput,
+  ): Promise<OrderDeliveryFee> {
+    const [order] = await this.database.db
+      .select()
+      .from(customerOrder)
+      .where(eq(customerOrder.id, orderId))
+      .limit(1);
+    if (!order) throw orderNotFound();
+    if (order.deliveryAmountBdt === 0 || isSameDestination(order, input)) {
+      return { deliveryAmountBdt: order.deliveryAmountBdt };
+    }
+    const { tariff } = await this.quotes.resolveDelivery(input);
+    return { deliveryAmountBdt: tariff.feeBdt };
   }
 
-  async updateComboSelections(
+  async updateAddress(
     orderId: string,
-    groupId: string,
     staffId: string,
-    input: OrderComboSelectionsUpdateInput,
+    input: OrderAddressUpdateInput,
   ): Promise<OrderManagementDetail> {
+    const addressInput = normalizeCheckoutInput(input.address);
     await this.database.db.transaction(async (transaction) => {
-      const [row] = await transaction
-        .select({
-          id: customerOrder.id,
-          status: customerOrder.status,
-          fulfillmentStatus: customerOrder.fulfillmentStatus,
-          collectionStatus: customerOrder.collectionStatus,
-          collectedAmountBdt: customerOrder.collectedAmountBdt,
-          merchandiseGrossBdt: customerOrder.merchandiseGrossBdt,
-          manualDiscountBdt: customerOrder.manualDiscountBdt,
-          deliveryAmountBdt: customerOrder.deliveryAmountBdt,
-          reservationId: customerOrder.reservationId,
-          totalBdt: customerOrder.totalBdt,
-          codAmountDueBdt: customerOrder.codAmountDueBdt,
-        })
-        .from(customerOrder)
-        .where(eq(customerOrder.id, orderId))
-        .for("update")
-        .limit(1);
-      if (!row) throw orderNotFound();
-
-      const [pathaoClaim] = await transaction
-        .select({ orderId: orderPathaoBookingClaim.orderId })
-        .from(orderPathaoBookingClaim)
-        .where(eq(orderPathaoBookingClaim.orderId, row.id))
-        .for("update")
-        .limit(1);
-      if (pathaoClaim) {
-        throw new ConflictException(
-          "Items cannot be changed while a Pathao consignment exists for this Order.",
-          { errorCode: "ORDER_PATHAO_BOOKING_BLOCKS_ITEM_EDIT" },
-        );
-      }
-      if (!canEditOrderPricing(row, false)) {
-        throw new ConflictException(
-          "Only pending or confirmed, unbooked Orders with an uncollected COD amount can have items changed.",
-          { errorCode: "ORDER_ITEMS_NOT_EDITABLE" },
-        );
-      }
-
-      const [group] = await transaction
-        .select()
-        .from(orderComboGroup)
-        .where(
-          and(
-            eq(orderComboGroup.id, groupId),
-            eq(orderComboGroup.orderId, row.id),
-          ),
-        )
-        .for("update")
-        .limit(1);
-      if (!group) throw orderComboGroupNotFound();
-      const storedSelections = OrderComboGroupSchema.shape.selections.parse(
-        group.selections,
-      );
-      if (
-        !isComboGroupEditable({
-          deliveryOutcome: group.deliveryOutcome,
-          acceptedComponents: group.acceptedComponents,
-        })
-      ) {
-        throw new ConflictException(
-          "Combo items cannot be changed after a delivery outcome is recorded.",
-          { errorCode: "ORDER_COMBO_NOT_EDITABLE" },
-        );
-      }
-      if (
-        input.expectedVariantIds.length !== storedSelections.length ||
-        storedSelections.some(
-          (selection, index) =>
-            selection.variantId !== input.expectedVariantIds[index],
-        )
-      ) {
-        throw new ConflictException(
-          "The combo items changed. Refresh the Order before trying again.",
-          { errorCode: "ORDER_COMBO_ITEMS_CHANGED" },
-        );
-      }
-
-      const current = await this.loadEditableCombo(
+      const { order, hasPathaoClaim } = await this.lockOrder(
         transaction,
-        group.comboProductId,
+        orderId,
       );
-      const validated = assertComboSelections(
-        freeComboGroupStock(current.combo, storedSelections, group.quantity),
-        input.selections,
-        group.quantity,
-      );
-      if (validated.length !== storedSelections.length) {
-        throw new UnprocessableEntityException(
-          "This combo now has a different number of items. Cancel and re-create the Order to use the new combo.",
-          { errorCode: "ORDER_COMBO_ITEM_COUNT_CHANGED" },
+      if (!canEditAddress(order, hasPathaoClaim)) {
+        throw new ConflictException(
+          hasPathaoClaim
+            ? "Pathao already has this address. Cancel the booking in Pathao and sync it before changing the address."
+            : "The address can only be changed before courier pickup.",
+          { errorCode: "ORDER_ADDRESS_NOT_EDITABLE" },
         );
       }
       if (
-        current.revision === group.comboRevision &&
-        validated.every(
-          (selection, index) =>
-            selection.variantId === storedSelections[index]?.variantId &&
-            selection.componentId === storedSelections[index]?.componentId,
-        )
+        (order.updatedAt?.toISOString() ?? null) !== input.expectedUpdatedAt
       ) {
-        return;
-      }
-
-      const newVariantIds = [
-        ...new Set(validated.map(({ variantId }) => variantId)),
-      ];
-      const variants =
-        await this.catalog.findPurchasableVariantsWithinTransaction(
-          transaction,
-          newVariantIds,
-        );
-      const variantById = new Map(
-        variants.map((variant) => [variant.variantId, variant]),
-      );
-      const nextSelections = validated.map((selection) => {
-        const variant = variantById.get(selection.variantId);
-        if (!variant) {
-          throw new UnprocessableEntityException(
-            "A selected combo variant is no longer available.",
-            { errorCode: "COMBO_VARIANT_UNAVAILABLE" },
-          );
-        }
-        return {
-          componentId: selection.componentId,
-          selectionIndex: selection.selectionIndex,
-          variantId: variant.variantId,
-          productName: variant.name,
-          color: variant.color,
-          sizeLabel: variant.sizeLabel,
-          unitPriceBdt: variant.unitPriceBdt,
-          compareAtPriceBdt: variant.compareAtPriceBdt,
-        };
-      });
-
-      // Order lines and held reservation lines are append-only in the database:
-      // a line's variant can't change and a reservation line can't shrink. So
-      // release the old items' variants in full, replace the combo lines, then
-      // reserve the resulting quantities again (which rechecks stock).
-      const orderLines = await transaction
-        .select({
-          id: customerOrderLine.id,
-          comboGroupId: customerOrderLine.comboGroupId,
-          variantId: customerOrderLine.variantId,
-          quantity: customerOrderLine.quantity,
-          unitPriceBdt: customerOrderLine.unitPriceBdt,
-          grossAmountBdt: customerOrderLine.grossAmountBdt,
-          productSnapshot: customerOrderLine.productSnapshot,
-        })
-        .from(customerOrderLine)
-        .where(eq(customerOrderLine.orderId, row.id))
-        .for("update");
-      const lineForSelection = matchComboLinesToSelections(
-        orderLines.filter(({ comboGroupId }) => comboGroupId === group.id),
-        storedSelections,
-      );
-      const orderQuantityByVariant = sumQuantitiesByVariant(orderLines);
-      const previousGroupQuantityByVariant =
-        sumQuantitiesByVariant(lineForSelection);
-      const nextGroupQuantityByVariant = sumQuantitiesByVariant(
-        nextSelections.map((selection, index) => ({
-          variantId: selection.variantId,
-          quantity: lineForSelection[index]!.quantity,
-        })),
-      );
-      const releasedVariantIds = [...previousGroupQuantityByVariant.keys()];
-      await this.inventory.releaseLinesWithinTransaction(transaction, {
-        commandId: randomUUID(),
-        reservationId: row.reservationId,
-        lines: releasedVariantIds.map((variantId) => ({
-          variantId,
-          quantity: orderQuantityByVariant.get(variantId)!,
-        })),
-      });
-
-      await transaction.insert(customerOrderLine).values(
-        nextSelections.map((selection, index) => {
-          const previous = lineForSelection[index]!;
-          return {
-            orderId: row.id,
-            comboGroupId: group.id,
-            variantId: selection.variantId,
-            acceptedQuantity: null,
-            quantity: previous.quantity,
-            unitPriceBdt: previous.unitPriceBdt,
-            grossAmountBdt: previous.grossAmountBdt,
-            productSnapshot: {
-              productName: selection.productName,
-              color: selection.color,
-              sizeLabel: selection.sizeLabel,
-              compareAtPriceBdt: selection.compareAtPriceBdt,
-              selectionIndex: selection.selectionIndex,
-            },
-          };
-        }),
-      );
-      const removedLines = await transaction
-        .delete(customerOrderLine)
-        .where(
-          inArray(
-            customerOrderLine.id,
-            lineForSelection.map(({ id }) => id),
-          ),
-        )
-        .returning({ id: customerOrderLine.id });
-      if (removedLines.length !== lineForSelection.length) {
         throw new ConflictException(
-          "The combo items changed before they could be updated.",
-          { errorCode: "ORDER_COMBO_ITEMS_CHANGED" },
+          "This Order changed while you were editing. Refresh it and try again.",
+          { errorCode: "ORDER_ADDRESS_CHANGED" },
         );
       }
 
-      const reserveLines = [
-        ...new Set([
-          ...releasedVariantIds,
-          ...nextGroupQuantityByVariant.keys(),
-        ]),
-      ].flatMap((variantId) => {
-        const nextGroupQuantity =
-          nextGroupQuantityByVariant.get(variantId) ?? 0;
-        const quantity = previousGroupQuantityByVariant.has(variantId)
-          ? orderQuantityByVariant.get(variantId)! -
-            previousGroupQuantityByVariant.get(variantId)! +
-            nextGroupQuantity
-          : nextGroupQuantity;
-        return quantity > 0 ? [{ variantId, quantity }] : [];
+      const { destination, tariff } = await this.quotes.resolveDelivery(
+        addressInput,
+        transaction,
+      );
+      const sameDestination = isSameDestination(order, addressInput);
+      const freeDelivery = order.deliveryAmountBdt === 0;
+      const deliveryAmountBdt =
+        sameDestination || freeDelivery
+          ? order.deliveryAmountBdt
+          : tariff.feeBdt;
+      if (deliveryAmountBdt !== input.expectedDeliveryAmountBdt) {
+        throw new ConflictException(
+          "The delivery charge for this area changed. Check the new total and save again.",
+          { errorCode: "ORDER_DELIVERY_FEE_CHANGED" },
+        );
+      }
+      const address = this.resolveAddress(addressInput, {
+        geographyVersion: addressInput.geographyVersion,
+        divisionId: destination.division.id,
+        divisionName: destination.division.name,
+        districtId: destination.district.id,
+        districtName: destination.district.name,
+        upazilaId: destination.upazila?.id ?? null,
+        upazilaName: destination.upazila?.name ?? null,
       });
-      if (reserveLines.length > 0) {
-        const reservation = await this.inventory.extendWithinTransaction(
-          transaction,
-          {
-            commandId: randomUUID(),
-            reservationId: row.reservationId,
-            lines: reserveLines,
-          },
-        );
-        if (reservation.status !== "held") {
-          throw new ConflictException(
-            "The Order stock reservation is no longer active.",
-            { errorCode: "ORDER_RESERVATION_NOT_HELD" },
-          );
-        }
-      }
-
-      const [updatedGroup] = await transaction
-        .update(orderComboGroup)
+      const totalBdt =
+        order.merchandiseGrossBdt + deliveryAmountBdt - order.manualDiscountBdt;
+      await transaction
+        .update(customerOrder)
         .set({
-          selections: nextSelections,
-          comboRevision: current.revision,
+          addressSnapshot: encryptOrderAddressSnapshot(order.id, address),
+          addressSearchTokens: orderAddressSearchTokens(address),
+          ...(sameDestination
+            ? {}
+            : {
+                deliverySnapshot: {
+                  tariffVersion: tariff.version,
+                  effectiveFrom: tariff.effectiveFrom,
+                  zone: tariff.zone,
+                  geographyVersion: address.geographyVersion,
+                  divisionId: address.divisionId,
+                  districtId: address.districtId,
+                  upazilaId: address.upazilaId,
+                  ...(freeDelivery ? { waivedAmountBdt: tariff.feeBdt } : {}),
+                },
+              }),
+          deliveryAmountBdt,
+          totalBdt,
+          codAmountDueBdt: codAfterAdvance(totalBdt, order.advancePaidBdt),
           updatedAt: sql`clock_timestamp()`,
         })
-        .where(
-          and(
-            eq(orderComboGroup.id, group.id),
-            eq(orderComboGroup.deliveryOutcome, "pending"),
-          ),
-        )
-        .returning({ id: orderComboGroup.id });
-      if (!updatedGroup) {
-        throw new ConflictException(
-          "The combo changed before its items could be updated.",
-          { errorCode: "ORDER_COMBO_ITEMS_CHANGED" },
-        );
-      }
-
-      const [updated] = await transaction
-        .update(customerOrder)
-        .set({ updatedAt: sql`clock_timestamp()` })
-        .where(eq(customerOrder.id, row.id))
-        .returning({ updatedAt: customerOrder.updatedAt });
-      if (!updated?.updatedAt) {
-        throw new ConflictException(
-          "The Order changed before the combo items could be updated.",
-          { errorCode: "ORDER_ITEMS_UPDATE_CONFLICT" },
-        );
-      }
-
+        .where(eq(customerOrder.id, order.id));
       await this.audit.append(transaction, {
         actorType: "user",
         actorId: staffId,
-        eventType: "commerce.cod_order_combo_items_changed",
+        eventType: "commerce.order_address_updated",
         subjectType: "order",
-        subjectId: row.id,
-        occurredAt: updated.updatedAt,
-        reason: "Staff changed the items in an Order combo.",
+        subjectId: order.id,
         metadata: {
-          comboGroupId: group.id,
-          comboProductId: group.comboProductId,
-          previousComboRevision: group.comboRevision,
-          comboRevision: current.revision,
-          comboUnitPriceBdt: group.unitPriceBdt,
-          previousVariantIds: storedSelections.map(
-            ({ variantId }) => variantId,
-          ),
-          variantIds: nextSelections.map(({ variantId }) => variantId),
-          reservationId: row.reservationId,
+          destinationChanged: !sameDestination,
+          previousDeliveryAmountBdt: order.deliveryAmountBdt,
+          deliveryAmountBdt,
+          totalBdt,
         },
       });
     });
-
     return this.getManagementDetail(orderId);
   }
 
-  private async loadEditableCombo(
+  async updateFreeDelivery(
+    orderId: string,
+    staffId: string,
+    input: OrderFreeDeliveryInput,
+  ): Promise<OrderManagementDetail> {
+    await this.database.db.transaction(async (transaction) => {
+      const { order, hasPathaoClaim } = await this.lockOrder(
+        transaction,
+        orderId,
+      );
+      if (!canEditAddress(order, hasPathaoClaim)) {
+        throw new ConflictException(
+          hasPathaoClaim
+            ? "Cancel the Pathao booking and sync it before changing the delivery charge."
+            : "The delivery charge can only be changed before courier pickup.",
+          { errorCode: "ORDER_DELIVERY_NOT_EDITABLE" },
+        );
+      }
+      if (
+        (order.updatedAt?.toISOString() ?? null) !== input.expectedUpdatedAt
+      ) {
+        throw new ConflictException(
+          "This Order changed while you were editing. Refresh it and try again.",
+          { errorCode: "ORDER_DELIVERY_CHANGED" },
+        );
+      }
+      if ((order.deliveryAmountBdt === 0) === input.freeDelivery) return;
+
+      const { waivedAmountBdt, ...delivery } = order.deliverySnapshot as {
+        waivedAmountBdt?: number;
+      };
+      const deliveryAmountBdt = input.freeDelivery ? 0 : waivedAmountBdt!;
+      const totalBdt =
+        order.merchandiseGrossBdt + deliveryAmountBdt - order.manualDiscountBdt;
+      assertChargeableTotal(totalBdt);
+      await transaction
+        .update(customerOrder)
+        .set({
+          deliverySnapshot: input.freeDelivery
+            ? { ...delivery, waivedAmountBdt: order.deliveryAmountBdt }
+            : delivery,
+          deliveryAmountBdt,
+          totalBdt,
+          codAmountDueBdt: codAfterAdvance(totalBdt, order.advancePaidBdt),
+          updatedAt: sql`clock_timestamp()`,
+        })
+        .where(eq(customerOrder.id, order.id));
+      await this.audit.append(transaction, {
+        actorType: "user",
+        actorId: staffId,
+        eventType: "commerce.order_free_delivery_updated",
+        subjectType: "order",
+        subjectId: order.id,
+        metadata: {
+          freeDelivery: input.freeDelivery,
+          previousDeliveryAmountBdt: order.deliveryAmountBdt,
+          deliveryAmountBdt,
+          totalBdt,
+        },
+      });
+    });
+    return this.getManagementDetail(orderId);
+  }
+
+  async restock(
+    orderId: string,
+    staffId: string,
+    input: OrderRestockInput,
+  ): Promise<OrderManagementDetail> {
+    await this.database.db.transaction(async (transaction) => {
+      const { order } = await this.lockOrder(transaction, orderId);
+      const restocked = await this.loadRestockedQuantities(
+        transaction,
+        order.id,
+      );
+      if (totalQuantity(restocked) !== input.expectedRestockedQuantity) {
+        throw new ConflictException(
+          "Some items were already put back in stock. Refresh the Order and check again.",
+          { errorCode: "ORDER_RESTOCK_CHANGED" },
+        );
+      }
+      const available = new Map(
+        restockableItems(
+          await this.loadPrivateOrder(order, transaction),
+          restocked,
+        ).map((item) => [item.variantId, item.quantity]),
+      );
+      if (
+        input.items.some(
+          (item) => item.quantity > (available.get(item.variantId) ?? 0),
+        )
+      ) {
+        throw new UnprocessableEntityException(
+          "Only items that came back from this Order can be put back in stock.",
+          { errorCode: "ORDER_RESTOCK_EXCEEDS_ITEMS" },
+        );
+      }
+      await transaction.insert(orderRestock).values(
+        input.items.map((item) => ({
+          ...item,
+          orderId: order.id,
+          recordedBy: staffId,
+        })),
+      );
+      await this.inventory.restockWithinTransaction(transaction, {
+        actorId: staffId,
+        reason: `Returned from ${order.reference}`,
+        lines: input.items,
+      });
+      await this.audit.append(transaction, {
+        actorType: "user",
+        actorId: staffId,
+        eventType: "commerce.order_items_restocked",
+        subjectType: "order",
+        subjectId: order.id,
+        metadata: { items: input.items },
+      });
+    });
+    return this.getManagementDetail(orderId);
+  }
+
+  private async loadRestockedQuantities(
+    database: Pick<AuditTransaction, "select">,
+    orderId: string,
+  ): Promise<Map<string, number>> {
+    const rows = await database
+      .select({
+        variantId: orderRestock.variantId,
+        quantity: sql<number>`sum(${orderRestock.quantity})::integer`,
+      })
+      .from(orderRestock)
+      .where(eq(orderRestock.orderId, orderId))
+      .groupBy(orderRestock.variantId);
+    return new Map(rows.map((row) => [row.variantId, row.quantity]));
+  }
+
+  async recordPayment(
+    orderId: string,
+    staffId: string,
+    input: OrderPaymentInput,
+  ): Promise<OrderManagementDetail> {
+    await this.database.db.transaction(async (transaction) => {
+      const order = await this.lockOrderForPayment(transaction, orderId);
+      const payments = await this.loadPayments(transaction, order.id);
+      if (payments.length !== input.expectedPaymentCount) {
+        throw new ConflictException(
+          "The payments changed while you were editing. Check them and try again.",
+          { errorCode: "ORDER_PAYMENTS_CHANGED" },
+        );
+      }
+      const { amountBdt, method, reference } = input;
+      if (input.kind === "advance") {
+        await this.recordAdvance(transaction, order, staffId, {
+          amountBdt,
+          method,
+          reference,
+        });
+        return;
+      }
+      const payableBdt = await this.loadAmountPayable(transaction, order);
+      const { advanceBdt, returnBdt } = refundableAmounts(
+        order,
+        payableBdt,
+        payments,
+      );
+      assertRefundable(amountBdt, advanceBdt || returnBdt);
+      await this.savePayment(transaction, order, staffId, {
+        amountBdt,
+        method,
+        reference,
+        kind: advanceBdt > 0 ? "refund" : "return_refund",
+      });
+    });
+    return this.getManagementDetail(orderId);
+  }
+
+  async removePayment(
+    orderId: string,
+    paymentId: string,
+    staffId: string,
+  ): Promise<OrderManagementDetail> {
+    await this.database.db.transaction(async (transaction) => {
+      const order = await this.lockOrderForPayment(transaction, orderId);
+      const removed = (await this.loadPayments(transaction, order.id)).find(
+        ({ id }) => id === paymentId,
+      );
+      if (!removed) {
+        throw new NotFoundException("Payment not found.", {
+          errorCode: "ORDER_PAYMENT_NOT_FOUND",
+        });
+      }
+      if (!canRemovePayment(removed, order, false)) {
+        throw new ConflictException(
+          removed.method === "exchange"
+            ? "An exchange credit belongs to both Orders and cannot be removed."
+            : "A recorded advance cannot be removed after courier pickup.",
+          { errorCode: "ORDER_PAYMENT_LOCKED" },
+        );
+      }
+      await transaction
+        .delete(orderPayment)
+        .where(eq(orderPayment.id, removed.id));
+      const advancePaidBdt = order.advancePaidBdt - advanceChange(removed);
+      if (advancePaidBdt < 0) {
+        throw new ConflictException(
+          "Remove the refund recorded against this advance first.",
+          { errorCode: "ORDER_PAYMENT_REFUNDED" },
+        );
+      }
+      await this.saveAdvanceTotal(transaction, order, advancePaidBdt);
+      await this.audit.append(transaction, {
+        actorType: "user",
+        actorId: staffId,
+        eventType: "commerce.order_payment_removed",
+        subjectType: "order",
+        subjectId: order.id,
+        metadata: {
+          paymentId: removed.id,
+          kind: removed.kind,
+          amountBdt: removed.amountBdt,
+          method: removed.method,
+          reference: removed.reference,
+          advancePaidBdt,
+        },
+      });
+    });
+    return this.getManagementDetail(orderId);
+  }
+
+  private async lockOrder(
     transaction: AuditTransaction,
-    comboProductId: string,
-  ) {
-    const [current] = await this.catalog.findPurchasableCombosWithinTransaction(
+    orderId: string,
+  ): Promise<{ order: OrderRow; hasPathaoClaim: boolean }> {
+    const [order] = await transaction
+      .select()
+      .from(customerOrder)
+      .where(eq(customerOrder.id, orderId))
+      .for("update")
+      .limit(1);
+    if (!order) throw orderNotFound();
+    const [claim] = await transaction
+      .select({ orderId: orderPathaoBookingClaim.orderId })
+      .from(orderPathaoBookingClaim)
+      .where(eq(orderPathaoBookingClaim.orderId, order.id))
+      .for("update")
+      .limit(1);
+    return { order, hasPathaoClaim: claim !== undefined };
+  }
+
+  private async lockOrderForPayment(
+    transaction: AuditTransaction,
+    orderId: string,
+  ): Promise<OrderRow> {
+    const { order, hasPathaoClaim } = await this.lockOrder(
       transaction,
-      [comboProductId],
+      orderId,
     );
-    if (!current) {
-      throw new UnprocessableEntityException(
-        "This combo is no longer published, so its items cannot be changed.",
-        { errorCode: "ORDER_COMBO_UNAVAILABLE" },
+    if (hasPathaoClaim && isBeforeDispatch(order)) {
+      throw new ConflictException(
+        `Pathao is booked to collect ৳${order.codAmountDueBdt}. Cancel the booking in Pathao and sync it before changing the advance.`,
+        { errorCode: "ORDER_PATHAO_BOOKING_BLOCKS_PAYMENT" },
       );
     }
-    return current;
+    return order;
+  }
+
+  private async loadPayments(
+    database: Pick<AuditTransaction, "select">,
+    orderId: string,
+  ) {
+    return database
+      .select()
+      .from(orderPayment)
+      .where(eq(orderPayment.orderId, orderId))
+      .orderBy(asc(orderPayment.createdAt), asc(orderPayment.id));
+  }
+
+  private async recordExchange(
+    transaction: AuditTransaction,
+    replacement: OrderRow,
+    staffId: string,
+    input: OrderExchangeInput,
+  ): Promise<OrderRow> {
+    const { order: original } = await this.lockOrder(
+      transaction,
+      input.orderId,
+    );
+    const payableBdt = await this.loadAmountPayable(transaction, original);
+    const { returnBdt } = refundableAmounts(
+      original,
+      payableBdt,
+      await this.loadPayments(transaction, original.id),
+    );
+    assertRefundable(input.creditBdt, returnBdt);
+    await this.savePayment(transaction, original, staffId, {
+      kind: "return_refund",
+      amountBdt: input.creditBdt,
+      method: "exchange",
+      reference: replacement.reference,
+    });
+    return this.recordAdvance(transaction, replacement, staffId, {
+      amountBdt: input.creditBdt,
+      method: "exchange",
+      reference: original.reference,
+    });
+  }
+
+  private async recordAdvance(
+    transaction: AuditTransaction,
+    order: OrderRow,
+    staffId: string,
+    input: Pick<OrderPayment, "amountBdt" | "method" | "reference">,
+  ): Promise<OrderRow> {
+    if (!canRecordAdvance(order, false)) {
+      throw new ConflictException(
+        "An advance can only be recorded before courier pickup.",
+        { errorCode: "ORDER_ADVANCE_NOT_ALLOWED" },
+      );
+    }
+    if (input.amountBdt > order.codAmountDueBdt) {
+      throw new UnprocessableEntityException(
+        `The advance cannot be more than the ৳${order.codAmountDueBdt} still due.`,
+        { errorCode: "ORDER_ADVANCE_EXCEEDS_DUE" },
+      );
+    }
+    return this.savePayment(transaction, order, staffId, {
+      ...input,
+      kind: "advance",
+    });
+  }
+
+  private async savePayment(
+    transaction: AuditTransaction,
+    order: OrderRow,
+    staffId: string,
+    input: Pick<OrderPayment, "kind" | "amountBdt" | "method" | "reference">,
+  ): Promise<OrderRow> {
+    const { kind, amountBdt, method, reference } = input;
+    const [payment] = await transaction
+      .insert(orderPayment)
+      .values({
+        orderId: order.id,
+        kind,
+        amountBdt,
+        method,
+        reference,
+        recordedBy: staffId,
+      })
+      .onConflictDoNothing()
+      .returning({ id: orderPayment.id });
+    if (!payment) {
+      throw new ConflictException(
+        "This transaction ID is already recorded on an order.",
+        { errorCode: "ORDER_PAYMENT_REFERENCE_USED" },
+      );
+    }
+    const advancePaidBdt = order.advancePaidBdt + advanceChange(input);
+    const saved = await this.saveAdvanceTotal(
+      transaction,
+      order,
+      advancePaidBdt,
+    );
+    await this.audit.append(transaction, {
+      actorType: "user",
+      actorId: staffId,
+      eventType:
+        kind === "advance"
+          ? "commerce.order_advance_recorded"
+          : kind === "refund"
+            ? "commerce.order_advance_refunded"
+            : "commerce.order_return_refunded",
+      subjectType: "order",
+      subjectId: order.id,
+      metadata: {
+        paymentId: payment.id,
+        amountBdt,
+        method,
+        reference,
+        advancePaidBdt,
+      },
+    });
+    return saved;
+  }
+
+  private async saveAdvanceTotal(
+    transaction: AuditTransaction,
+    order: OrderRow,
+    advancePaidBdt: number,
+  ): Promise<OrderRow> {
+    if (advancePaidBdt === order.advancePaidBdt) return order;
+    const [saved] = await transaction
+      .update(customerOrder)
+      .set({
+        advancePaidBdt,
+        codAmountDueBdt: isBeforeDispatch(order)
+          ? codAfterAdvance(order.totalBdt, advancePaidBdt)
+          : order.codAmountDueBdt,
+        updatedAt: sql`clock_timestamp()`,
+      })
+      .where(eq(customerOrder.id, order.id))
+      .returning();
+    if (!saved) throw orderNotFound();
+    return saved;
+  }
+
+  private async loadAmountPayable(
+    transaction: Pick<AuditTransaction, "select">,
+    order: OrderRow,
+  ): Promise<number> {
+    if (order.status === "cancelled") return 0;
+    if (!POST_DELIVERY_STATUSES.has(order.fulfillmentStatus)) {
+      return order.totalBdt;
+    }
+    return calculateFulfillmentAmountPayable(
+      transaction,
+      order.id,
+      order.fulfillmentStatus,
+      order.merchandiseGrossBdt,
+      order.deliveryAmountBdt,
+      order.manualDiscountBdt,
+    );
   }
 
   async getPathaoBookingSnapshot(
@@ -3227,6 +3416,59 @@ export class OrdersService implements OrdersPathaoPort {
       )
       .returning({ orderId: orderPathaoBookingClaim.orderId });
     return Boolean(released);
+  }
+
+  async undoPathaoHandoffWithinTransaction(
+    transaction: AuditTransaction,
+    orderId: string,
+  ): Promise<void> {
+    const [order] = await transaction
+      .select()
+      .from(customerOrder)
+      .where(eq(customerOrder.id, orderId))
+      .for("update")
+      .limit(1);
+    if (
+      !order ||
+      order.status !== "confirmed" ||
+      order.fulfillmentStatus !== "dispatched" ||
+      order.deliveryProvider !== "pathao" ||
+      order.collectionStatus !== "uncollected"
+    ) {
+      return;
+    }
+    await this.inventory.restoreConsumedWithinTransaction(
+      transaction,
+      order.reservationId,
+    );
+    await transaction
+      .update(customerOrder)
+      .set({
+        fulfillmentStatus: "awaiting_dispatch",
+        deliveryProvider: null,
+        deliveryOperator: null,
+        handoffReference: null,
+        dispatchCommandId: null,
+        dispatchRequestFingerprint: null,
+        dispatchedBy: null,
+        dispatchedAt: null,
+        updatedAt: sql`clock_timestamp()`,
+      })
+      .where(eq(customerOrder.id, order.id));
+    await this.audit.append(transaction, {
+      actorType: "service",
+      eventType: "commerce.cod_order_handoff_undone",
+      subjectType: "order",
+      subjectId: order.id,
+      reason: "Pathao cancelled the pickup before collecting the parcel.",
+      metadata: {
+        commandId: order.dispatchCommandId,
+        handoffReference: order.handoffReference,
+        dispatchedBy: order.dispatchedBy,
+        dispatchedAt: order.dispatchedAt?.toISOString() ?? null,
+        reservationId: order.reservationId,
+      },
+    });
   }
 
   async assertPathaoBookingClaim(
@@ -3986,6 +4228,7 @@ export class OrdersService implements OrdersPathaoPort {
           deliveryAmountBdt: customerOrder.deliveryAmountBdt,
           manualDiscountBdt: customerOrder.manualDiscountBdt,
           codAmountDueBdt: customerOrder.codAmountDueBdt,
+          advancePaidBdt: customerOrder.advancePaidBdt,
         })
         .from(customerOrder)
         .where(eq(customerOrder.id, orderId))
@@ -4156,13 +4399,16 @@ export class OrdersService implements OrdersPathaoPort {
           { errorCode: "ORDER_FULFILLMENT_OUTCOME_CONFLICT" },
         );
       }
-      const codAmountDueBdt = await calculateFulfillmentCodDue(
-        transaction,
-        row.id,
-        input.outcome,
-        row.merchandiseGrossBdt,
-        row.deliveryAmountBdt,
-        row.manualDiscountBdt,
+      const codAmountDueBdt = codAfterAdvance(
+        await calculateFulfillmentAmountPayable(
+          transaction,
+          row.id,
+          input.outcome,
+          row.merchandiseGrossBdt,
+          row.deliveryAmountBdt,
+          row.manualDiscountBdt,
+        ),
+        row.advancePaidBdt,
       );
       if (codAmountDueBdt !== row.codAmountDueBdt) {
         await transaction
@@ -4209,6 +4455,7 @@ export class OrdersService implements OrdersPathaoPort {
           deliveryAmountBdt: customerOrder.deliveryAmountBdt,
           manualDiscountBdt: customerOrder.manualDiscountBdt,
           codAmountDueBdt: customerOrder.codAmountDueBdt,
+          advancePaidBdt: customerOrder.advancePaidBdt,
         })
         .from(customerOrder)
         .where(eq(customerOrder.id, orderId))
@@ -4387,13 +4634,16 @@ export class OrdersService implements OrdersPathaoPort {
           { errorCode: "ORDER_COMBO_OUTCOME_CONFLICT" },
         );
       }
-      const codAmountDueBdt = await calculateFulfillmentCodDue(
-        transaction,
-        order.id,
-        order.fulfillmentStatus,
-        order.merchandiseGrossBdt,
-        order.deliveryAmountBdt,
-        order.manualDiscountBdt,
+      const codAmountDueBdt = codAfterAdvance(
+        await calculateFulfillmentAmountPayable(
+          transaction,
+          order.id,
+          order.fulfillmentStatus,
+          order.merchandiseGrossBdt,
+          order.deliveryAmountBdt,
+          order.manualDiscountBdt,
+        ),
+        order.advancePaidBdt,
       );
       if (codAmountDueBdt !== order.codAmountDueBdt) {
         await transaction
@@ -4607,14 +4857,24 @@ export class OrdersService implements OrdersPathaoPort {
     );
   }
 
-  private async loadPrivateOrder(row: OrderRow): Promise<Order> {
+  private async loadPrivateOrder(
+    row: OrderRow,
+    database: Pick<AuditTransaction, "select"> = this.database.db,
+  ): Promise<Order> {
     const [lines, comboGroups] = await Promise.all([
-      this.database.db
-        .select()
+      database
+        .select({
+          line: customerOrderLine,
+          productId: catalogProductVariant.productId,
+        })
         .from(customerOrderLine)
+        .innerJoin(
+          catalogProductVariant,
+          eq(catalogProductVariant.id, customerOrderLine.variantId),
+        )
         .where(eq(customerOrderLine.orderId, row.id))
         .orderBy(asc(customerOrderLine.variantId)),
-      this.database.db
+      database
         .select()
         .from(orderComboGroup)
         .where(eq(orderComboGroup.orderId, row.id))
@@ -4655,8 +4915,9 @@ export class OrdersService implements OrdersPathaoPort {
         acceptedComponents: group.acceptedComponents,
         selections: group.selections,
       })),
-      lines: lines.map((line) => ({
+      lines: lines.map(({ line, productId }) => ({
         variantId: line.variantId,
+        productId,
         comboGroupId: line.comboGroupId,
         acceptedQuantity: line.acceptedQuantity,
         ...(typeof line.productSnapshot === "object" &&
@@ -4681,9 +4942,17 @@ export class OrdersService implements OrdersPathaoPort {
             }
           ).zone ?? null,
         grossAmountBdt: row.deliveryAmountBdt,
+        waivedAmountBdt:
+          (row.deliverySnapshot as { waivedAmountBdt?: number })
+            .waivedAmountBdt ?? null,
       },
       totalBdt: row.totalBdt,
       codAmountDueBdt: row.codAmountDueBdt,
+      advancePaidBdt: row.advancePaidBdt,
+      amountPayableBdt:
+        row.advancePaidBdt === 0
+          ? row.codAmountDueBdt
+          : await this.loadAmountPayable(database, row),
       cancellationReason: row.cancellationReason ?? null,
       cancelledAt: row.cancelledAt?.toISOString() ?? null,
       address,
@@ -4871,7 +5140,10 @@ function fingerprintDraftPreview(
 }
 
 function fingerprintManualOrder(
-  input: Pick<ManualOrderInput, "customerId" | "lines" | "combos">,
+  input: Pick<
+    ManualOrderInput,
+    "customerId" | "lines" | "combos" | "manualDiscountBdt" | "freeDelivery"
+  >,
   address: CheckoutAddressInput,
   priced: {
     lines: AuthoritativeQuote["lines"];
@@ -4893,6 +5165,8 @@ function fingerprintManualOrder(
       address,
       variants: input.lines,
       combos: input.combos,
+      manualDiscountBdt: input.manualDiscountBdt,
+      freeDelivery: input.freeDelivery,
       lines: priced.lines,
       comboGroups: priced.comboGroups,
       merchandiseGrossBdt: priced.merchandiseGrossBdt,
@@ -4905,6 +5179,40 @@ function fingerprintManualOrder(
       totalBdt: priced.totalBdt,
     }),
   );
+}
+
+function discountedTotal(
+  priced: { merchandiseGrossBdt: number; totalBdt: number },
+  manualDiscountBdt: number,
+): number {
+  if (manualDiscountBdt > priced.merchandiseGrossBdt) {
+    throw new UnprocessableEntityException(
+      "The discount cannot exceed the merchandise subtotal.",
+      { errorCode: "ORDER_DISCOUNT_EXCEEDS_MERCHANDISE" },
+    );
+  }
+  return priced.totalBdt - manualDiscountBdt;
+}
+
+function manualOrderTotal(
+  priced: { merchandiseGrossBdt: number; totalBdt: number },
+  feeBdt: number,
+  input: Pick<ManualOrderInput, "manualDiscountBdt" | "freeDelivery">,
+): number {
+  const totalBdt =
+    discountedTotal(priced, input.manualDiscountBdt) -
+    (input.freeDelivery ? feeBdt : 0);
+  assertChargeableTotal(totalBdt);
+  return totalBdt;
+}
+
+function assertChargeableTotal(totalBdt: number): void {
+  if (totalBdt <= 0) {
+    throw new UnprocessableEntityException(
+      "The Order total must stay above ৳0. Reduce the discount or charge for delivery.",
+      { errorCode: "ORDER_TOTAL_REQUIRED" },
+    );
+  }
 }
 
 function fingerprintCheckout(
@@ -5116,8 +5424,197 @@ function parseOrderLineProduct(snapshot: unknown) {
   };
 }
 
-async function calculateFulfillmentCodDue(
-  transaction: AuditTransaction,
+function codAfterAdvance(payableBdt: number, advancePaidBdt: number): number {
+  return Math.max(0, payableBdt - advancePaidBdt);
+}
+
+function isBeforeDispatch(order: Pick<OrderRow, "fulfillmentStatus">): boolean {
+  return ["not_started", "awaiting_dispatch", "cancelled"].includes(
+    order.fulfillmentStatus,
+  );
+}
+
+function refundableAmounts(
+  order: OrderRow,
+  payableBdt: number,
+  payments: readonly Pick<OrderPayment, "kind" | "amountBdt">[],
+): { advanceBdt: number; returnBdt: number } {
+  if (isBeforeDispatch(order)) {
+    return { advanceBdt: order.advancePaidBdt, returnBdt: 0 };
+  }
+  const delivered = ["partially_delivered", "delivered"].includes(
+    order.fulfillmentStatus,
+  );
+  const paidAtDeliveryBdt = delivered
+    ? (order.collectedAmountBdt ?? order.codAmountDueBdt)
+    : 0;
+  const heldBdt = payments
+    .filter(({ kind }) => kind === "return_refund")
+    .reduce(
+      (total, payment) => total - payment.amountBdt,
+      order.advancePaidBdt + paidAtDeliveryBdt,
+    );
+  const advanceBdt = Math.max(
+    0,
+    Math.min(order.advancePaidBdt - payableBdt, heldBdt),
+  );
+  return {
+    advanceBdt,
+    returnBdt: delivered ? Math.max(0, heldBdt - advanceBdt) : 0,
+  };
+}
+
+function assertRefundable(amountBdt: number, refundableBdt: number): void {
+  if (amountBdt > refundableBdt) {
+    throw new UnprocessableEntityException(
+      `At most ৳${refundableBdt} can be refunded on this Order.`,
+      { errorCode: "ORDER_REFUND_EXCEEDS_PAID" },
+    );
+  }
+}
+
+function advanceChange(
+  payment: Pick<OrderPayment, "kind" | "amountBdt">,
+): number {
+  if (payment.kind === "return_refund") return 0;
+  return payment.kind === "advance" ? payment.amountBdt : -payment.amountBdt;
+}
+
+function canRemovePayment(
+  payment: Pick<OrderPayment, "kind" | "method">,
+  order: OrderRow,
+  hasPathaoClaim: boolean,
+): boolean {
+  if (payment.method === "exchange") return false;
+  return (
+    payment.kind === "return_refund" ||
+    (!hasPathaoClaim && isBeforeDispatch(order))
+  );
+}
+
+function isOpenOrder(
+  order: Pick<OrderRow, "status" | "fulfillmentStatus">,
+): boolean {
+  return (
+    order.status !== "cancelled" &&
+    OPEN_FULFILLMENT_STATUSES.some(
+      (status) => status === order.fulfillmentStatus,
+    )
+  );
+}
+
+function phoneSearchToken(phone: string): string {
+  return orderAddressSearchToken("phone", normalizeAddressPhoneDigits(phone));
+}
+
+function canEditAddress(order: OrderRow, hasPathaoClaim: boolean): boolean {
+  return (
+    !hasPathaoClaim && order.status !== "cancelled" && isBeforeDispatch(order)
+  );
+}
+
+function isSameDestination(
+  order: Pick<OrderRow, "id" | "addressSnapshot">,
+  input: OrderDeliveryFeeInput,
+): boolean {
+  const current = parseStoredOrderAddress(order.id, order.addressSnapshot);
+  return (
+    current.districtId === input.districtId &&
+    current.upazilaId === (input.upazilaId ?? null)
+  );
+}
+
+function totalQuantity(quantities: ReadonlyMap<string, number>): number {
+  return [...quantities.values()].reduce((total, value) => total + value, 0);
+}
+
+function restockableItems(
+  order: Order,
+  restocked: ReadonlyMap<string, number>,
+): OrderRestockableItem[] {
+  if (
+    !["partially_delivered", "delivered", "returned"].includes(
+      order.fulfillmentStatus,
+    )
+  ) {
+    return [];
+  }
+  const keptByDefault = order.fulfillmentStatus !== "returned";
+  const items = new Map<string, OrderRestockableItem>();
+  for (const line of order.lines) {
+    const group = order.comboGroups.find(({ id }) => id === line.comboGroupId);
+    const item = items.get(line.variantId) ?? {
+      variantId: line.variantId,
+      productName: line.productName,
+      color: line.color,
+      sizeLabel: line.sizeLabel,
+      quantity: 0,
+      returnedQuantity: 0,
+    };
+    item.quantity += line.quantity;
+    item.returnedQuantity +=
+      line.quantity -
+      (group
+        ? acceptedComboLineQuantity(group, line, keptByDefault)
+        : (line.acceptedQuantity ?? (keptByDefault ? line.quantity : 0)));
+    items.set(line.variantId, item);
+  }
+  return [...items.values()].flatMap((item) => {
+    const alreadyRestocked = restocked.get(item.variantId) ?? 0;
+    const quantity = item.quantity - alreadyRestocked;
+    return quantity > 0
+      ? [
+          {
+            ...item,
+            quantity,
+            returnedQuantity: Math.max(
+              0,
+              item.returnedQuantity - alreadyRestocked,
+            ),
+          },
+        ]
+      : [];
+  });
+}
+
+function acceptedComboLineQuantity(
+  group: Order["comboGroups"][number],
+  line: Order["lines"][number],
+  keptByDefault: boolean,
+): number {
+  if (
+    group.deliveryOutcome === "complete" ||
+    group.deliveryOutcome === "redelivered_complete" ||
+    (group.deliveryOutcome === "pending" && keptByDefault)
+  ) {
+    return line.quantity;
+  }
+  return group.acceptedComponents
+    .filter((accepted) =>
+      group.selections.some(
+        (selection) =>
+          selection.variantId === line.variantId &&
+          (line.selectionIndex === undefined ||
+            selection.selectionIndex === line.selectionIndex) &&
+          (accepted.selectionIndex === undefined
+            ? selection.componentId === accepted.componentId
+            : selection.selectionIndex === accepted.selectionIndex),
+      ),
+    )
+    .reduce((total, accepted) => total + accepted.quantity, 0);
+}
+
+function canRecordAdvance(order: OrderRow, hasPathaoClaim: boolean): boolean {
+  return (
+    !hasPathaoClaim &&
+    order.status !== "cancelled" &&
+    isBeforeDispatch(order) &&
+    order.codAmountDueBdt > 0
+  );
+}
+
+async function calculateFulfillmentAmountPayable(
+  transaction: Pick<AuditTransaction, "select">,
   orderId: string,
   fulfillmentStatus: string,
   merchandiseGrossBdt: number,
@@ -5213,15 +5710,16 @@ async function calculateFulfillmentCodDue(
   if (acceptedMerchandise === 0n) return 0;
   const originalMerchandise = BigInt(merchandiseGrossBdt);
   // Keep migrated orders on their saved discount rule until regular-item
-  // acceptance is explicit.
-  const hasExplicitStandaloneQuantities = standaloneRows.some(
-    (line) => line.acceptedQuantity !== null,
-  );
+  // acceptance is explicit. Combo acceptance is always explicit, and the
+  // database scales a Combo Order's discount the same way.
+  const scalesDiscount =
+    comboRows.length > 0 ||
+    standaloneRows.some((line) => line.acceptedQuantity !== null);
   const discountBasis =
     acceptedMerchandise < originalMerchandise
       ? acceptedMerchandise
       : originalMerchandise;
-  const acceptedDiscount = hasExplicitStandaloneQuantities
+  const acceptedDiscount = scalesDiscount
     ? originalMerchandise === 0n
       ? 0n
       : (BigInt(manualDiscountBdt) * discountBasis + originalMerchandise / 2n) /
@@ -5239,110 +5737,37 @@ async function calculateFulfillmentCodDue(
   return amount;
 }
 
-async function hasOrderComboGroups(
-  transaction: AuditTransaction,
-  orderId: string,
-): Promise<boolean> {
-  const [group] = await transaction
-    .select({ id: orderComboGroup.id })
-    .from(orderComboGroup)
-    .where(eq(orderComboGroup.orderId, orderId))
-    .limit(1);
-  return Boolean(group);
-}
-
-type StoredComboSelection =
-  OrderManagementDetail["comboGroups"][number]["selections"][number];
-
-function isComboGroupEditable(group: {
-  deliveryOutcome: string;
-  acceptedComponents: readonly unknown[];
-}): boolean {
+function isSameOrderCombo(
+  group: typeof orderComboGroup.$inferSelect,
+  combo: OrderItemsUpdateInput["combos"][number],
+): boolean {
+  const selections = OrderComboGroupSchema.shape.selections.parse(
+    group.selections,
+  );
   return (
-    group.deliveryOutcome === "pending" && group.acceptedComponents.length === 0
+    group.comboProductId === combo.productId &&
+    group.comboRevision === combo.comboRevision &&
+    group.quantity === combo.quantity &&
+    selections.length === combo.selections.length &&
+    selections.every(
+      ({ componentId, variantId }, index) =>
+        componentId === combo.selections[index]?.componentId &&
+        variantId === combo.selections[index]?.variantId,
+    )
   );
 }
 
-/** Counts the units this Order group already holds as available to reuse. */
-function freeComboGroupStock(
-  combo: CatalogCombo,
-  selections: readonly StoredComboSelection[],
-  groupQuantity: number,
-): CatalogCombo {
-  const heldByVariant = new Map<string, number>();
-  for (const { variantId } of selections) {
-    heldByVariant.set(
-      variantId,
-      (heldByVariant.get(variantId) ?? 0) + groupQuantity,
-    );
-  }
-  return {
-    ...combo,
-    components: combo.components.map((component) => ({
-      ...component,
-      variants: component.variants.map((variant) => {
-        const availableQuantity =
-          variant.availableQuantity +
-          (heldByVariant.get(variant.variantId) ?? 0);
-        return {
-          ...variant,
-          availableQuantity,
-          inStock: availableQuantity > 0,
-        };
-      }),
-    })),
-  };
-}
-
-function matchComboLinesToSelections<
-  Line extends { id: string; variantId: string; productSnapshot: unknown },
->(lines: readonly Line[], selections: readonly StoredComboSelection[]): Line[] {
-  const remaining = [...lines];
-  const matched = selections.map((selection, index) => {
-    const selectionIndex = selection.selectionIndex ?? index;
-    let position = remaining.findIndex(
-      (line) =>
-        snapshotSelectionIndex(line.productSnapshot) === selectionIndex &&
-        line.variantId === selection.variantId,
-    );
-    if (position === -1) {
-      position = remaining.findIndex(
-        (line) =>
-          snapshotSelectionIndex(line.productSnapshot) === undefined &&
-          line.variantId === selection.variantId,
-      );
-    }
-    if (position === -1) {
-      throw new Error("The Order combo lines do not match its selections.");
-    }
-    return remaining.splice(position, 1)[0]!;
-  });
-  if (remaining.length > 0) {
-    throw new Error("The Order combo lines do not match its selections.");
-  }
-  return matched;
-}
-
-function sumQuantitiesByVariant(
-  lines: readonly { variantId: string; quantity: number }[],
-): Map<string, number> {
-  const quantities = new Map<string, number>();
-  for (const { variantId, quantity } of lines) {
-    quantities.set(variantId, (quantities.get(variantId) ?? 0) + quantity);
-  }
-  return quantities;
-}
-
-function snapshotSelectionIndex(snapshot: unknown): number | undefined {
-  if (typeof snapshot !== "object" || snapshot === null) return undefined;
-  const value = (snapshot as { selectionIndex?: unknown }).selectionIndex;
-  return typeof value === "number" ? value : undefined;
-}
-
-function orderComboGroupNotFound(): NotFoundException {
-  return new NotFoundException("Order combo not found.", {
-    errorCode: "ORDER_COMBO_NOT_FOUND",
-  });
+function auditOrderLines(
+  lines: readonly (typeof customerOrderLine.$inferSelect)[],
+) {
+  return lines.map((line) => ({
+    variantId: line.variantId,
+    comboGroupId: line.comboGroupId,
+    productSnapshot: line.productSnapshot,
+    quantity: line.quantity,
+    unitPriceBdt: line.unitPriceBdt,
+    grossAmountBdt: line.grossAmountBdt,
+  }));
 }
 
 function orderNotFound(): NotFoundException {

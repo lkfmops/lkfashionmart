@@ -32,6 +32,7 @@ import {
 const host = process.env.HOST ?? "127.0.0.1";
 const port = Number(process.env.PORT ?? 3181);
 const products = [];
+let gridProducts = null;
 const productMedia = new Map();
 const publicStorefrontSettings = {
   siteName: "LK Fashion Mart",
@@ -140,6 +141,78 @@ const managedOrders = managedOrderRecords.map((order, index) => ({
         candidate.collectionStatus === "collected",
     ).length,
 }));
+const deliveredOrder = {
+  id: "00000000-0000-4000-8000-000000009001",
+  reference: "ORD-026-09001",
+  currency: "BDT",
+  status: "confirmed",
+  paymentMethod: "cod",
+  collectionStatus: "uncollected",
+  collectedAmountBdt: null,
+  fulfillmentStatus: "delivered",
+  courierHandoff: null,
+  lines: [
+    {
+      variantId: "00000000-0000-4000-8000-000000009002",
+      comboGroupId: null,
+      acceptedQuantity: 1,
+      productName: "E2E Delivered Shirt",
+      color: "Black",
+      sizeLabel: "M",
+      quantity: 1,
+      unitPriceBdt: 1500,
+      compareAtPriceBdt: null,
+      grossAmountBdt: 1500,
+    },
+  ],
+  merchandiseGrossBdt: 1500,
+  manualDiscountBdt: 0,
+  delivery: {
+    tariffVersion: "E2E_TARIFF",
+    effectiveFrom: "2026-01-01",
+    zone: "inside_dhaka",
+    grossAmountBdt: 120,
+  },
+  totalBdt: 1620,
+  advancePaidBdt: 500,
+  amountPayableBdt: 1620,
+  codAmountDueBdt: 1120,
+  comboGroups: [],
+  cancellationReason: null,
+  cancelledAt: null,
+  address: {
+    recipientName: "E2E Delivered Customer",
+    phone: "+8801712345678",
+    geographyVersion: "E2E_GEOGRAPHY_V1",
+    divisionId: "00000000-0000-4000-8000-000000000101",
+    divisionName: "Dhaka",
+    districtId: "00000000-0000-4000-8000-000000000102",
+    districtName: "Dhaka District",
+    upazilaId: null,
+    upazilaName: null,
+    doorstepDetails: "House 12, Road 5",
+    street: null,
+    house: null,
+    postalCode: null,
+    instructions: null,
+  },
+  createdAt: "2026-10-01T12:00:00.000Z",
+  guestAccessExpiresAt: null,
+  availableStatusActions: [],
+  refundableBdt: 1620,
+  exchangeableBdt: 1620,
+  payments: [
+    {
+      id: "00000000-0000-4000-8000-000000009003",
+      kind: "advance",
+      amountBdt: 500,
+      method: "bkash",
+      reference: "9A7BCDE123",
+      createdAt: "2026-10-01T12:00:00.000Z",
+    },
+  ],
+  updatedAt: "2026-10-03T12:00:00.000Z",
+};
 const managedUsers = [
   {
     id: "e2e-staff-user",
@@ -619,6 +692,33 @@ function releaseApiResponse(path) {
 const server = createServer(async (request, response) => {
   const url = new URL(request.url ?? "/", `http://${host}:${port}`);
   const method = request.method ?? "GET";
+  if (url.pathname === "/__e2e/product-grid") {
+    gridProducts =
+      method === "PUT"
+        ? Array.from({ length: 23 }, (_, index) => {
+            const product = { ...mediaFixtureProduct };
+            delete product.sizeGuide;
+            return {
+              ...product,
+              id: randomUUID(),
+              images: [],
+              name: `Grid Tee ${index + 1}`,
+              slug: `grid-tee-${index + 1}`,
+              category: categoryReference(tshirtCategory),
+              variants: [
+                {
+                  isActive: true,
+                  color: "Blue",
+                  sizeLabel: "M",
+                  price: { amountBdt: 500 },
+                },
+              ],
+            };
+          })
+        : null;
+    send(response, 200, { count: gridProducts?.length ?? 0 });
+    return;
+  }
   if (url.pathname === "/__e2e/response-gate" && method === "POST") {
     const body = await readBody(request);
     if (
@@ -1019,6 +1119,15 @@ const server = createServer(async (request, response) => {
           ? candidateNextOffset
           : null,
     });
+    return;
+  }
+
+  if (
+    url.pathname === `/api/v1/orders/manage/${deliveredOrder.id}` &&
+    method === "GET"
+  ) {
+    if (!requireStaff(request, response)) return;
+    send(response, 200, deliveredOrder);
     return;
   }
 
@@ -1551,7 +1660,8 @@ const server = createServer(async (request, response) => {
   }
 
   if (url.pathname === "/api/v1/catalog/products/filters" && method === "GET") {
-    const publishedProducts = products.filter(({ isPublished }) => isPublished);
+    const publishedProducts =
+      gridProducts ?? products.filter(({ isPublished }) => isPublished);
     const purchasableVariants = publishedProducts.flatMap((product) =>
       product.variants.filter(
         ({ isActive, price }) => isActive && price !== null,
@@ -1698,7 +1808,7 @@ const server = createServer(async (request, response) => {
   if (url.pathname === "/api/v1/catalog/products" && method === "GET") {
     sendPublishedProductPage(
       response,
-      products.filter((product) => product.isPublished),
+      gridProducts ?? products.filter((product) => product.isPublished),
       url,
     );
     return;

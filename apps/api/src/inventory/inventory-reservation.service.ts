@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   BadRequestException,
   ConflictException,
@@ -8,13 +8,13 @@ import {
 } from "@nestjs/common";
 import {
   CartVariantIdSchema,
-  MAX_CART_LINES,
-  MAX_CART_QUANTITY_PER_VARIANT,
+  MAX_ORDER_COMPONENT_LINES,
 } from "@lkfashionmart/contracts";
 import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { AuditService } from "../platform/audit/audit.service.js";
 import type { AuditTransaction } from "../platform/audit/audit.types.js";
 import { DatabaseService } from "../platform/database/database.service.js";
+import { getCurrentRequestId } from "../platform/request-context.js";
 import {
   CATALOG_CART_PORT,
   type CatalogCartPort,
@@ -22,6 +22,7 @@ import {
 import {
   inventoryReservationCommand,
   inventoryStockBalance,
+  inventoryStockMovement,
   inventoryStockReservation,
   inventoryStockReservationLine,
 } from "./inventory-schema.js";
@@ -35,6 +36,7 @@ import type {
   InventoryReservationTransitionCommand,
   InventoryReservationPort,
   InventoryReservationLine,
+  InventoryRestockCommand,
 } from "./inventory-reservation.port.js";
 
 type ReservationCommandRow = Pick<
@@ -191,19 +193,6 @@ export class InventoryReservationService implements InventoryReservationPort {
     const existingQuantities = new Map(
       existingLines.map(({ variantId, quantity }) => [variantId, quantity]),
     );
-    if (
-      lines.some(
-        ({ variantId, quantity }) =>
-          (existingQuantities.get(variantId) ?? 0) + quantity >
-          MAX_CART_QUANTITY_PER_VARIANT,
-      )
-    ) {
-      throw new ConflictException(
-        `A reserved variant cannot exceed ${MAX_CART_QUANTITY_PER_VARIANT} units.`,
-        { errorCode: "ORDER_ITEM_QUANTITY_LIMIT_REACHED" },
-      );
-    }
-
     await ensureStockBalances(transaction, lines);
     await applyStockBalanceDeltas(transaction, lines, "reserve");
 
@@ -549,6 +538,75 @@ export class InventoryReservationService implements InventoryReservationPort {
     return toInventoryReservation(updatedReservation, lines);
   }
 
+  async restoreConsumedWithinTransaction(
+    transaction: AuditTransaction,
+    reservationId: string,
+  ): Promise<void> {
+    const [restored] = await transaction
+      .update(inventoryStockReservation)
+      .set({ status: "held", updatedAt: sql`clock_timestamp()` })
+      .where(
+        and(
+          eq(inventoryStockReservation.id, reservationId),
+          eq(inventoryStockReservation.status, "consumed"),
+        ),
+      )
+      .returning({ id: inventoryStockReservation.id });
+    if (!restored) {
+      throw new ConflictException(
+        "The Order stock was not taken by a courier handoff.",
+        { errorCode: "ORDER_RESERVATION_NOT_CONSUMED" },
+      );
+    }
+    const lines = await transaction
+      .select({
+        variantId: inventoryStockReservationLine.variantId,
+        quantity: inventoryStockReservationLine.quantity,
+      })
+      .from(inventoryStockReservationLine)
+      .where(eq(inventoryStockReservationLine.reservationId, reservationId));
+    await applyStockBalanceDeltas(transaction, lines, "restore");
+    await this.audit.append(transaction, {
+      actorType: "service",
+      actorId: "inventory",
+      eventType: "inventory.stock_restored",
+      subjectType: "inventory_reservation",
+      subjectId: reservationId,
+      metadata: { lines },
+    });
+  }
+
+  async restockWithinTransaction(
+    transaction: AuditTransaction,
+    { actorId, reason, lines }: InventoryRestockCommand,
+  ): Promise<void> {
+    await lockStockBalances(transaction, lines);
+    for (const line of lines) {
+      const [balance] = await transaction
+        .update(inventoryStockBalance)
+        .set({
+          quantityOnHand: sql`${inventoryStockBalance.quantityOnHand} + ${line.quantity}::integer`,
+          updatedAt: sql`clock_timestamp()`,
+        })
+        .where(eq(inventoryStockBalance.variantId, line.variantId))
+        .returning({
+          quantityOnHand: inventoryStockBalance.quantityOnHand,
+          updatedAt: inventoryStockBalance.updatedAt,
+        });
+      if (!balance) throw new Error("Returned item has no stock balance.");
+      await transaction.insert(inventoryStockMovement).values({
+        variantId: line.variantId,
+        quantityDelta: line.quantity,
+        quantityAfter: balance.quantityOnHand,
+        reason,
+        actorId,
+        commandId: randomUUID(),
+        requestId: getCurrentRequestId(),
+        createdAt: balance.updatedAt,
+      });
+    }
+  }
+
   private async replayInTransaction(
     transaction: AuditTransaction,
     command: ReservationCommandRow,
@@ -605,32 +663,22 @@ function aggregateLines(
   if (
     !Array.isArray(input) ||
     input.length === 0 ||
-    input.length > MAX_CART_LINES
+    input.length > MAX_ORDER_COMPONENT_LINES
   ) {
     throw new BadRequestException(
-      `A reservation must contain between 1 and ${MAX_CART_LINES} lines.`,
+      `A reservation must contain between 1 and ${MAX_ORDER_COMPONENT_LINES} lines.`,
     );
   }
 
   const quantities = new Map<string, number>();
   for (const line of input) {
     const variantId = requireUuid(line.variantId, "variantId");
-    if (
-      !Number.isSafeInteger(line.quantity) ||
-      line.quantity < 1 ||
-      line.quantity > MAX_CART_QUANTITY_PER_VARIANT
-    ) {
+    if (!Number.isSafeInteger(line.quantity) || line.quantity < 1) {
       throw new BadRequestException(
-        `Each variant quantity must be between 1 and ${MAX_CART_QUANTITY_PER_VARIANT}.`,
+        "Each variant quantity must be a positive integer.",
       );
     }
-    const quantity = (quantities.get(variantId) ?? 0) + line.quantity;
-    if (quantity > MAX_CART_QUANTITY_PER_VARIANT) {
-      throw new BadRequestException(
-        `The aggregated quantity for a variant cannot exceed ${MAX_CART_QUANTITY_PER_VARIANT}.`,
-      );
-    }
-    quantities.set(variantId, quantity);
+    quantities.set(variantId, (quantities.get(variantId) ?? 0) + line.quantity);
   }
 
   return [...quantities]
@@ -733,7 +781,7 @@ function toInventoryReservation(
   };
 }
 
-type StockBalanceOperation = "reserve" | "release" | "consume";
+type StockBalanceOperation = "reserve" | "release" | "consume" | "restore";
 
 async function ensureStockBalances(
   transaction: AuditTransaction,
@@ -789,6 +837,7 @@ async function applyStockBalanceDeltas(
       if (operation === "reserve") {
         return sql`${inventoryStockBalance.quantityOnHand}::bigint - ${inventoryStockBalance.quantityReserved}::bigint >= ${line.quantity}`;
       }
+      if (operation === "restore") return sql`TRUE`;
       if (operation === "release") {
         return sql`${inventoryStockBalance.quantityReserved} >= ${line.quantity}`;
       }
@@ -804,9 +853,13 @@ async function applyStockBalanceDeltas(
         ? {
             quantityOnHand: sql`${inventoryStockBalance.quantityOnHand} - ${quantityDelta}`,
           }
-        : {}),
+        : operation === "restore"
+          ? {
+              quantityOnHand: sql`${inventoryStockBalance.quantityOnHand} + ${quantityDelta}`,
+            }
+          : {}),
       quantityReserved:
-        operation === "reserve"
+        operation === "reserve" || operation === "restore"
           ? sql`${inventoryStockBalance.quantityReserved} + ${quantityDelta}`
           : sql`${inventoryStockBalance.quantityReserved} - ${quantityDelta}`,
       updatedAt: sql`clock_timestamp()`,

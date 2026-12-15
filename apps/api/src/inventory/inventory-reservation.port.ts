@@ -36,6 +36,12 @@ export interface InventoryReservation {
   updatedAt: string;
 }
 
+export interface InventoryRestockCommand {
+  actorId: string;
+  reason: string;
+  lines: readonly InventoryReservationLine[];
+}
+
 /** Internal module contract for Order; it is not exposed as a customer API. */
 export interface InventoryReservationPort {
   reserve(command: InventoryReserveCommand): Promise<InventoryReservation>;
@@ -65,5 +71,13 @@ export interface InventoryReservationPort {
     transaction: AuditTransaction,
     command: InventoryReservationTransitionCommand,
   ): Promise<InventoryReservation>;
+  restoreConsumedWithinTransaction(
+    transaction: AuditTransaction,
+    reservationId: string,
+  ): Promise<void>;
+  restockWithinTransaction(
+    transaction: AuditTransaction,
+    command: InventoryRestockCommand,
+  ): Promise<void>;
   getReservation(reservationId: string): Promise<InventoryReservation | null>;
 }
