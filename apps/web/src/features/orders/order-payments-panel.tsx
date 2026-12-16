@@ -3,7 +3,10 @@
 import { useState, type SubmitEvent } from "react";
 import Link from "next/link";
 import { X } from "lucide-react";
-import type { OrderManagementDetail, OrderPaymentKind } from "@lkfashionmart/contracts";
+import type {
+  OrderManagementDetail,
+  OrderPaymentKind,
+} from "@lkfashionmart/contracts";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { formatBdtPrice } from "@/lib/currency";
 import { formatDateTime } from "@/lib/date-time";

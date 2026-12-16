@@ -661,7 +661,10 @@ test("staff manages reusable size guides and apparel products safely", async ({
   const publicProductName = page.locator("main ul li h2");
   await expect(publicProductName).toHaveCount(2);
   expect(await publicProductName.allTextContents()).toEqual(
-    expect.arrayContaining(["LK Fashion Mart E2E Tee", "LK Fashion Mart E2E T-shirt"]),
+    expect.arrayContaining([
+      "LK Fashion Mart E2E Tee",
+      "LK Fashion Mart E2E T-shirt",
+    ]),
   );
   await page.goto("/shop/categories/t-shirts?limit=1&offset=1");
   await expect(publicProductName).toHaveCount(1);
