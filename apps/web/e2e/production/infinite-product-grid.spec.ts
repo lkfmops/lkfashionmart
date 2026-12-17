@@ -180,6 +180,25 @@ test.describe("infinite product grids", () => {
     expect(new Set(await cards.allTextContents()).size).toBe(23);
   });
 
+  test("covers a product with a skeleton only while it opens", async ({
+    page,
+  }) => {
+    await page.goto("/shop?limit=12");
+    const cards = page.locator("main article");
+    await expect(cards).toHaveCount(12);
+    await expect(page.locator('main [data-slot="skeleton"]')).toHaveCount(0);
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/shop/products/**", async (route) => {
+      await released;
+      await route.continue();
+    });
+    await cards.first().getByRole("link").first().click();
+    await expect(cards.first().locator('[data-slot="skeleton"]')).toBeVisible();
+    release();
+    await expect(page).toHaveURL(/\/shop\/products\//);
+  });
+
   test("the homepage previews new arrivals without loading more", async ({
     page,
   }) => {

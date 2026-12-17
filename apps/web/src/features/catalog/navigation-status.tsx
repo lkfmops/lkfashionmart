@@ -2,6 +2,7 @@
 
 import { useLinkStatus } from "next/link";
 import { useFormStatus } from "react-dom";
+import { Skeleton } from "@/components/ui/skeleton";
 
 // Catalog routes stream no loading.js fallback, so pages stay complete without
 // JavaScript. These confirm a click while the next page renders instead.
@@ -10,25 +11,36 @@ import { useFormStatus } from "react-dom";
 /** Inside a product `<Link prefetch={false}>` with a positioned ancestor. */
 export function ProductLinkStatus() {
   return (
-    <PendingHint label="Opening product" pending={useLinkStatus().pending} />
+    <PendingOverlay label="Opening product" pending={useLinkStatus().pending} />
   );
 }
 
 /** Inside a catalog `<Form>` with a positioned ancestor. */
 export function CatalogFormStatus() {
   return (
-    <PendingHint label="Updating products" pending={useFormStatus().pending} />
+    <PendingOverlay
+      label="Updating products"
+      pending={useFormStatus().pending}
+    />
   );
 }
 
-// Fixed size and always rendered, so showing it cannot shift the layout.
-function PendingHint({ label, pending }: { label: string; pending: boolean }) {
+// Covers the clicked link or form, so showing it cannot shift the layout.
+function PendingOverlay({
+  label,
+  pending,
+}: {
+  label: string;
+  pending: boolean;
+}) {
   return (
     <>
-      <span
-        aria-hidden="true"
-        className={`pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-primary transition-opacity motion-safe:animate-pulse ${pending ? "opacity-100" : "opacity-0"}`}
-      />
+      {pending && (
+        <Skeleton
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 rounded-[inherit] bg-muted/60"
+        />
+      )}
       <span aria-live="polite" className="sr-only">
         {pending ? label : ""}
       </span>
