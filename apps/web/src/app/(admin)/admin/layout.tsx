@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { Separator } from "@/components/ui/separator";
 import {
   SidebarInset,
@@ -11,6 +12,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import {
   getInitialAccess,
   getInitialSession,
+  hasAdminAccess,
 } from "@/features/auth/auth-session";
 import { AdminSidebar } from "@/features/admin/admin-sidebar";
 
@@ -27,6 +29,12 @@ export default async function AdminLayout({
     getInitialSession(),
     getInitialAccess(),
   ]);
+  // Validate the session on the server before rendering any admin UI, as
+  // Better Auth's Next.js guide requires. /access/me only answers for a valid
+  // Better Auth session, so a missing result means "not signed in". The API
+  // still enforces every permission on its own routes.
+  if (!access) redirect("/account");
+  if (!hasAdminAccess(access)) redirect("/");
   const defaultOpen = (await cookies()).get("sidebar_state")?.value !== "false";
 
   return (

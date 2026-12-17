@@ -7,6 +7,7 @@ const apiPort = 3181;
 export default defineConfig({
   testDir: "./e2e",
   testMatch: [
+    "admin-access.spec.ts",
     "admin-datatables.spec.ts",
     "analytics.spec.ts",
     "catalog.spec.ts",

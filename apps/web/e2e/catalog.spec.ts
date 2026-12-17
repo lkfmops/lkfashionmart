@@ -897,9 +897,7 @@ test("staff manages reusable size guides and apparel products safely", async ({
 
   await context.clearCookies();
   await page.goto("/admin/catalog");
-  await expect(
-    page.getByRole("heading", { name: "Sign in to continue" }),
-  ).toBeVisible();
+  await expect(page).toHaveURL(/\/account$/);
 
   await context.addCookies([
     {
@@ -911,11 +909,7 @@ test("staff manages reusable size guides and apparel products safely", async ({
     },
   ]);
   await page.goto("/admin/catalog");
-  await expect(
-    page.getByText(
-      "Your account does not have permission to manage the catalog.",
-    ),
-  ).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test("combo items are chosen one card at a time and the cart receives the chosen variants", async ({

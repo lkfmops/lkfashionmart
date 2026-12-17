@@ -132,9 +132,7 @@ test("real browser session reaches the API through Next and respects roles", asy
   await expect(page).toHaveURL(/\/$/);
 
   await page.goto("/admin/catalog");
-  await expect(
-    page.getByRole("heading", { name: "Staff access required" }),
-  ).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
 
   await page.goto("/admin/settings/storefront");
   await expect(page).toHaveURL(/\/$/);
