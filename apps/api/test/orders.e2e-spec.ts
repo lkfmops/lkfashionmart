@@ -8196,7 +8196,9 @@ describe("COD Orders and checkout", () => {
     let briefingPool: Pool | undefined;
     try {
       await admin.query(roleSql);
-      await admin.query(`ALTER ROLE lkfashionmart_briefing PASSWORD '${rolePassword}'`);
+      await admin.query(
+        `ALTER ROLE lkfashionmart_briefing PASSWORD '${rolePassword}'`,
+      );
 
       const expected = await app.get(DashboardService).getDailyBriefing();
       expect(expected.ordersPlacedToday).toBeGreaterThan(0);
