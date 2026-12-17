@@ -53,7 +53,7 @@ export function StorefrontHeaderControls({
           aria-label="Open navigation menu"
           className={buttonVariants({
             className:
-              "col-start-1 row-start-1 size-11 justify-self-start lg:hidden",
+              "col-start-1 row-start-1 size-11 justify-self-start xl:hidden",
             size: "icon",
             variant: "ghost",
           })}
