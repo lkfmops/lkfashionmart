@@ -1,7 +1,7 @@
 # Merge Aaraj into LK Fashion Mart
 
 LK Fashion Mart replaces Aaraj (aarajbd.com). Both stores run the same code and
-the same schema (Drizzle migrations 0000-0081, identical journal), and LKFM's
+the same tables (Drizzle migrations 0000-0081; migrations 0014, 0015 and 0028 seed brand-specific data, so their hashes differ), and LKFM's
 production database has no catalog, inventory or order data yet. The merge
 therefore moves Aaraj's whole database under LKFM and redirects aarajbd.com.
 
@@ -14,9 +14,10 @@ Server facts (17 Dec 2026):
 - Both use `ORDER_PII_ENCRYPTION_KEY`, with different values.
 
 ## Differences handled here
-- `fixup.sql`: two brand-specific CHECK constraints from migration 0014
-  (`delivery.tariff.version` prefix, `quote.snapshot.validity_policy_version`)
-  are widened to accept both brands, and the storefront default name is set.
+- `fixup.sql` converts the Aaraj copy into exactly what LKFM's migrations
+  produce: tariff and quote-policy names, the Matamuhuri upazila location id,
+  geography snapshot checksums, the storefront default name, and the Drizzle
+  hashes of 0014/0015/0028. Without it LKFM's migrate tool refuses the copy.
 - Storefront branding (`storefront.*`) comes from LKFM, not Aaraj.
 - LKFM's own superadmin account is carried over if its email is not already an
   Aaraj user.
