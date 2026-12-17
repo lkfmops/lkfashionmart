@@ -125,18 +125,25 @@ export function parsePublishedCatalogPageQuery(
   return result.success ? result.data : null;
 }
 
+/**
+ * Each page of the default list is its own canonical URL. Searched, filtered,
+ * sorted, resized and invalid lists repeat those pages, so they return null and
+ * are kept out of the index, as Google's pagination guidance recommends.
+ */
 export function catalogCanonical(
   pathname: string,
   searchParams: CatalogPageSearchParams,
 ) {
   const query = parsePublishedCatalogPageQuery(searchParams);
-  if (!query?.offset) return pathname;
-  const params = new URLSearchParams();
-  if (query.limit !== DEFAULT_PUBLIC_CATALOG_PAGE_SIZE) {
-    params.set("limit", String(query.limit));
+  const { limit, offset, ...criteria } = query ?? {};
+  if (
+    !query ||
+    limit !== DEFAULT_PUBLIC_CATALOG_PAGE_SIZE ||
+    Object.values(criteria).some((value) => value !== undefined)
+  ) {
+    return null;
   }
-  params.set("offset", String(query.offset));
-  return `${pathname}?${params}`;
+  return offset ? `${pathname}?offset=${offset}` : pathname;
 }
 
 export function parseCatalogSizeGuidePageQuery(

@@ -338,6 +338,7 @@ describe("catalog and security audit", () => {
         offset: 0,
         hasMore: false,
         nextOffset: null,
+        nextCursor: null,
         filters: {
           categories: [],
           colors: [],
@@ -766,6 +767,7 @@ describe("catalog and security audit", () => {
         offset: 0,
         hasMore: false,
         nextOffset: null,
+        nextCursor: null,
         filters: {
           categories: [],
           colors: [],
@@ -1157,6 +1159,42 @@ describe("catalog and security audit", () => {
     expect(descendingPriceValues).toEqual(
       [...descendingPriceValues].sort((left, right) => right - left),
     );
+
+    // A cursor continues after the previous page's last product, in the same
+    // order as offsets, and leaves filter options to the first page.
+    for (const sort of ["price-ascending", "updated-descending"]) {
+      const query = { category: "t-shirts", sort, limit: 1 };
+      const [firstPage, offsetPage] = await Promise.all(
+        [0, 1].map((offset) =>
+          request(app.getHttpServer())
+            .get("/api/v1/catalog/products")
+            .query({ ...query, offset })
+            .expect(200),
+        ),
+      );
+      expect(firstPage!.body.nextCursor).toEqual(expect.any(String));
+      const cursorPage = await request(app.getHttpServer())
+        .get("/api/v1/catalog/products")
+        .query({ ...query, offset: 1, cursor: firstPage!.body.nextCursor })
+        .expect(200);
+      expect(cursorPage.body).toMatchObject({
+        offset: 1,
+        nextCursor: offsetPage!.body.nextCursor,
+        filters: null,
+      });
+      expect(cursorPage.body.products).toEqual(offsetPage!.body.products);
+    }
+    const priceCursor = (
+      await request(app.getHttpServer())
+        .get("/api/v1/catalog/products?sort=price-ascending&limit=1")
+        .expect(200)
+    ).body.nextCursor;
+    for (const cursor of [priceCursor, "not-a-cursor"]) {
+      await request(app.getHttpServer())
+        .get("/api/v1/catalog/products")
+        .query({ sort: "newest", cursor })
+        .expect(400);
+    }
 
     await request(app.getHttpServer())
       .get("/api/v1/catalog/products?minPriceBdt=2400&maxPriceBdt=2200")

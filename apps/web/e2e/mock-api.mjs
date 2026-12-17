@@ -692,6 +692,13 @@ function releaseApiResponse(path) {
 const server = createServer(async (request, response) => {
   const url = new URL(request.url ?? "/", `http://${host}:${port}`);
   const method = request.method ?? "GET";
+  if (url.pathname === "/__e2e/product-grid" && method === "PATCH") {
+    // Unpublishes one product between page requests.
+    const slug = url.searchParams.get("remove");
+    gridProducts = gridProducts.filter((product) => product.slug !== slug);
+    send(response, 200, { count: gridProducts.length });
+    return;
+  }
   if (url.pathname === "/__e2e/product-grid") {
     gridProducts =
       method === "PUT"
@@ -2448,19 +2455,31 @@ function sendPublishedProductPage(response, source, url) {
     }
     return true;
   });
-  const ordered = [...matching].sort((left, right) => {
-    if (query.sort === "price-ascending") {
-      const byPrice = startingPrice(left) - startingPrice(right);
-      if (byPrice !== 0) return byPrice;
+  // Like the API: price (when sorted by price), then newest, then id.
+  const sortKey = (product) => [
+    ...(query.sort?.startsWith("price-") ? [startingPrice(product)] : []),
+    product.createdAt,
+    product.id,
+  ];
+  const compareKeys = (left, right) => {
+    for (const [index, value] of left.entries()) {
+      if (value === right[index]) continue;
+      const ascending = index === 0 && query.sort === "price-ascending";
+      return value < right[index] === ascending ? -1 : 1;
     }
-    if (query.sort === "price-descending") {
-      const byPrice = startingPrice(right) - startingPrice(left);
-      if (byPrice !== 0) return byPrice;
-    }
-    const byCreatedAt = right.createdAt.localeCompare(left.createdAt);
-    return byCreatedAt || right.id.localeCompare(left.id);
-  });
-  const rows = ordered.slice(query.offset, query.offset + query.limit + 1);
+    return 0;
+  };
+  const ordered = [...matching].sort((left, right) =>
+    compareKeys(sortKey(left), sortKey(right)),
+  );
+  const after = query.cursor
+    ? JSON.parse(Buffer.from(query.cursor, "base64url").toString("utf8"))
+    : null;
+  const rows = (
+    after
+      ? ordered.filter((product) => compareKeys(sortKey(product), after) > 0)
+      : ordered.slice(query.offset)
+  ).slice(0, query.limit + 1);
   const hasMore = rows.length > query.limit;
   const pageRows = rows.slice(0, query.limit);
   const candidateNextOffset = query.offset + pageRows.length;
@@ -2518,24 +2537,31 @@ function sendPublishedProductPage(response, source, url) {
       hasMore && candidateNextOffset <= MAX_LIST_OFFSET
         ? candidateNextOffset
         : null,
-    filters: {
-      categories: publicCategoryFilters(source),
-      colors: uniqueFilterValues(
-        facetSource.flatMap((product) =>
-          product.variants
-            .filter(({ isActive }) => isActive)
-            .map(({ color }) => color),
-        ),
-      ),
-      sizes: uniqueFilterValues(
-        facetSource.flatMap((product) =>
-          product.variants
-            .filter(({ isActive }) => isActive)
-            .map(({ sizeLabel }) => sizeLabel),
-        ),
-      ),
-      priceRange: getPublishedPriceRange(facetSource),
-    },
+    nextCursor: hasMore
+      ? Buffer.from(JSON.stringify(sortKey(pageRows.at(-1)))).toString(
+          "base64url",
+        )
+      : null,
+    filters: query.cursor
+      ? null
+      : {
+          categories: publicCategoryFilters(source),
+          colors: uniqueFilterValues(
+            facetSource.flatMap((product) =>
+              product.variants
+                .filter(({ isActive }) => isActive)
+                .map(({ color }) => color),
+            ),
+          ),
+          sizes: uniqueFilterValues(
+            facetSource.flatMap((product) =>
+              product.variants
+                .filter(({ isActive }) => isActive)
+                .map(({ sizeLabel }) => sizeLabel),
+            ),
+          ),
+          priceRange: getPublishedPriceRange(facetSource),
+        },
   });
 }
 

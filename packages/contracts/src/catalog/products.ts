@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  CursorPaginationMetadataSchema,
   MAX_LIST_OFFSET,
   OffsetPaginationMetadataSchema,
   OffsetPaginationQuerySchema,
@@ -275,6 +276,9 @@ export const CatalogPublishedProductListQuerySchema = z
       .max(MAX_PUBLIC_CATALOG_PAGE_SIZE)
       .default(DEFAULT_PUBLIC_CATALOG_PAGE_SIZE),
     offset: z.coerce.number().int().min(0).max(MAX_LIST_OFFSET).default(0),
+    // Continues after the previous page's last product. `offset` then only
+    // numbers the page, so catalog edits cannot skip products.
+    cursor: z.string().min(1).max(512).optional(),
     sort: CatalogPublishedProductSortSchema.optional(),
     search: CatalogSearchQuerySchema,
     audience: OptionalCatalogAudienceQuerySchema,
@@ -332,7 +336,9 @@ export type CatalogProductFilterOptions = z.infer<
 export const CatalogPublishedProductPageSchema = z.strictObject({
   products: CatalogPublishedProductListItemSchema.array(),
   ...OffsetPaginationMetadataSchema.shape,
-  filters: CatalogProductFilterOptionsSchema,
+  ...CursorPaginationMetadataSchema.shape,
+  // Null on cursor requests, which only append products to a loaded page.
+  filters: CatalogProductFilterOptionsSchema.nullable(),
 });
 export type CatalogPublishedProductPage = z.infer<
   typeof CatalogPublishedProductPageSchema

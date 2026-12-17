@@ -4,6 +4,7 @@ import { permanentRedirect } from "next/navigation";
 import {
   CatalogAudienceSchema,
   CatalogCategorySlugSchema,
+  type CatalogAudience,
   CatalogPublishedProductListQuerySchema,
   STOREFRONT_BANNER_PLACEMENT_HOME_HERO,
 } from "@lkfashionmart/contracts";
@@ -72,6 +73,32 @@ export default async function Home({
   // No audience selected means all audiences, so men's and women's arrivals
   // are not hidden on a first visit.
   const audience = audienceResult?.success ? audienceResult.data : undefined;
+
+  return (
+    <>
+      <div className="relative isolate overflow-hidden">
+        <Suspense fallback={null}>
+          <StorefrontHero />
+        </Suspense>
+      </div>
+      <main className="bg-background px-5 py-14 text-foreground sm:py-20">
+        <div className="container mx-auto">
+          {/* Streams after the hero instead of holding the whole page. */}
+          <Suspense fallback={null}>
+            <HomepageCatalog audience={audience} />
+          </Suspense>
+        </div>
+      </main>
+      <HomepageSnowfall />
+    </>
+  );
+}
+
+async function HomepageCatalog({
+  audience,
+}: {
+  audience: CatalogAudience | undefined;
+}) {
   const arrivalsQuery = CatalogPublishedProductListQuerySchema.parse({
     limit: 10,
     offset: 0,
@@ -82,7 +109,7 @@ export default async function Home({
     getPublicStorefrontSettings(),
     getPublishedProducts(arrivalsQuery),
   ]);
-  let publishedCategories = newArrivals?.filters.categories ?? null;
+  let publishedCategories = newArrivals?.filters?.categories ?? null;
   if (
     settings.homepageCategoriesEnabled &&
     settings.homepageCategoryIds.length > 0 &&
@@ -99,18 +126,8 @@ export default async function Home({
 
   return (
     <>
-      <div className="relative isolate overflow-hidden">
-        <Suspense fallback={null}>
-          <StorefrontHero />
-        </Suspense>
-      </div>
-      <main className="bg-background px-5 py-14 text-foreground sm:py-20">
-        <div className="container mx-auto">
-          <HomepageCategorySection categories={homepageCategories} />
-          <NewArrivalsSection query={arrivalsQuery} page={newArrivals} />
-        </div>
-      </main>
-      <HomepageSnowfall />
+      <HomepageCategorySection categories={homepageCategories} />
+      <NewArrivalsSection query={arrivalsQuery} page={newArrivals} />
     </>
   );
 }
