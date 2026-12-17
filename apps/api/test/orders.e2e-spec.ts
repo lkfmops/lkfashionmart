@@ -7058,6 +7058,14 @@ describe("COD Orders and checkout", () => {
       deliveryOperator: "LK Fashion Mart Dispatch Desk",
     }).expect(201);
 
+    const overview = async () =>
+      (
+        await request(app.getHttpServer())
+          .get(`${API_V1_BASE_PATH}/dashboard/overview`)
+          .set("Cookie", staff.cookie)
+          .expect(200)
+      ).body;
+    const before = await overview();
     provider.state.infoStatus = "delivered";
     await request(app.getHttpServer())
       .post(`${API_V1_BASE_PATH}/delivery/pathao/webhook`)
@@ -7067,7 +7075,7 @@ describe("COD Orders and checkout", () => {
         event: "order.delivered",
         consignment_id: consignmentId,
         merchant_order_id: order.reference,
-        timestamp: "2026-10-10T06:00:00Z",
+        timestamp: new Date().toISOString(),
         store_id: 101,
         collected_amount: order.codAmountDueBdt,
       })
@@ -7082,12 +7090,22 @@ describe("COD Orders and checkout", () => {
         event: "order.paid",
         consignment_id: consignmentId,
         merchant_order_id: order.reference,
-        timestamp: "2026-10-10T06:01:00Z",
+        timestamp: new Date().toISOString(),
         store_id: 101,
         collected_amount: order.codAmountDueBdt,
       })
       .expect(202);
     await app.get(PathaoService).processPendingWebhooks();
+
+    const after = await overview();
+    expect(after.operations.delivered).toBe(before.operations.delivered + 1);
+    expect(after.operations.inDelivery).toBe(before.operations.inDelivery - 1);
+    expect(
+      after.summary.pathaoCollectedBdt - before.summary.pathaoCollectedBdt,
+    ).toBe(order.codAmountDueBdt);
+    expect(after.summary.codReconciledBdt).toBe(
+      before.summary.codReconciledBdt,
+    );
 
     const customerOrderResponse = await request(app.getHttpServer())
       .get(`${API_V1_BASE_PATH}/orders/${fixture.id}`)
@@ -7134,6 +7152,19 @@ describe("COD Orders and checkout", () => {
         (observation) => observation.eventName === "order.paid",
       )?.providerCollectedAmountBdt,
     ).toBe(order.codAmountDueBdt);
+
+    await database.db
+      .update(pathaoBooking)
+      .set({ trackingProgress: "returned" })
+      .where(eq(pathaoBooking.orderId, fixture.id));
+    const returned = await overview();
+    expect(returned.operations.returned).toBe(before.operations.returned + 1);
+    expect(after.summary.orderValueBdt - returned.summary.orderValueBdt).toBe(
+      order.codAmountDueBdt,
+    );
+    expect(returned.daily.at(-1).orderValueBdt).toBe(
+      after.daily.at(-1).orderValueBdt - order.codAmountDueBdt,
+    );
   });
 
   it("quarantines mismatched stores, consignment IDs, and unknown events without changing Order or stock", async () => {

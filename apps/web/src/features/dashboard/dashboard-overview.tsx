@@ -26,7 +26,7 @@ import { DashboardActivityChart } from "./dashboard-activity-chart";
 import { MetricCard } from "./dashboard-metric-card";
 
 const RANGE_OPTIONS: { value: DashboardRange; label: string }[] = [
-  { value: "90d", label: "Last 3 months" },
+  { value: "90d", label: "Last 90 days" },
   { value: "30d", label: "Last 30 days" },
   { value: "7d", label: "Last 7 days" },
 ];
@@ -47,9 +47,7 @@ export function DashboardOverviewView({
 }) {
   const { codReconciledBdt, advanceReceivedBdt, refundedBdt } =
     overview.summary;
-  const cancelledNote = overview.summary.cancelledOrders
-    ? `Includes ${count.format(overview.summary.cancelledOrders)} cancelled`
-    : undefined;
+  const { staffOrders, cancelledOrders } = overview.summary;
 
   return (
     <div className="space-y-6">
@@ -70,7 +68,7 @@ export function DashboardOverviewView({
         className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
       >
         <MetricCard
-          detail={cancelledNote}
+          detail={`${count.format(staffOrders)} staff-created · ${count.format(cancelledOrders)} cancelled`}
           icon={ShoppingBag}
           title="Orders placed"
           value={
@@ -82,8 +80,9 @@ export function DashboardOverviewView({
           }
         />
         <MetricCard
-          help="Cash on delivery plus advances on non-cancelled orders in this period, less refunds on returned items."
+          help="Current order value after return refunds. Excludes cancellations, failed deliveries, returns and parcels on their way back. Partial orders use the saved amount."
           icon={Banknote}
+          detail={`Pathao reported ${formatBdtPrice({ amountBdt: overview.summary.pathaoCollectedBdt })} on deliveries, including partials. Settlement unverified.`}
           title="Order value"
           value={<CurrencyValue value={overview.summary.orderValueBdt} />}
         />
@@ -95,9 +94,9 @@ export function DashboardOverviewView({
               ? [`Refunded ${formatBdtPrice({ amountBdt: refundedBdt })}`]
               : []),
           ].join(" · ")}
-          help="Reconciled COD plus advances received in this period, less refunds. It can be negative."
+          help="Staff-reconciled COD plus advances less refunds. Pathao reports are shown separately and may overlap."
           icon={BadgeCheck}
-          title="Money received"
+          title="Net recorded payments"
           value={
             <CurrencyValue
               value={codReconciledBdt + advanceReceivedBdt - refundedBdt}
@@ -176,8 +175,20 @@ export function DashboardOverviewView({
                   value={overview.operations.inDelivery}
                 />
                 <OperationRow
-                  label="Partial, failed, or returned"
+                  label="Delivered"
+                  value={overview.operations.delivered}
+                />
+                <OperationRow
+                  label="Returned"
+                  value={overview.operations.returned}
+                />
+                <OperationRow
+                  label="Partial, failed, or returning"
                   value={overview.operations.deliveryOutcomeOrders}
+                />
+                <OperationRow
+                  label="Stock still held after delivery or return"
+                  value={overview.operations.heldAfterOutcome}
                 />
                 <OperationRow
                   label="COD discrepancies"

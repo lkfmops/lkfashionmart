@@ -27,6 +27,8 @@ export const DashboardOverviewSchema = z.strictObject({
   from: z.iso.date(),
   through: z.iso.date(),
   summary: z.strictObject({
+    pathaoCollectedBdt: NonnegativeSafeIntegerSchema,
+    staffOrders: NonnegativeSafeIntegerSchema,
     ordersPlaced: NonnegativeSafeIntegerSchema,
     cancelledOrders: NonnegativeSafeIntegerSchema,
     orderValueBdt: SafeAmountSchema,
@@ -36,6 +38,9 @@ export const DashboardOverviewSchema = z.strictObject({
     reconciliationChanges: NonnegativeSafeIntegerSchema,
   }),
   operations: z.strictObject({
+    delivered: NonnegativeSafeIntegerSchema,
+    returned: NonnegativeSafeIntegerSchema,
+    heldAfterOutcome: NonnegativeSafeIntegerSchema,
     awaitingStaffAction: NonnegativeSafeIntegerSchema,
     awaitingDispatch: NonnegativeSafeIntegerSchema,
     inDelivery: NonnegativeSafeIntegerSchema,

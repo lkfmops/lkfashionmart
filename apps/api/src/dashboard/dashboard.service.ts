@@ -16,6 +16,23 @@ const RANGE_DAYS: Record<DashboardRange, number> = {
 const READ_ONLY_SNAPSHOT = sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY`;
 const DHAKA_TODAY = sql`date_trunc('day', now() AT TIME ZONE 'Asia/Dhaka')::date`;
 
+// One active booking per order. Preserve staff outcomes and inventory history.
+const BOOKING = sql`LEFT JOIN delivery.pathao_booking AS booking
+  ON booking.order_id = order_row.id AND booking.status = 'booked'`;
+const PROGRESS = sql`CASE
+  WHEN order_row.fulfillment_status IN ('awaiting_dispatch','dispatched') THEN
+    CASE
+      WHEN booking.tracking_progress IN ('pickup','in_transit','out_for_delivery') THEN 'dispatched'
+      WHEN booking.tracking_progress = 'partial_delivery' THEN 'partially_delivered'
+      WHEN booking.tracking_progress IN ('delivered','returning','returned','delivery_failed')
+        THEN booking.tracking_progress
+      ELSE order_row.fulfillment_status
+    END
+  ELSE order_row.fulfillment_status
+END`;
+const INCLUDED = sql`order_row.status <> 'cancelled'
+  AND ${PROGRESS} NOT IN ('returned','returning','delivery_failed')`;
+
 const ORDER_VALUE = sql`(
   order_row.cod_amount_due_bdt + order_row.advance_paid_bdt - COALESCE((
     SELECT sum(payment.amount_bdt)
@@ -53,8 +70,9 @@ export class DashboardService {
               (local_today + 1)::timestamp AT TIME ZONE 'Asia/Dhaka' AS end_at
             FROM settings
           ), period_orders AS MATERIALIZED (
-            SELECT order_row.status, ${ORDER_VALUE} AS order_value_bdt
+            SELECT order_row.status, order_row.created_by_staff_id, ${INCLUDED} AS included, ${ORDER_VALUE} AS order_value_bdt
             FROM orders.order_header AS order_row
+            ${BOOKING}
             CROSS JOIN bounds
             WHERE order_row.created_at >= bounds.start_at
               AND order_row.created_at < bounds.end_at
@@ -70,9 +88,10 @@ export class DashboardService {
           ), period_summary AS (
             SELECT
               count(*) AS orders_placed,
+              count(created_by_staff_id) AS staff_orders,
               count(*) FILTER (WHERE status = 'cancelled') AS cancelled_orders,
               COALESCE(sum(order_value_bdt)
-                FILTER (WHERE status <> 'cancelled'), 0) AS order_value_bdt
+                FILTER (WHERE included), 0) AS order_value_bdt
             FROM period_orders
           ), collection_summary AS (
             SELECT count(*) AS reconciliation_changes,
@@ -89,18 +108,44 @@ export class DashboardService {
             WHERE payment.method <> 'exchange'
               AND payment.created_at >= bounds.start_at
               AND payment.created_at < bounds.end_at
+          ), courier_collections AS (
+            SELECT DISTINCT ON (event.booking_id)
+              event.provider_collected_amount_bdt AS amount,
+              COALESCE(event.provider_timestamp, event.received_at) AS collected_at
+            FROM delivery.pathao_webhook_inbox AS event
+            JOIN delivery.pathao_booking AS booking ON booking.id = event.booking_id
+            WHERE event.processing_state = 'verified'
+              AND booking.status = 'booked'
+              AND event.event_name IN ('order.delivered', 'order.partial-delivery')
+              AND event.provider_collected_amount_bdt IS NOT NULL
+            ORDER BY event.booking_id, collected_at DESC, event.received_at DESC, event.id DESC
           ), operations_summary AS (
             SELECT
               count(*) FILTER (WHERE status IN ('pending', 'no_answer', 'on_hold')) AS awaiting_staff_action,
               count(*) FILTER (WHERE fulfillment_status = 'awaiting_dispatch') AS awaiting_dispatch,
               count(*) FILTER (WHERE fulfillment_status = 'dispatched') AS in_delivery,
-              count(*) FILTER (WHERE fulfillment_status IN ('partially_delivered', 'delivery_failed', 'returned')) AS delivery_outcome_orders,
+              count(*) FILTER (WHERE stock_held AND fulfillment_status IN ('delivered','returned','partially_delivered')) AS held_after_outcome,
+              count(*) FILTER (WHERE fulfillment_status = 'delivered') AS delivered,
+              count(*) FILTER (WHERE fulfillment_status = 'returned') AS returned,
+              count(*) FILTER (WHERE fulfillment_status IN ('partially_delivered', 'delivery_failed', 'returning')) AS delivery_outcome_orders,
               count(*) FILTER (WHERE collection_status = 'discrepancy') AS collection_discrepancies
-            FROM orders.order_header
+            FROM (
+              SELECT order_row.status, order_row.collection_status, ${PROGRESS} AS fulfillment_status,
+                reservation.status = 'held' AS stock_held
+              FROM orders.order_header AS order_row
+              LEFT JOIN inventory.stock_reservation AS reservation ON reservation.id = order_row.reservation_id
+              ${BOOKING}
+            ) AS live_orders
           )
           SELECT
             bounds.from_date::text AS from_date,
             bounds.through_date::text AS through_date,
+            (SELECT COALESCE(sum(amount), 0) FROM courier_collections
+              WHERE collected_at >= bounds.start_at AND collected_at < bounds.end_at)::text AS pathao_collected_bdt,
+            operations_summary.held_after_outcome::text AS held_after_outcome,
+            period_summary.staff_orders::text AS staff_orders,
+            operations_summary.delivered::text AS delivered,
+            operations_summary.returned::text AS returned,
             period_summary.orders_placed::text AS orders_placed,
             period_summary.cancelled_orders::text AS cancelled_orders,
             period_summary.order_value_bdt::text AS order_value_bdt,
@@ -136,8 +181,9 @@ export class DashboardService {
               (order_row.created_at AT TIME ZONE 'Asia/Dhaka')::date AS activity_date,
               count(*) AS orders_placed,
               COALESCE(sum(${ORDER_VALUE})
-                FILTER (WHERE order_row.status <> 'cancelled'), 0) AS order_value_bdt
+                FILTER (WHERE ${INCLUDED}), 0) AS order_value_bdt
             FROM orders.order_header AS order_row
+            ${BOOKING}
             CROSS JOIN bounds
             WHERE order_row.created_at >= bounds.start_at
               AND order_row.created_at < bounds.end_at
@@ -184,10 +230,11 @@ export class DashboardService {
             sum(line.quantity)::text AS ordered_units
           FROM orders.order_line AS line
           JOIN orders.order_header AS order_row ON order_row.id = line.order_id
+          ${BOOKING}
           CROSS JOIN bounds
           WHERE order_row.created_at >= bounds.start_at
             AND order_row.created_at < bounds.end_at
-            AND order_row.status <> 'cancelled'
+            AND ${INCLUDED}
           GROUP BY 1, 2, 3
           ORDER BY sum(line.quantity) DESC, product_name, color, size_label
           LIMIT 5
@@ -203,6 +250,8 @@ export class DashboardService {
         from: String(summary.from_date),
         through: String(summary.through_date),
         summary: {
+          pathaoCollectedBdt: nonnegativeMetric(summary.pathao_collected_bdt),
+          staffOrders: nonnegativeMetric(summary.staff_orders),
           ordersPlaced: nonnegativeMetric(summary.orders_placed),
           cancelledOrders: nonnegativeMetric(summary.cancelled_orders),
           orderValueBdt: metricSignedAmount(summary.order_value_bdt),
@@ -214,6 +263,9 @@ export class DashboardService {
           ),
         },
         operations: {
+          heldAfterOutcome: nonnegativeMetric(summary.held_after_outcome),
+          delivered: nonnegativeMetric(summary.delivered),
+          returned: nonnegativeMetric(summary.returned),
           awaitingStaffAction: nonnegativeMetric(summary.awaiting_staff_action),
           awaitingDispatch: nonnegativeMetric(summary.awaiting_dispatch),
           inDelivery: nonnegativeMetric(summary.in_delivery),
