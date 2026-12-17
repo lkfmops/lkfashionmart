@@ -91,6 +91,26 @@ test.describe("infinite product grids", () => {
     await expect(cards).toHaveCount(20);
   });
 
+  test("holds a row of skeleton cards while a batch loads", async ({
+    page,
+  }) => {
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/v1/catalog/products?**", async (route) => {
+      await released;
+      await route.continue();
+    });
+    await page.goto("/shop?limit=12");
+    await page
+      .getByRole("link", { name: "Load more products" })
+      .scrollIntoViewIfNeeded();
+    const skeletons = page.locator('main li[aria-hidden="true"]');
+    await expect(skeletons).toHaveCount(4);
+    release();
+    await expect(page.locator("main article")).toHaveCount(23);
+    await expect(skeletons).toHaveCount(0);
+  });
+
   test("keeps cards on error and retries", async ({ page }) => {
     await page.route(
       "**/api/v1/catalog/products?**",

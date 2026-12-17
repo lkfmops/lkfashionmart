@@ -4,10 +4,26 @@ import { ImageOff } from "lucide-react";
 import type { CatalogPublishedProductListItem } from "@lkfashionmart/contracts";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ProductLinkStatus } from "@/features/catalog/navigation-status";
 import { ProductPrice } from "@/features/catalog/product-price";
 
 const PRODUCT_CARD_IMAGE_RATIO = "square";
+
+/** Holds a card's place while products load. */
+export function ProductCardSkeleton() {
+  return (
+    <div aria-hidden="true" className="flex h-full flex-col">
+      <AspectRatio ratio={PRODUCT_CARD_IMAGE_RATIO}>
+        <Skeleton className="size-full rounded-none" />
+      </AspectRatio>
+      <div className="pt-4">
+        <Skeleton className="h-10 w-full" />
+        <Skeleton className="mt-1 h-4 w-1/3" />
+      </div>
+    </div>
+  );
+}
 
 export function ProductCard({
   product,

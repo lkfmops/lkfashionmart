@@ -15,12 +15,17 @@ import {
 } from "@/features/catalog/catalog-queries";
 import { HomepageCategorySection } from "@/features/storefront/homepage-category-section";
 import { resolveHomepageCategories } from "@/features/storefront/homepage-categories";
-import { NewArrivalsSection } from "@/features/storefront/new-arrivals-section";
+import {
+  NewArrivalsSection,
+  NewArrivalsSkeleton,
+} from "@/features/storefront/new-arrivals-section";
 import { getPublicStorefrontBanners } from "@/features/storefront/storefront-banners";
 import { StorefrontBanner } from "@/features/storefront/storefront-banner";
 import { HomepageSnowfall } from "@/features/storefront/homepage-snowfall";
 import { getStorefrontMetadataDefaults } from "@/features/storefront/storefront-metadata";
 import { getPublicStorefrontSettings } from "@/features/storefront/storefront-settings";
+
+const HOMEPAGE_ARRIVALS = 10;
 
 export async function generateMetadata(): Promise<Metadata> {
   const { settings, title, description, image } =
@@ -84,7 +89,9 @@ export default async function Home({
       <main className="bg-background px-5 py-14 text-foreground sm:py-20">
         <div className="container mx-auto">
           {/* Streams after the hero instead of holding the whole page. */}
-          <Suspense fallback={null}>
+          <Suspense
+            fallback={<NewArrivalsSkeleton count={HOMEPAGE_ARRIVALS} />}
+          >
             <HomepageCatalog audience={audience} />
           </Suspense>
         </div>
@@ -100,7 +107,7 @@ async function HomepageCatalog({
   audience: CatalogAudience | undefined;
 }) {
   const arrivalsQuery = CatalogPublishedProductListQuerySchema.parse({
-    limit: 10,
+    limit: HOMEPAGE_ARRIVALS,
     offset: 0,
     sort: "newest",
     audience,

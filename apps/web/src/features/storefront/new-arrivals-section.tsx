@@ -5,7 +5,11 @@ import type {
   CatalogPublishedProductPage,
 } from "@lkfashionmart/contracts";
 import { Heading } from "@/components/ui/heading";
-import { ProductCard } from "@/features/catalog/product-card";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  ProductCard,
+  ProductCardSkeleton,
+} from "@/features/catalog/product-card";
 
 const audiences: { value: CatalogAudience | undefined; label: string }[] = [
   { value: undefined, label: "All" },
@@ -13,6 +17,26 @@ const audiences: { value: CatalogAudience | undefined; label: string }[] = [
   { value: "men", label: "Men" },
   { value: "women", label: "Women" },
 ];
+
+const gridClassName =
+  "grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-8 lg:grid-cols-4 xl:grid-cols-5";
+
+/** Holds the section's place while the homepage streams its products. */
+export function NewArrivalsSkeleton({ count }: { count: number }) {
+  return (
+    <div aria-hidden="true" className="py-10 sm:py-14">
+      <Skeleton className="mx-auto mb-6 h-9 w-48 sm:mb-7" />
+      <Skeleton className="mx-auto mb-7 h-8 w-72 max-w-full rounded-full sm:mb-8" />
+      <ul className={gridClassName}>
+        {Array.from({ length: count }, (_, index) => (
+          <li className="min-w-0" key={index}>
+            <ProductCardSkeleton />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 export function NewArrivalsSection({
   query,
@@ -63,10 +87,7 @@ export function NewArrivalsSection({
       {page && page.products.length > 0 ? (
         // A preview: "See all" leads to the full list, so the homepage stays
         // short enough to reach its footer.
-        <ul
-          aria-label="New arrivals"
-          className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-8 lg:grid-cols-4 xl:grid-cols-5"
-        >
+        <ul aria-label="New arrivals" className={gridClassName}>
           {page.products.map((product) => (
             <li className="min-w-0" key={product.id}>
               <ProductCard product={product} headingLevel="h3" />

@@ -7,7 +7,7 @@ import type {
   CatalogPublishedProductPage,
 } from "@lkfashionmart/contracts";
 import { buttonVariants } from "@/components/ui/button";
-import { ProductCard } from "./product-card";
+import { ProductCard, ProductCardSkeleton } from "./product-card";
 import { fetchPublishedProducts, productPageHref } from "./published-products";
 
 const GridCard = memo(ProductCard);
@@ -15,8 +15,9 @@ const GridCard = memo(ProductCard);
 // Scrolling loads this many batches; later batches wait for the button, so
 // the footer stays reachable and the page stays a bounded size.
 const AUTO_LOAD_BATCHES = 2;
-// Cards that can be in the first row at any grid width.
-const EAGER_CARDS = 4;
+// Cards in one row of the widest grid: the first row loads eagerly, and a
+// loading batch holds one row of skeletons.
+const ROW_CARDS = 4;
 
 // Back/forward reuses the original page object. Restore its height before
 // Next scrolls, and let the router release the appended cards with that page.
@@ -139,9 +140,15 @@ export function InfiniteProductGrid({
       <ul ref={list} aria-busy={status === "loading"} className={className}>
         {products.map((product, index) => (
           <li className="min-w-0" key={product.id}>
-            <GridCard product={product} eager={index < EAGER_CARDS} />
+            <GridCard product={product} eager={index < ROW_CARDS} />
           </li>
         ))}
+        {status === "loading" &&
+          Array.from({ length: ROW_CARDS }, (_, index) => (
+            <li aria-hidden="true" className="min-w-0" key={index}>
+              <ProductCardSkeleton />
+            </li>
+          ))}
       </ul>
       <p
         role="status"
