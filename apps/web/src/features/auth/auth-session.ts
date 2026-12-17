@@ -10,6 +10,17 @@ import {
   type EffectiveAccess,
 } from "@lkfashionmart/contracts";
 
+/**
+ * Whether an account may open the admin area at all. Every signed-in account
+ * can read its own access; anything beyond that is a staff permission. Each
+ * admin page and API route still checks the specific permission it needs.
+ */
+export function hasAdminAccess(access: EffectiveAccess): boolean {
+  return access.permissions.some(
+    (permission) => permission !== "access.read_self",
+  );
+}
+
 export type InitialSession = typeof authClient.$Infer.Session | null;
 
 // Production Nginx overwrites X-Real-IP with the connecting client's address,
