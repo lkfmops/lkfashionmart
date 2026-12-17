@@ -12,15 +12,29 @@ import {
 
 export type InitialSession = typeof authClient.$Infer.Session | null;
 
-export async function getInitialSession(): Promise<InitialSession> {
-  const cookie = (await headers()).get("cookie");
+// Production Nginx overwrites X-Real-IP with the connecting client's address,
+// and the API reads it for Better Auth and API rate limits. Server-side calls
+// must pass it on, or every visitor's SSR request shares one rate-limit bucket.
+const CLIENT_IP_HEADER = "x-real-ip";
+
+async function getSessionRequestHeaders(): Promise<HeadersInit | null> {
+  const incoming = await headers();
+  const cookie = incoming.get("cookie");
   if (!cookie) return null;
+
+  const clientIp = incoming.get(CLIENT_IP_HEADER);
+  return clientIp ? { cookie, [CLIENT_IP_HEADER]: clientIp } : { cookie };
+}
+
+export async function getInitialSession(): Promise<InitialSession> {
+  const requestHeaders = await getSessionRequestHeaders();
+  if (!requestHeaders) return null;
 
   try {
     const response = await fetch(
       `${getApiInternalUrl()}/api/auth/get-session`,
       {
-        headers: { cookie },
+        headers: requestHeaders,
         cache: "no-store",
       },
     );
@@ -34,14 +48,14 @@ export async function getInitialSession(): Promise<InitialSession> {
 
 export const getInitialAccess = cache(
   async (): Promise<EffectiveAccess | null> => {
-    const cookie = (await headers()).get("cookie");
-    if (!cookie) return null;
+    const requestHeaders = await getSessionRequestHeaders();
+    if (!requestHeaders) return null;
 
     try {
       const response = await fetch(
         `${getApiInternalUrl()}${API_V1_BASE_PATH}/access/me`,
         {
-          headers: { cookie },
+          headers: requestHeaders,
           cache: "no-store",
         },
       );

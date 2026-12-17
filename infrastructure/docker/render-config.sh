@@ -86,7 +86,7 @@ write "$ETC_DIR/runtime.env" "$API_UID:$API_UID" 0400 <<ENV
 CLIENT_URL=https://$domain
 BETTER_AUTH_URL=https://$domain
 $(q BETTER_AUTH_SECRET)
-BETTER_AUTH_TRUSTED_PROXIES=172.29.40.10
+BETTER_AUTH_IP_ADDRESS_HEADER=x-real-ip
 BETTER_AUTH_REDIS_KEY_PREFIX=lkfashionmart:auth:
 CART_REDIS_KEY_PREFIX=lkfashionmart:cart:
 THROTTLER_REDIS_KEY_PREFIX=lkfashionmart:throttler:
