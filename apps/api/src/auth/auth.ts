@@ -53,6 +53,11 @@ export const auth = betterAuth({
     provider: "pg",
     schema: authSchema,
     schemaName: "identity",
+    // Better Auth wraps multi-write flows such as sign-up (user + credential
+    // account) in a transaction, but the Drizzle adapter only opens one when
+    // this is enabled. Without it a failed second write leaves a half-created
+    // user.
+    transaction: true,
   }),
   secondaryStorage: redisStorage({
     client: redis,

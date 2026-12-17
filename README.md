@@ -205,17 +205,17 @@ comes from the GitHub environment `lkfashionmart-production` (see
 
 ### Application settings
 
-| Variable                        | Local default           | Production file          | Notes                                                                                                      |
-| ------------------------------- | ----------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| `BETTER_AUTH_SECRET`            | you generate            | `runtime.env`            | At least 32 random bytes                                                                                   |
-| `BETTER_AUTH_URL`               | `http://localhost:3001` | `runtime.env`            | Production: `https://lkfashionmart.com`                                                                    |
-| `CLIENT_URL`                    | `http://localhost:3000` | `runtime.env`, `web.env` | Public origin, no path or trailing slash                                                                   |
-| `BETTER_AUTH_TRUSTED_PROXIES`   | unset                   | `runtime.env`            | Set automatically to the storefront container's address                                                    |
-| `BETTER_AUTH_IP_ADDRESS_HEADER` | unset                   | `runtime.env`            | Alternative to the above; production needs exactly one of the two                                          |
-| `ORDER_PII_ENCRYPTION_KEY`      | you generate            | `runtime.env`            | Canonical base64url of 32 bytes. Keep it stable and backed up                                              |
-| `ORDER_PII_KEYRING`             | unset                   | `runtime.env`            | For key rotation. JSON with `activeKeyId` and `keys`, which must include `legacy`. Replaces the single key |
-| `API_INTERNAL_URL`              | `http://localhost:3001` | `web.env`                | Where Next.js forwards `/api/*`. Fixed at build time (`http://api:3001` in the images)                     |
-| `GTM_CONTAINER_ID`              | unset                   | `web.env`                | Optional, for example `GTM-XXXXXXX`. Empty disables analytics                                              |
+| Variable                        | Local default           | Production file          | Notes                                                                                                                                  |
+| ------------------------------- | ----------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `BETTER_AUTH_SECRET`            | you generate            | `runtime.env`            | At least 32 random bytes                                                                                                               |
+| `BETTER_AUTH_URL`               | `http://localhost:3001` | `runtime.env`            | Production: `https://lkfashionmart.com`                                                                                                |
+| `CLIENT_URL`                    | `http://localhost:3000` | `runtime.env`, `web.env` | Public origin, no path or trailing slash                                                                                               |
+| `BETTER_AUTH_IP_ADDRESS_HEADER` | unset                   | `runtime.env`            | Set automatically to `x-real-ip`, which Nginx overwrites with the client address. Production needs exactly one of this or the next row |
+| `BETTER_AUTH_TRUSTED_PROXIES`   | unset                   | `runtime.env`            | Only for an ingress that appends to `X-Forwarded-For`: the exact addresses of the proxies that append                                  |
+| `ORDER_PII_ENCRYPTION_KEY`      | you generate            | `runtime.env`            | Canonical base64url of 32 bytes. Keep it stable and backed up                                                                          |
+| `ORDER_PII_KEYRING`             | unset                   | `runtime.env`            | For key rotation. JSON with `activeKeyId` and `keys`, which must include `legacy`. Replaces the single key                             |
+| `API_INTERNAL_URL`              | `http://localhost:3001` | `web.env`                | Where Next.js forwards `/api/*`. Fixed at build time (`http://api:3001` in the images)                                                 |
+| `GTM_CONTAINER_ID`              | unset                   | `web.env`                | Optional, for example `GTM-XXXXXXX`. Empty disables analytics                                                                          |
 
 ### Database and Redis
 
