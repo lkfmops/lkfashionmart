@@ -29,7 +29,7 @@ export async function SiteHeader() {
         </aside>
       )}
       <header className="bg-card">
-        <div className="container mx-auto grid grid-cols-3 items-center px-4 lg:px-16">
+        <div className="container mx-auto grid grid-cols-3 items-center px-4 lg:grid-cols-[1fr_auto_1fr] lg:gap-8 lg:px-16">
           <StorefrontHeaderControls
             categories={productFilters?.categories ?? []}
             headerNavigation={headerNavigation}
@@ -40,7 +40,7 @@ export async function SiteHeader() {
           {headerNavigation.length > 0 && (
             <nav
               aria-label="Main navigation"
-              className="col-start-1 row-start-1 hidden min-w-0 lg:flex"
+              className="row-start-1 hidden min-w-0 lg:col-start-2 lg:flex lg:justify-center"
             >
               <NavigationMenu className="max-w-none flex-none">
                 <NavigationMenuList className="flex-none gap-9">
@@ -72,7 +72,7 @@ export async function SiteHeader() {
             </nav>
           )}
 
-          <div className="col-start-2 row-start-1 flex h-16 items-center justify-center lg:h-20">
+          <div className="col-start-2 row-start-1 flex h-16 items-center justify-center lg:col-start-1 lg:h-20 lg:justify-start">
             <StorefrontBrandLogo
               imageClassName="h-10 max-w-44 lg:h-12 lg:max-w-56"
               logo={settings.logo}
