@@ -87,6 +87,7 @@ ordinary page navigation without JavaScript. Product links opt out of
 prefetching. Catalog and product routes have no `loading.tsx`, whose streamed
 fallback would hide the page from browsers without JavaScript; product links
 and the filter and sort forms show a pending hint while the next page renders.
+A loading batch holds one row of skeleton cards, rendered in the browser.
 
 Only the unfiltered list and its offset pages are indexed, each with its own
 canonical URL. Searched, filtered, sorted and resized lists are `noindex`.
