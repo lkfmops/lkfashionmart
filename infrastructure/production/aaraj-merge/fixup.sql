@@ -17,6 +17,8 @@ BEGIN;
 -- Drop the two brand CHECK constraints; re-added with LKFM's exact text below.
 ALTER TABLE "delivery"."tariff" DROP CONSTRAINT "tariff_version_format_check";
 ALTER TABLE "quote"."snapshot" DROP CONSTRAINT "snapshot_quote_policy_check";
+-- Quote snapshots are immutable by trigger; lift it for the rename only.
+ALTER TABLE "quote"."snapshot" DISABLE TRIGGER "quote_snapshot_immutable_row";
 
 DO $$
 DECLARE
@@ -53,6 +55,8 @@ BEGIN
     EXECUTE stmt;
   END LOOP;
 END $$;
+
+ALTER TABLE "quote"."snapshot" ENABLE TRIGGER "quote_snapshot_immutable_row";
 
 ALTER TABLE "delivery"."tariff" ADD CONSTRAINT "tariff_version_format_check"
   CHECK ("delivery"."tariff"."version" ~ '^LKFASHIONMART_DELIVERY_[0-9]{4}_[0-9]{2}_[0-9]{2}_V[1-9][0-9]*$');
