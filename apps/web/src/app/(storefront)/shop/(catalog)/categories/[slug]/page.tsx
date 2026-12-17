@@ -5,7 +5,6 @@ import { PublishedProductListing } from "@/app/(storefront)/_components/publishe
 import {
   getStorefrontCategoryBySlug,
   catalogCanonical,
-  parsePublishedCatalogPageQuery,
   type CatalogPageSearchParams,
 } from "@/features/catalog/catalog-queries";
 import {
@@ -39,10 +38,8 @@ export async function generateMetadata({
   const description = category
     ? `Browse ${category.name} products from ${defaults.settings.siteName}.`
     : defaults.description;
-  const canonical = catalogCanonical(
-    `/shop/categories/${parsedSlug.data}`,
-    query,
-  );
+  const pathname = `/shop/categories/${parsedSlug.data}`;
+  const canonical = catalogCanonical(pathname, query);
   const image = category?.image
     ? {
         url: category.image.src,
@@ -51,37 +48,23 @@ export async function generateMetadata({
         alt: `${category.name} category`,
       }
     : getStorefrontShareImage(defaults.settings);
-  const hasFilters = [
-    "audience",
-    "category",
-    "color",
-    "size",
-    "sort",
-    "search",
-    "minPriceBdt",
-    "maxPriceBdt",
-  ].some((key) => {
-    const value = query[key as keyof CatalogPageSearchParams];
-    return Array.isArray(value) ? value.some(Boolean) : Boolean(value);
-  });
-  const hasInvalidQuery = parsePublishedCatalogPageQuery(query) === null;
+  const indexed =
+    canonical !== null &&
+    result.kind === "found" &&
+    result.publishedProductCount > 0;
 
   return {
     title: { absolute: title },
     description,
-    alternates: { canonical },
-    ...(hasFilters ||
-    hasInvalidQuery ||
-    result.kind === "unavailable" ||
-    result.publishedProductCount === 0
-      ? { robots: { index: false, follow: true } }
-      : {}),
+    ...(indexed
+      ? { alternates: { canonical } }
+      : { robots: { index: false, follow: true } }),
     openGraph: {
       type: "website",
       siteName: defaults.settings.siteName,
       title,
       description,
-      url: canonical,
+      url: canonical ?? pathname,
       images: [image],
     },
     twitter: {

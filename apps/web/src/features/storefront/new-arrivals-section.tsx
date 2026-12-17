@@ -5,7 +5,7 @@ import type {
   CatalogPublishedProductPage,
 } from "@lkfashionmart/contracts";
 import { Heading } from "@/components/ui/heading";
-import { InfiniteProductGrid } from "@/features/catalog/infinite-product-grid";
+import { ProductCard } from "@/features/catalog/product-card";
 
 const audiences: { value: CatalogAudience | undefined; label: string }[] = [
   { value: undefined, label: "All" },
@@ -61,15 +61,18 @@ export function NewArrivalsSection({
       </nav>
 
       {page && page.products.length > 0 ? (
-        <InfiniteProductGrid
-          key={query.audience}
-          label="New arrivals"
-          headingLevel="h3"
-          pathname="/shop/new"
-          page={page}
-          query={query}
+        // A preview: "See all" leads to the full list, so the homepage stays
+        // short enough to reach its footer.
+        <ul
+          aria-label="New arrivals"
           className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-8 lg:grid-cols-4 xl:grid-cols-5"
-        />
+        >
+          {page.products.map((product) => (
+            <li className="min-w-0" key={product.id}>
+              <ProductCard product={product} headingLevel="h3" />
+            </li>
+          ))}
+        </ul>
       ) : (
         <p
           className="py-8 text-center text-sm text-muted-foreground"

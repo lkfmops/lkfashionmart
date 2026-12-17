@@ -54,7 +54,7 @@ export async function PublishedProductListing({
     ? (resolvedCategory ??
       (await getStorefrontCategoryBySlug(
         categorySlug,
-        page?.filters.categories,
+        page?.filters?.categories,
       )))
     : null;
   if (category?.kind === "not-found") notFound();

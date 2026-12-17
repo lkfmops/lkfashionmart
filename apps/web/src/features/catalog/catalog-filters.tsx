@@ -11,6 +11,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Slider } from "@/components/ui/slider";
+import { CatalogFormStatus } from "@/features/catalog/navigation-status";
 import {
   Select,
   SelectContent,
@@ -316,8 +317,8 @@ function FilterForm({
       aria-label="Filter products"
       className={
         mobile
-          ? "flex min-h-0 flex-1 flex-col"
-          : "min-w-0 rounded-xl border border-border bg-card p-5"
+          ? "relative flex min-h-0 flex-1 flex-col"
+          : "relative min-w-0 rounded-xl border border-border bg-card p-5"
       }
       ref={formRef}
       scroll={false}
@@ -371,6 +372,7 @@ function FilterForm({
           </Button>
         </SheetFooter>
       ) : null}
+      <CatalogFormStatus />
     </Form>
   );
 }
@@ -518,7 +520,7 @@ function SortControl({
     <Form
       action={pathname}
       aria-label="Sort products"
-      className="w-full lg:w-auto"
+      className="relative w-full lg:w-auto"
       ref={formRef}
       scroll={false}
     >
@@ -550,6 +552,7 @@ function SortControl({
           </SelectContent>
         </Select>
       </Field>
+      <CatalogFormStatus />
     </Form>
   );
 }

@@ -32,7 +32,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
 
     if (offset === 0) {
-      for (const category of page.filters.categories) {
+      for (const category of page.filters?.categories ?? []) {
         if (seenCategorySlugs.has(category.slug)) continue;
         if (entries.length >= MAX_SITEMAP_URLS) {
           throw new Error(

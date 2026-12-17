@@ -12,6 +12,12 @@ import { fetchPublishedProducts, productPageHref } from "./published-products";
 
 const GridCard = memo(ProductCard);
 
+// Scrolling loads this many batches; later batches wait for the button, so
+// the footer stays reachable and the page stays a bounded size.
+const AUTO_LOAD_BATCHES = 2;
+// Cards that can be in the first row at any grid width.
+const EAGER_CARDS = 4;
+
 // Back/forward reuses the original page object. Restore its height before
 // Next scrolls, and let the router release the appended cards with that page.
 const restoredPages = new WeakMap<
@@ -24,31 +30,30 @@ export function InfiniteProductGrid({
   query,
   pathname,
   className,
-  label,
-  headingLevel,
 }: {
   page: CatalogPublishedProductPage;
   query: CatalogPublishedProductListQuery;
   pathname: string;
   className: string;
-  label?: string;
-  headingLevel?: "h2" | "h3";
 }) {
   const [results, setResults] = useState(() => restoredPages.get(page) ?? page);
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
   const request = useRef<AbortController | null>(null);
+  const observer = useRef<IntersectionObserver | null>(null);
   const more = useRef<HTMLAnchorElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const focusIndex = useRef<number | null>(null);
-  const { products, nextOffset, hasMore } = results;
+  const { products, nextOffset, nextCursor, hasMore } = results;
+  const autoLoad =
+    products.length < page.products.length + AUTO_LOAD_BATCHES * query.limit;
 
   async function loadMore(manual: boolean) {
-    if (nextOffset === null || request.current) return;
+    if (nextOffset === null || nextCursor === null || request.current) return;
     const controller = new AbortController();
     request.current = controller;
     setStatus("loading");
     const next = await fetchPublishedProducts(
-      { ...query, offset: nextOffset },
+      { ...query, offset: nextOffset, cursor: nextCursor },
       { signal: controller.signal },
     );
     if (controller.signal.aborted) return;
@@ -62,7 +67,7 @@ export function InfiniteProductGrid({
       return;
     }
 
-    // Catalog edits can move a product across an offset boundary.
+    // A product edited onto a later position can return once.
     const seen = new Set(products.map((product) => product.id));
     const added = next.products.filter(({ id }) => {
       if (seen.has(id)) return false;
@@ -83,10 +88,21 @@ export function InfiniteProductGrid({
       list.current?.children[focusIndex.current]?.querySelector("a")?.focus();
       focusIndex.current = null;
     }
+    // The observer reports changes only. Observing again reports whether the
+    // link is still near the viewport after this batch.
+    const link = more.current;
+    if (link && observer.current) {
+      observer.current.unobserve(link);
+      observer.current.observe(link);
+    }
   }, [products]);
 
   const onApproach = useEffectEvent(() => {
-    if (status === "idle" && document.activeElement !== more.current) {
+    if (
+      autoLoad &&
+      status === "idle" &&
+      document.activeElement !== more.current
+    ) {
       void loadMore(false);
     }
   });
@@ -94,30 +110,36 @@ export function InfiniteProductGrid({
   useEffect(() => {
     const link = more.current;
     if (!link || typeof IntersectionObserver === "undefined") return;
-    // Observe once. Short pages must not keep requesting while the link stays visible.
-    const observer = new IntersectionObserver(
+    observer.current = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) onApproach();
       },
       { rootMargin: "0px 0px 400px" },
     );
-    observer.observe(link);
-    return () => observer.disconnect();
+    observer.current.observe(link);
+    return () => {
+      observer.current?.disconnect();
+      observer.current = null;
+    };
   }, []);
 
-  useEffect(() => () => request.current?.abort(), []);
+  // Runs on unmount, and when a preserved route is hidden, so a cancelled
+  // request cannot leave the grid loading.
+  useEffect(
+    () => () => {
+      request.current?.abort();
+      request.current = null;
+      setStatus("idle");
+    },
+    [],
+  );
 
   return (
     <>
-      <ul
-        ref={list}
-        aria-label={label}
-        aria-busy={status === "loading"}
-        className={className}
-      >
-        {products.map((product) => (
+      <ul ref={list} aria-busy={status === "loading"} className={className}>
+        {products.map((product, index) => (
           <li className="min-w-0" key={product.id}>
-            <GridCard product={product} headingLevel={headingLevel} />
+            <GridCard product={product} eager={index < EAGER_CARDS} />
           </li>
         ))}
       </ul>

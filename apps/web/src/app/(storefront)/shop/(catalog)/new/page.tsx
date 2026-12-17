@@ -22,13 +22,15 @@ export async function generateMetadata({
   return {
     title: { absolute: title },
     description,
-    alternates: { canonical },
+    ...(canonical
+      ? { alternates: { canonical } }
+      : { robots: { index: false, follow: true } }),
     openGraph: {
       type: "website",
       siteName: settings.siteName,
       title,
       description,
-      url: canonical,
+      url: canonical ?? "/shop/new",
       images: [image],
     },
     twitter: {

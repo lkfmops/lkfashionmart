@@ -18,6 +18,7 @@ import type {
   CatalogProductFilterOptions,
   CatalogPublishedProductListQuery,
   CatalogPublishedProductPage,
+  CatalogPublishedProductSort,
   CatalogProductUpdateInput,
   CatalogProductVariantInput,
   CatalogCategoryReference,
@@ -28,6 +29,7 @@ import type {
 import {
   API_V1_BASE_PATH,
   CATALOG_PRODUCT_SLUG_MAX_LENGTH,
+  CatalogProductIdSchema,
   getComboRegularPrice,
   CatalogProductUpdateSchema,
   CatalogMediaDerivativesSchema,
@@ -58,7 +60,9 @@ import {
   or,
   sql,
   type SQL,
+  type SQLWrapper,
 } from "drizzle-orm";
+import { z } from "zod";
 import { AuditService } from "../platform/audit/audit.service.js";
 import type { AuditTransaction } from "../platform/audit/audit.types.js";
 import { DatabaseService } from "../platform/database/database.service.js";
@@ -387,36 +391,69 @@ export class CatalogService {
       .from(catalogCombo)
       .where(eq(catalogCombo.productId, catalogProduct.id));
     const lowestVariantPrice = sql<number>`coalesce((${comboPrice}), (${matchingLowestVariantPrice}))`;
-    const productOrder =
-      query.sort === "price-ascending"
-        ? [
-            asc(lowestVariantPrice),
-            desc(catalogProduct.createdAt),
-            desc(catalogProduct.id),
-          ]
-        : query.sort === "price-descending"
-          ? [
-              desc(lowestVariantPrice),
-              desc(catalogProduct.createdAt),
-              desc(catalogProduct.id),
-            ]
-          : query.sort === "updated-ascending"
-            ? [asc(catalogProduct.updatedAt), asc(catalogProduct.id)]
-            : query.sort === "newest"
-              ? [desc(catalogProduct.createdAt), desc(catalogProduct.id)]
-              : [desc(catalogProduct.updatedAt), desc(catalogProduct.id)];
+    const sort = query.sort ?? "updated-descending";
+    const createdAt: ProductSortKey = [
+      catalogProduct.createdAt,
+      "desc",
+      "timestamptz",
+    ];
+    const sortKeys = (
+      {
+        "price-ascending": [
+          [lowestVariantPrice, "asc", "integer"],
+          createdAt,
+          [catalogProduct.id, "desc", "uuid"],
+        ],
+        "price-descending": [
+          [lowestVariantPrice, "desc", "integer"],
+          createdAt,
+          [catalogProduct.id, "desc", "uuid"],
+        ],
+        "updated-ascending": [
+          [catalogProduct.updatedAt, "asc", "timestamptz"],
+          [catalogProduct.id, "asc", "uuid"],
+        ],
+        newest: [createdAt, [catalogProduct.id, "desc", "uuid"]],
+        "updated-descending": [
+          [catalogProduct.updatedAt, "desc", "timestamptz"],
+          [catalogProduct.id, "desc", "uuid"],
+        ],
+      } satisfies Record<typeof sort, ProductSortKey[]>
+    )[sort];
+    if (query.cursor) {
+      conditions.push(
+        afterSortKeys(
+          sortKeys,
+          decodeProductCursor(query.cursor, sort, sortKeys),
+        ),
+      );
+    }
     const [rows, filterOptions] = await Promise.all([
       this.database.db
-        .select()
+        .select({
+          product: catalogProduct,
+          sortValues: sql<ProductCursorValue[]>`json_build_array(${sql.join(
+            sortKeys.map(([expression]) => expression),
+            sql`, `,
+          )})`,
+        })
         .from(catalogProduct)
         .where(and(...conditions))
-        .orderBy(...productOrder)
+        .orderBy(
+          ...sortKeys.map(([expression, direction]) =>
+            direction === "asc" ? asc(expression) : desc(expression),
+          ),
+        )
         .limit(query.limit + 1)
-        .offset(query.offset),
-      this.getPublishedProductFilterOptions(query.category),
+        .offset(query.cursor ? 0 : query.offset),
+      query.cursor
+        ? null
+        : this.getPublishedProductFilterOptions(query.category),
     ]);
 
-    const selectedRows = rows.slice(0, query.limit);
+    const selectedRows = rows
+      .slice(0, query.limit)
+      .map(({ product }) => product);
     const productIds = selectedRows.map(({ id }) => id);
     const [categoryReferences, comboMap] = await Promise.all([
       loadCategoryReferences(
@@ -434,13 +471,16 @@ export class CatalogService {
         this.loadPublishedProductVariantSummaries(productIds, query, comboMap),
       ]);
     const page = toProductPage(
-      rows,
+      rows.map(({ product }) => product),
       query,
       categoryReferences,
       lowestVariantPricing,
     );
     return {
       ...page,
+      nextCursor: page.hasMore
+        ? encodeProductCursor(sort, rows[query.limit - 1]!.sortValues)
+        : null,
       products: page.products.map((product) => ({
         ...product,
         images: (imagesByProduct.get(product.id) ?? []).map(
@@ -2224,6 +2264,66 @@ async function loadSizeGuideDetail(
 type CatalogProductPageData = Omit<CatalogProductPage, "products"> & {
   products: CatalogProduct[];
 };
+
+type ProductCursorValue = string | number;
+type ProductSortKey = [
+  expression: SQLWrapper,
+  direction: "asc" | "desc",
+  type: keyof typeof productCursorValueSchemas,
+];
+
+const productCursorValueSchemas = {
+  integer: z.number().int(),
+  timestamptz: z.iso.datetime({ offset: true }),
+  uuid: CatalogProductIdSchema,
+};
+
+// The cursor carries the last product's sort values rather than its id, so a
+// product edited or unpublished since then cannot move the position.
+function encodeProductCursor(
+  sort: CatalogPublishedProductSort,
+  values: ProductCursorValue[],
+) {
+  return Buffer.from(JSON.stringify([sort, ...values])).toString("base64url");
+}
+
+function decodeProductCursor(
+  cursor: string,
+  sort: CatalogPublishedProductSort,
+  keys: ProductSortKey[],
+): ProductCursorValue[] {
+  const schema = z.tuple([
+    z.literal(sort),
+    ...keys.map(([, , type]) => productCursorValueSchemas[type]),
+  ]);
+  try {
+    const [, ...values] = schema.parse(
+      JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")),
+    );
+    return values as ProductCursorValue[];
+  } catch {
+    throw new BadRequestException("The catalog cursor is invalid.");
+  }
+}
+
+/** Rows ordered after `values`, as in PostgreSQL row-wise comparison. */
+function afterSortKeys(keys: ProductSortKey[], values: ProductCursorValue[]) {
+  return or(
+    ...keys.map(([expression, direction, type], index) =>
+      and(
+        ...keys
+          .slice(0, index)
+          .map(
+            ([previous, , previousType], previousIndex) =>
+              sql`${previous} = ${values[previousIndex]}::${sql.raw(previousType)}`,
+          ),
+        direction === "asc"
+          ? sql`${expression} > ${values[index]}::${sql.raw(type)}`
+          : sql`${expression} < ${values[index]}::${sql.raw(type)}`,
+      ),
+    ),
+  )!;
+}
 
 function toProductPage(
   rows: (typeof catalogProduct.$inferSelect)[],

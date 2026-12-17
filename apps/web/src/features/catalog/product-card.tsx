@@ -4,7 +4,7 @@ import { ImageOff } from "lucide-react";
 import type { CatalogPublishedProductListItem } from "@lkfashionmart/contracts";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
 import { Badge } from "@/components/ui/badge";
-import { ProductLinkStatus } from "@/features/catalog/product-link-status";
+import { ProductLinkStatus } from "@/features/catalog/navigation-status";
 import { ProductPrice } from "@/features/catalog/product-price";
 
 const PRODUCT_CARD_IMAGE_RATIO = "square";
@@ -12,9 +12,12 @@ const PRODUCT_CARD_IMAGE_RATIO = "square";
 export function ProductCard({
   product,
   headingLevel = "h2",
+  eager = false,
 }: {
   product: CatalogPublishedProductListItem;
   headingLevel?: "h2" | "h3";
+  /** Load the image immediately when the card can be above the fold. */
+  eager?: boolean;
 }) {
   const href = `/shop/products/${product.slug}`;
   const primaryImage = product.images[0];
@@ -46,6 +49,7 @@ export function ProductCard({
                 alt={primaryImage.altText}
                 className={`h-full w-full object-cover ${hoverImage ? "transition-opacity duration-300 motion-reduce:transition-none group-hover/image:opacity-0 group-focus-visible/image:opacity-0" : ""}`}
                 height={primaryImage.card.height}
+                loading={eager ? "eager" : undefined}
                 src={primaryImage.card.src}
                 unoptimized
                 width={primaryImage.card.width}
@@ -63,6 +67,7 @@ export function ProductCard({
               )}
             </div>
             {soldOutBar}
+            <ProductLinkStatus />
           </AspectRatio>
         </Link>
       ) : (
@@ -78,7 +83,7 @@ export function ProductCard({
       )}
       <div className="pt-4">
         <Link
-          className="group/link rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          className="group/link relative block rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           prefetch={false}
           href={href}
         >

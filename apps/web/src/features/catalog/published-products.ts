@@ -1,6 +1,7 @@
 import {
   API_V1_BASE_PATH,
   CatalogPublishedProductPageSchema,
+  DEFAULT_PUBLIC_CATALOG_PAGE_SIZE,
   type CatalogPublishedProductListQuery,
 } from "@lkfashionmart/contracts";
 
@@ -21,8 +22,9 @@ export function productPageHref(
   offset: number,
 ) {
   const params = productParams({ ...query, offset });
-  // Categories are already part of the path. Keep default sorts out of indexed URLs.
+  // Categories are already part of the path. Keep defaults out of indexed URLs.
   if (pathname.startsWith("/shop/categories/")) params.delete("category");
+  if (query.limit === DEFAULT_PUBLIC_CATALOG_PAGE_SIZE) params.delete("limit");
   if (
     query.sort === (pathname === "/shop/new" ? "newest" : "updated-descending")
   ) {
