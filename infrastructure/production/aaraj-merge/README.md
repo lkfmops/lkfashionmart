@@ -47,6 +47,6 @@ Server facts (17 Dec 2026):
 3. Set LKFM's `ORDER_PII_ENCRYPTION_KEY` to Aaraj's value; reconfigure Pathao
    credentials and webhook URL for lkfashionmart.com; restart LKFM api.
 4. Sync `aaraj-media` -> `lkfashionmart-media`.
-5. Replace the Aaraj nginx vhost with `aarajbd.conf.template`; stop `aaraj-pm2`
+5. (Later, separate decision) redirect aarajbd.com; stop `aaraj-pm2`
    and disable the Aaraj briefing timer. Keep `aaraj_production` untouched for
    rollback.
