@@ -11,6 +11,8 @@ const eslintConfig = defineConfig([
     ".next/**",
     ".next-e2e/**",
     ".next-e2e-integration/**",
+    // Other local build directories (see .gitignore: apps/web/.next-*/).
+    ".next-*/**",
     "test-results/**",
     "playwright-report/**",
     "out/**",

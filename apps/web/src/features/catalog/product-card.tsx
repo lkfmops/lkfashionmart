@@ -1,10 +1,10 @@
-import Image from "next/image";
 import Link from "next/link";
 import { ImageOff } from "lucide-react";
 import type { CatalogPublishedProductListItem } from "@lkfashionmart/contracts";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ProductCardImage } from "@/features/catalog/product-card-image";
 import { ProductLinkStatus } from "@/features/catalog/navigation-status";
 import { ProductPrice } from "@/features/catalog/product-price";
 
@@ -61,26 +61,11 @@ export function ProductCard({
             <div
               className={product.inStock ? "size-full" : "size-full opacity-60"}
             >
-              <Image
-                alt={primaryImage.altText}
-                className={`h-full w-full object-cover ${hoverImage ? "transition-opacity duration-300 motion-reduce:transition-none group-hover/image:opacity-0 group-focus-visible/image:opacity-0" : ""}`}
-                height={primaryImage.card.height}
-                loading={eager ? "eager" : undefined}
-                src={primaryImage.card.src}
-                unoptimized
-                width={primaryImage.card.width}
+              <ProductCardImage
+                eager={eager}
+                primary={primaryImage}
+                secondary={hoverImage}
               />
-              {hoverImage && (
-                <Image
-                  alt=""
-                  aria-hidden="true"
-                  className="absolute inset-0 h-full w-full object-cover opacity-0 transition-opacity duration-300 motion-reduce:transition-none group-hover/image:opacity-100 group-focus-visible/image:opacity-100"
-                  height={hoverImage.card.height}
-                  src={hoverImage.card.src}
-                  unoptimized
-                  width={hoverImage.card.width}
-                />
-              )}
             </div>
             {soldOutBar}
             <ProductLinkStatus />
