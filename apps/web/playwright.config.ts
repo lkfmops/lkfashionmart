@@ -16,6 +16,7 @@ export default defineConfig({
     "legal.spec.ts",
     "orders.spec.ts",
     "product-images.spec.ts",
+    "storefront-merchandising.spec.ts",
   ],
   fullyParallel: false,
   // CI runners are slower than a workstation; retry once or twice before failing.

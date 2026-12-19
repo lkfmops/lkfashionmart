@@ -31,6 +31,7 @@ import {
   CATALOG_PRODUCT_SLUG_MAX_LENGTH,
   CatalogProductIdSchema,
   getComboRegularPrice,
+  summarizeCatalogCombo,
   CatalogProductUpdateSchema,
   CatalogMediaDerivativesSchema,
   MAX_CATALOG_PRODUCT_MEDIA,
@@ -480,6 +481,12 @@ export class CatalogService {
       categoryReferences,
       lowestVariantPricing,
     );
+    const comboSummaries = new Map(
+      [...comboMap].map(([productId, combo]) => [
+        productId,
+        summarizeCatalogCombo(combo),
+      ]),
+    );
     return {
       ...page,
       nextCursor: page.hasMore
@@ -497,6 +504,7 @@ export class CatalogService {
           variantSummariesByProduct.get(product.id)?.price ?? null,
         matchedVariantCompareAtPrice:
           variantSummariesByProduct.get(product.id)?.compareAtPrice ?? null,
+        comboSummary: comboSummaries.get(product.id) ?? null,
       })),
       filters: filterOptions,
     };

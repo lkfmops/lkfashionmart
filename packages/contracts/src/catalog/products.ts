@@ -16,7 +16,7 @@ import {
   CatalogProductImageSchema,
   CatalogProductThumbnailSchema,
 } from "./media.js";
-import { CatalogComboSchema } from "./combos.js";
+import { CatalogComboSchema, CatalogComboSummarySchema } from "./combos.js";
 import { CatalogSearchQuerySchema } from "./search.js";
 import { ProductDescriptionDocumentSchema } from "./product-description.js";
 export { MAX_CATALOG_SEARCH_LENGTH } from "./search.js";
@@ -128,6 +128,8 @@ export const CatalogPublishedProductListItemSchema =
     /** Lowest active variant price that matched the selected storefront filters. */
     matchedVariantPrice: CatalogPriceSchema.nullable(),
     matchedVariantCompareAtPrice: CatalogPriceSchema.nullable(),
+    /** Set for combos: item count, how items are chosen, and colors. */
+    comboSummary: CatalogComboSummarySchema.nullable().default(null),
   });
 export type CatalogPublishedProductListItem = z.infer<
   typeof CatalogPublishedProductListItemSchema

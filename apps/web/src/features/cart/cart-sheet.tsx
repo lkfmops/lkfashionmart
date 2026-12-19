@@ -52,7 +52,7 @@ export function CartSheet() {
     <Sheet onOpenChange={setOpen} open={open}>
       <SheetTrigger
         aria-label={`Open cart, ${totalQuantity} ${totalQuantity === 1 ? "item" : "items"}`}
-        className="relative inline-flex size-11 items-center justify-center rounded-lg text-foreground outline-none hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        className="relative inline-flex size-11 items-center justify-center rounded-lg text-foreground outline-none hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
       >
         <ShoppingBag aria-hidden="true" className="size-7" />
         {totalQuantity > 0 && (
