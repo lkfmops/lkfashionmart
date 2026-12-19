@@ -102,7 +102,13 @@ test("customer order details do not emit Purchase", async ({ page }) => {
     advancePaidBdt: 0,
     amountPayableBdt: 330,
     codAmountDueBdt: 330,
+    channel: "website",
+    utmSource: null,
+    utmMedium: null,
+    utmCampaign: null,
     cancellationReason: null,
+    holdReasonCode: null,
+    confirmedAt: null,
     cancelledAt: null,
     address: {
       recipientName: "Test Recipient",

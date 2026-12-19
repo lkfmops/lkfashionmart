@@ -1064,7 +1064,13 @@ test("customer Order page explains cancellation", async ({ page }) => {
         },
         totalBdt: 330,
         codAmountDueBdt: 330,
+        channel: "website",
+        utmSource: null,
+        utmMedium: null,
+        utmCampaign: null,
         cancellationReason: "staff_cancelled",
+        holdReasonCode: null,
+        confirmedAt: null,
         cancelledAt: "2026-10-08T12:00:00.000Z",
         address: {
           recipientName: "Test Recipient",
