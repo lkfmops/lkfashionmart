@@ -6,6 +6,7 @@ import {
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
@@ -246,6 +247,33 @@ export class R2Storage implements OnApplicationShutdown, OnModuleInit {
     return [...keys];
   }
 
+  /**
+   * Reads an object's size and content-address metadata without its body.
+   * Returns null when the object does not exist. Read-only; used by the media
+   * integrity check.
+   */
+  async inspectObject(
+    key: string,
+  ): Promise<{
+    sizeBytes: number | undefined;
+    metadata: Record<string, string>;
+  } | null> {
+    const storage = this.getStorage();
+    try {
+      const response = await storage.client.send(
+        new HeadObjectCommand({ Bucket: storage.bucketName, Key: key }),
+        requestOptions(),
+      );
+      return {
+        sizeBytes: response.ContentLength,
+        metadata: response.Metadata ?? {},
+      };
+    } catch (error: unknown) {
+      if (isNotFound(error)) return null;
+      throw error;
+    }
+  }
+
   async getPublishedDerivative(input: {
     key: string;
     sha256: string;
@@ -375,5 +403,18 @@ function isCatalogMediaObjectKeyForId(key: string, mediaId: string): boolean {
   return (
     key === `quarantine/${mediaId}/source` ||
     new RegExp(`^published/${mediaId}/[0-9a-f]{64}\\.webp$`, "i").test(key)
+  );
+}
+
+function isNotFound(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const { name, $metadata } = error as {
+    name?: unknown;
+    $metadata?: { httpStatusCode?: unknown };
+  };
+  return (
+    name === "NotFound" ||
+    name === "NoSuchKey" ||
+    $metadata?.httpStatusCode === 404
   );
 }
