@@ -115,6 +115,7 @@ import type {
   PathaoBookingClaimSnapshot,
   PathaoOrderBookingSnapshot,
 } from "./orders-pathao.port.js";
+import { formatOrderReference } from "./order-reference-audit.js";
 import {
   customerOrder,
   customerOrderLine,
@@ -4987,10 +4988,6 @@ async function allocateOrderReference(
     );
   }
   return formatOrderReference(counter.year, counter.number);
-}
-
-function formatOrderReference(year: number, number: number) {
-  return `ORD-${String(year % 1000).padStart(3, "0")}-${String(number).padStart(5, "0")}`;
 }
 
 export function guestOrderCookieName(orderId: string): string {

@@ -3459,6 +3459,173 @@ describe("COD Orders and checkout", () => {
     }
   });
 
+  it("continues after a reserved reference range and never reissues a reference", async () => {
+    const year = Number(bangladeshBusinessDate().slice(0, 4));
+    const prefix = `ORD-${String(year % 1000).padStart(3, "0")}`;
+    const referenceFor = (number: number) =>
+      `${prefix}-${String(number).padStart(5, "0")}`;
+    const counterValue = async () =>
+      (
+        await database.db
+          .select()
+          .from(orderReferenceCounter)
+          .where(eq(orderReferenceCounter.year, year))
+      )[0]?.lastNumber;
+    const databaseError = async (operation: Promise<unknown>) => {
+      try {
+        await operation;
+      } catch (error) {
+        return String((error as Error).cause ?? error);
+      }
+      return "no error";
+    };
+    // The 2026 store merge raised the counter by 1000 so the old store could
+    // keep its own numbers: ORD-026-00292 was followed by ORD-026-01293.
+    await createGuestOrder(1);
+    const before = (await counterValue())!;
+    const reserved = before + 1000;
+    await database.db
+      .update(orderReferenceCounter)
+      .set({ lastNumber: reserved })
+      .where(eq(orderReferenceCounter.year, year));
+
+    const variantId = await createVariant(4);
+    const cart = await newGuestCart([variantId]);
+    const quote = await createQuote(cart.cookie);
+    const key = randomUUID();
+    const guestCookie = await prepareGuestCheckout(cart.cookie, key);
+    const manualInput = {
+      customerId: null,
+      address: checkoutBody(randomUUID()).address,
+      lines: [{ variantId, quantity: 1 }],
+      combos: [],
+    };
+    const preview = await request(app.getHttpServer())
+      .post(`${API_V1_BASE_PATH}/orders/manage/manual/preview`)
+      .set("Origin", origin)
+      .set("Cookie", staff.cookie)
+      .send(manualInput)
+      .expect(200);
+    const [guestOrder, staffOrder] = await Promise.all([
+      placeOrder(guestCookie, checkoutBody(quote.id), key).expect(201),
+      request(app.getHttpServer())
+        .post(`${API_V1_BASE_PATH}/orders/manage/manual`)
+        .set("Origin", origin)
+        .set("Cookie", staff.cookie)
+        .set("Idempotency-Key", randomUUID())
+        .send({
+          ...manualInput,
+          acceptedTotalBdt: preview.body.totalBdt,
+          previewFingerprint: preview.body.fingerprint,
+          customerAgreed: true,
+        })
+        .expect(201),
+    ]);
+    expect(
+      [guestOrder.body.reference, staffOrder.body.reference].sort(),
+    ).toEqual([referenceFor(reserved + 1), referenceFor(reserved + 2)]);
+    expect(await counterValue()).toBe(reserved + 2);
+
+    // A replayed checkout keeps its reference and allocates nothing.
+    const replay = await placeOrder(
+      guestCookie,
+      checkoutBody(quote.id),
+      key,
+    ).expect(201);
+    expect(replay.body.reference).toBe(guestOrder.body.reference);
+    expect(await counterValue()).toBe(reserved + 2);
+
+    // Customers and staff find the post-gap references as issued.
+    const tracking = await request(app.getHttpServer())
+      .post(`${API_V1_BASE_PATH}/orders/tracking/lookup`)
+      .set("Origin", origin)
+      .send({ reference: guestOrder.body.reference, phone: "01712345678" })
+      .expect(200);
+    expect(tracking.body.trackingProgress).toBeNull();
+    const unissued = await request(app.getHttpServer())
+      .post(`${API_V1_BASE_PATH}/orders/tracking/lookup`)
+      .set("Origin", origin)
+      .send({ reference: referenceFor(before + 1), phone: "01712345678" })
+      .expect(404);
+    expect(unissued.body.errorCode).toBe("ORDER_TRACKING_NOT_FOUND");
+    const search = await request(app.getHttpServer())
+      .get(`${API_V1_BASE_PATH}/orders/manage`)
+      .set("Cookie", staff.cookie)
+      .query({ limit: 10, search: staffOrder.body.reference })
+      .expect(200);
+    expect(
+      search.body.rows.map((row: { reference: string }) => row.reference),
+    ).toEqual([staffOrder.body.reference]);
+
+    // Lowering the counter into the reserved range would eventually reissue
+    // the references above, so the database refuses it, as it refuses
+    // deleting the year's counter or moving it to another year.
+    expect(
+      await databaseError(
+        database.db
+          .update(orderReferenceCounter)
+          .set({ lastNumber: before })
+          .where(eq(orderReferenceCounter.year, year)),
+      ),
+    ).toContain("cannot go below");
+    expect(
+      await databaseError(
+        database.db
+          .delete(orderReferenceCounter)
+          .where(eq(orderReferenceCounter.year, year)),
+      ),
+    ).toContain("cannot be deleted");
+    expect(
+      await databaseError(
+        database.db
+          .update(orderReferenceCounter)
+          .set({ year: year + 1 })
+          .where(eq(orderReferenceCounter.year, year)),
+      ),
+    ).toContain("cannot change its year");
+    expect(await counterValue()).toBe(reserved + 2);
+
+    // An import may fill the reserved range, but never a number the counter
+    // has not reached, and never an existing reference.
+    const importCopy = (reference: string, quoteId: string) =>
+      database.db.transaction(async (transaction) => {
+        await transaction.execute(sql`
+          insert into "orders"."order_header"
+          select (jsonb_populate_record(
+            null::"orders"."order_header",
+            to_jsonb(source) || jsonb_build_object(
+              'id', gen_random_uuid(),
+              'reference', ${reference}::text,
+              'quote_id', ${quoteId}::uuid
+            )
+          )).*
+          from "orders"."order_header" as source
+          where source."id" = ${guestOrder.body.id}::uuid`);
+        throw new Error("import rehearsal rolled back");
+      });
+    const spareCart = await newGuestCart([variantId]);
+    const spareQuote = await createQuote(spareCart.cookie);
+    expect(
+      await databaseError(importCopy(referenceFor(before + 1), spareQuote.id)),
+    ).toContain("import rehearsal rolled back");
+    expect(
+      await databaseError(
+        importCopy(referenceFor(reserved + 3), spareQuote.id),
+      ),
+    ).toContain("has not been allocated by the yearly counter");
+    expect(
+      await databaseError(importCopy(staffOrder.body.reference, spareQuote.id)),
+    ).toContain("order_reference_uidx");
+    expect(
+      await databaseError(
+        importCopy(
+          `ORD-${String((year + 1) % 1000).padStart(3, "0")}-00001`,
+          spareQuote.id,
+        ),
+      ),
+    ).toContain("has not been allocated by the yearly counter");
+  });
+
   it("rejects stale, expired and cart-changed quotes without reserving stock", async () => {
     const staleVariant = await createVariant(2);
     const staleCart = await newGuestCart([staleVariant]);
@@ -4655,19 +4822,24 @@ describe("COD Orders and checkout", () => {
     const awaitingDispatch = await createGuestOrder();
     const awaitingReview = await createGuestOrder();
     await confirmOrder(awaitingDispatch.id);
+    // Search by reference too, so the result does not depend on how many
+    // other awaiting-dispatch Orders fill the first (oldest-first) page.
+    const awaitingDispatchRows = async (id: string) =>
+      (
+        await request(app.getHttpServer())
+          .get(`${API_V1_BASE_PATH}/orders/manage`)
+          .set("Cookie", staff.cookie)
+          .query({
+            fulfillmentStatus: "awaiting_dispatch",
+            search: (await orderById(id))!.reference,
+          })
+          .expect(200)
+      ).body.rows.map((row: { id: string }) => row.id);
 
-    const response = await request(app.getHttpServer())
-      .get(`${API_V1_BASE_PATH}/orders/manage`)
-      .set("Cookie", staff.cookie)
-      .query({ fulfillmentStatus: "awaiting_dispatch" })
-      .expect(200);
-
-    expect(response.body.rows.map((row: { id: string }) => row.id)).toContain(
+    expect(await awaitingDispatchRows(awaitingDispatch.id)).toEqual([
       awaitingDispatch.id,
-    );
-    expect(
-      response.body.rows.map((row: { id: string }) => row.id),
-    ).not.toContain(awaitingReview.id);
+    ]);
+    expect(await awaitingDispatchRows(awaitingReview.id)).toEqual([]);
   });
 
   it("cancels a confirmed undispatched Order and releases its reservation atomically", async () => {

@@ -17,6 +17,7 @@
     "access:bootstrap": "node dist/platform/authorization/bootstrap-superadmin.js",
     "briefing:daily": "node dist/dashboard/daily-briefing.js",
     "media:verify": "node dist/catalog/media/catalog-media-verify.js",
+    "orders:reference-audit": "node dist/orders/order-reference-audit-cli.js",
     "start": "node dist/main.js",
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
