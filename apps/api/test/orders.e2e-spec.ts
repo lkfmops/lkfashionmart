@@ -49,6 +49,7 @@ import {
   checkoutDraft,
   orderIdempotency,
   orderComboGroup,
+  orderPayment,
   orderPathaoBookingClaim,
   orderReferenceCounter,
 } from "../src/orders/orders-schema.js";
@@ -4818,6 +4819,62 @@ describe("COD Orders and checkout", () => {
       .expect(400);
   });
 
+  it("groups top products by variant identity across renamed snapshots", async () => {
+    const first = await createGuestOrder(25);
+    const currentName = `000 Dashboard ${randomUUID()}`;
+    const renameProduct = async (variantId: string) => {
+      const [variant] = await database.db
+        .select({ productId: catalogProductVariant.productId })
+        .from(catalogProductVariant)
+        .where(eq(catalogProductVariant.id, variantId));
+      if (!variant) throw new Error("Dashboard variant fixture is missing.");
+      await database.db
+        .update(catalogProduct)
+        .set({ name: currentName })
+        .where(eq(catalogProduct.id, variant.productId));
+    };
+    const placeVariant = async (variantId: string) => {
+      const cart = await newGuestCart([variantId]);
+      const quote = await createQuote(cart.cookie);
+      const key = randomUUID();
+      const checkoutCookie = await prepareGuestCheckout(cart.cookie, key);
+      const response = await placeOrder(
+        checkoutCookie,
+        checkoutBody(quote.id),
+        key,
+      ).expect(201);
+      return response.body.id as string;
+    };
+    await renameProduct(first.variantId);
+    const secondId = await placeVariant(first.variantId);
+    const thirdVariantId = await createVariant(12);
+    await renameProduct(thirdVariantId);
+    const thirdId = await placeVariant(thirdVariantId);
+
+    for (const [orderId, variantId] of [
+      [first.id, first.variantId],
+      [secondId, first.variantId],
+      [thirdId, thirdVariantId],
+    ]) {
+      const placed = await managedOrder(orderId!);
+      await saveItems(
+        placed,
+        { lines: [{ variantId: variantId!, quantity: 10 }], combos: [] },
+        placed.totalBdt + 9 * placed.lines[0].unitPriceBdt,
+      ).expect(200);
+    }
+    const response = await request(app.getHttpServer())
+      .get(`${API_V1_BASE_PATH}/dashboard/overview?range=7d`)
+      .set("Cookie", staff.cookie)
+      .expect(200);
+    const matching = response.body.topProducts.filter(
+      (product: { productName: string }) => product.productName === currentName,
+    );
+    expect(
+      matching.map((product: { orderedUnits: number }) => product.orderedUnits),
+    ).toEqual([20, 10]);
+  });
+
   it("filters managed Orders by fulfillment status", async () => {
     const awaitingDispatch = await createGuestOrder();
     const awaitingReview = await createGuestOrder();
@@ -5136,7 +5193,8 @@ describe("COD Orders and checkout", () => {
         `${API_V1_BASE_PATH}/orders/manage/${orderId}/payments/${paymentId}`,
       )
       .set("Origin", origin)
-      .set("Cookie", staff.cookie);
+      .set("Cookie", staff.cookie)
+      .send({ reason: "Correcting a payment entered by mistake" });
   }
 
   it("takes a part advance off the COD and has Pathao collect only the balance", async () => {
@@ -5807,6 +5865,74 @@ describe("COD Orders and checkout", () => {
     expect(after.orderValueBdt - paid.orderValueBdt).toBe(
       preview.totalBdt - 10 - creditBdt,
     );
+  });
+
+  it("updates the original reporting period when a recorded payment is removed", async () => {
+    const summary = async (range: "7d" | "30d") =>
+      (
+        await request(app.getHttpServer())
+          .get(`${API_V1_BASE_PATH}/dashboard/overview`)
+          .query({ range })
+          .set("Cookie", staff.cookie)
+          .expect(200)
+      ).body.summary;
+    const before7 = await summary("7d");
+    const before30 = await summary("30d");
+    const fixture = await createGuestOrder();
+    const placed = await managedOrder(fixture.id);
+    const paid = await recordPayment(placed, { amountBdt: 100 }).expect(201);
+    const paymentId = paid.body.payments[0].id as string;
+    await database.db
+      .update(orderPayment)
+      .set({ createdAt: sql`clock_timestamp() - interval '10 days'` })
+      .where(eq(orderPayment.id, paymentId));
+
+    expect((await summary("7d")).advanceReceivedBdt).toBe(
+      before7.advanceReceivedBdt,
+    );
+    expect((await summary("30d")).advanceReceivedBdt).toBe(
+      before30.advanceReceivedBdt + 100,
+    );
+    await request(app.getHttpServer())
+      .delete(
+        `${API_V1_BASE_PATH}/orders/manage/${fixture.id}/payments/${paymentId}`,
+      )
+      .set("Origin", origin)
+      .set("Cookie", staff.cookie)
+      .expect(400);
+    await request(app.getHttpServer())
+      .delete(
+        `${API_V1_BASE_PATH}/orders/manage/${fixture.id}/payments/${paymentId}`,
+      )
+      .set("Origin", origin)
+      .set("Cookie", staff.cookie)
+      .send({ reason: " " })
+      .expect(400);
+    expect((await summary("30d")).advanceReceivedBdt).toBe(
+      before30.advanceReceivedBdt + 100,
+    );
+    await removePayment(fixture.id, paymentId).expect(200);
+    expect((await summary("7d")).advanceReceivedBdt).toBe(
+      before7.advanceReceivedBdt,
+    );
+    expect((await summary("30d")).advanceReceivedBdt).toBe(
+      before30.advanceReceivedBdt,
+    );
+    const removalAudit = await database.db
+      .select()
+      .from(auditEvent)
+      .where(
+        and(
+          eq(auditEvent.subjectId, fixture.id),
+          eq(auditEvent.eventType, "commerce.order_payment_removed"),
+        ),
+      );
+    expect(removalAudit).toHaveLength(1);
+    expect(removalAudit[0]).toMatchObject({
+      actorId: staff.id,
+      reason: "Correcting a payment entered by mistake",
+      metadata: { paymentId, amountBdt: 100, kind: "advance" },
+    });
   });
 
   it("records an advance while creating a staff Order", async () => {
@@ -7210,6 +7336,7 @@ describe("COD Orders and checkout", () => {
     await confirmOrder(fixture.id);
     const order = await orderById(fixture.id);
     if (!order) throw new Error("Pathao delivery Order fixture is missing.");
+    const deliveredCollection = order.codAmountDueBdt - 0.75;
     const consignmentId = `PATHAO-DELIVERED-${randomUUID().slice(0, 8).toUpperCase()}`;
     const provider = mockPathaoApi({
       orderReference: order.reference,
@@ -7239,17 +7366,39 @@ describe("COD Orders and checkout", () => {
       ).body;
     const before = await overview();
     provider.state.infoStatus = "delivered";
+    const deliveryTimestamp = new Date().toISOString();
+    const deliveryEvent = {
+      event: "order.delivered",
+      consignment_id: consignmentId,
+      merchant_order_id: order.reference,
+      timestamp: deliveryTimestamp,
+      store_id: 101,
+      collected_amount: deliveredCollection,
+    };
+    await request(app.getHttpServer())
+      .post(`${API_V1_BASE_PATH}/delivery/pathao/webhook`)
+      .set("Content-Type", "application/json")
+      .set("X-PATHAO-Signature", "pathao-test-webhook-secret")
+      .send(deliveryEvent)
+      .expect(202);
+    await app.get(PathaoService).processPendingWebhooks();
+
+    // Duplicate and late-arriving older observations must not be added again
+    // or replace the latest delivery amount.
+    await request(app.getHttpServer())
+      .post(`${API_V1_BASE_PATH}/delivery/pathao/webhook`)
+      .set("Content-Type", "application/json")
+      .set("X-PATHAO-Signature", "pathao-test-webhook-secret")
+      .send(deliveryEvent)
+      .expect(202);
     await request(app.getHttpServer())
       .post(`${API_V1_BASE_PATH}/delivery/pathao/webhook`)
       .set("Content-Type", "application/json")
       .set("X-PATHAO-Signature", "pathao-test-webhook-secret")
       .send({
-        event: "order.delivered",
-        consignment_id: consignmentId,
-        merchant_order_id: order.reference,
-        timestamp: new Date().toISOString(),
-        store_id: 101,
-        collected_amount: order.codAmountDueBdt,
+        ...deliveryEvent,
+        timestamp: new Date(Date.now() - 60_000).toISOString(),
+        collected_amount: order.codAmountDueBdt + 100,
       })
       .expect(202);
     await app.get(PathaoService).processPendingWebhooks();
@@ -7274,10 +7423,38 @@ describe("COD Orders and checkout", () => {
     expect(after.operations.inDelivery).toBe(before.operations.inDelivery - 1);
     expect(
       after.summary.pathaoCollectedBdt - before.summary.pathaoCollectedBdt,
-    ).toBe(order.codAmountDueBdt);
+    ).toBe(deliveredCollection);
     expect(after.summary.codReconciledBdt).toBe(
       before.summary.codReconciledBdt,
     );
+
+    // A decimal that cannot survive JSON number conversion must not be rounded
+    // into an apparently accurate courier total.
+    try {
+      await database.db
+        .update(pathaoWebhookInbox)
+        .set({ providerCollectedAmountBdt: sql`9007199254740990.1` })
+        .where(
+          and(
+            eq(pathaoWebhookInbox.consignmentId, consignmentId),
+            eq(pathaoWebhookInbox.eventName, "order.delivered"),
+          ),
+        );
+      await request(app.getHttpServer())
+        .get(`${API_V1_BASE_PATH}/dashboard/overview`)
+        .set("Cookie", staff.cookie)
+        .expect(503);
+    } finally {
+      await database.db
+        .update(pathaoWebhookInbox)
+        .set({ providerCollectedAmountBdt: deliveredCollection })
+        .where(
+          and(
+            eq(pathaoWebhookInbox.consignmentId, consignmentId),
+            eq(pathaoWebhookInbox.eventName, "order.delivered"),
+          ),
+        );
+    }
 
     const customerOrderResponse = await request(app.getHttpServer())
       .get(`${API_V1_BASE_PATH}/orders/${fixture.id}`)
@@ -7299,7 +7476,7 @@ describe("COD Orders and checkout", () => {
     expect(staffBookingDetails.body.observations).toContainEqual(
       expect.objectContaining({
         event: "order.delivered",
-        providerCollectedAmount: order.codAmountDueBdt,
+        providerCollectedAmount: deliveredCollection,
       }),
     );
     const customerTracking = await request(app.getHttpServer())
@@ -7313,7 +7490,7 @@ describe("COD Orders and checkout", () => {
       .select()
       .from(pathaoWebhookInbox)
       .where(eq(pathaoWebhookInbox.consignmentId, consignmentId));
-    expect(providerObservations).toHaveLength(2);
+    expect(providerObservations).toHaveLength(3);
     expect(
       providerObservations.every(
         (observation) => observation.processingState === "verified",

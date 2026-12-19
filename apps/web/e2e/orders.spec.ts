@@ -799,6 +799,7 @@ async function openOrderItemsEditor(page: Page) {
   };
   let saveRequest: unknown = null;
   const paymentRequests: unknown[] = [];
+  const paymentRemovalRequests: unknown[] = [];
   const fulfillWithAdvance = async (route: Route, advancePaidBdt: number) => {
     order.advancePaidBdt = advancePaidBdt;
     order.refundableBdt = advancePaidBdt;
@@ -835,6 +836,7 @@ async function openOrderItemsEditor(page: Page) {
   await page.route(
     `**/api/v1/orders/manage/${sheetOrderId}/payments/*`,
     async (route) => {
+      paymentRemovalRequests.push(route.request().postDataJSON());
       const removed = order.payments.pop();
       await fulfillWithAdvance(
         route,
@@ -870,6 +872,7 @@ async function openOrderItemsEditor(page: Page) {
   return {
     order,
     paymentRequests,
+    paymentRemovalRequests,
     saveRequest: () => saveRequest,
     updatedAt: timestamp,
   };
@@ -881,7 +884,8 @@ test("order sheet takes a part advance, then the full payment, and removes a mis
   baseURL,
 }) => {
   await signInAsStaff(context, baseURL);
-  const { paymentRequests } = await openOrderItemsEditor(page);
+  const { paymentRequests, paymentRemovalRequests } =
+    await openOrderItemsEditor(page);
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   const sheet = page.getByRole("dialog");
   const addAdvance = sheet.getByRole("button", { name: "Add advance" });
@@ -924,8 +928,27 @@ test("order sheet takes a part advance, then the full payment, and removes a mis
   ]);
 
   await sheet.getByRole("button", { name: "Remove ৳1,200 advance" }).click();
+  const confirmation = page.getByRole("alertdialog", {
+    name: "Remove this payment record?",
+  });
+  await expect(confirmation).toContainText(
+    "does not send a refund or move money",
+  );
+  await expect(
+    confirmation.getByRole("button", { name: "Remove record" }),
+  ).toBeDisabled();
+  await confirmation.getByRole("button", { name: "Keep record" }).click();
+  await expect(sheet.getByText("Paid in full")).toBeVisible();
+  expect(paymentRemovalRequests).toEqual([]);
+
+  await sheet.getByRole("button", { name: "Remove ৳1,200 advance" }).click();
+  await confirmation
+    .getByLabel("Reason for correction")
+    .fill("Duplicate entry");
+  await confirmation.getByRole("button", { name: "Remove record" }).click();
   await expect(sheet.getByText("Paid in full")).toHaveCount(0);
   await expect(addAdvance).toBeVisible();
+  expect(paymentRemovalRequests).toEqual([{ reason: "Duplicate entry" }]);
 
   await sheet.getByRole("button", { name: "Edit items" }).click();
   await expect(sheet.getByText("−৳500 advance")).toBeVisible();

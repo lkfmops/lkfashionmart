@@ -1935,15 +1935,16 @@ test("catalog operator configures a product through to storefront visibility", a
   await expect(page).toHaveURL(`/orders/${customerOrderId}`);
   await expect(page.getByTestId("order-reference")).toHaveText(orderReference);
   expect(orderReadsAfterReplay).toBeLessThanOrEqual(2);
-  // The purchase was reported when the order was placed; replaying checkout
-  // recovers the same order without reporting it again.
+  // page.goto starts a new document with a fresh dataLayer. The purchase was
+  // reported when the order was placed and recorded in the purchase ledger,
+  // so checkout recovery must not send it again.
   expect(
     await page.evaluate(
       () => localStorage.getItem("lkfashionmart.analytics.purchases") ?? "",
     ),
   ).toContain(customerOrderId);
   await page.waitForLoadState("networkidle");
-  expect(await ecommerceEventCount(page, "purchase")).toBe(0);
+  await expect.poll(() => ecommerceEventCount(page, "purchase")).toBe(0);
   const managementListResponse = await page.request.get(
     "/api/v1/orders/manage?limit=50&offset=0",
   );
@@ -2070,6 +2071,27 @@ test("catalog operator configures a product through to storefront visibility", a
   await page.getByRole("menuitem", { name: "Cancel" }).click();
   await expect(page.getByLabel("Cancellation reason")).toBeVisible();
   await page.getByRole("button", { name: "Keep order" }).click();
+
+  await page.getByRole("button", { name: "Add advance" }).click();
+  const advanceForm = page.getByRole("form", { name: "Add advance" });
+  await advanceForm.getByLabel("Advance amount").fill("100");
+  await advanceForm.getByRole("button", { name: "Save advance" }).click();
+  const removeAdvance = page.getByRole("button", {
+    name: "Remove ৳100 advance",
+  });
+  await expect(removeAdvance).toBeVisible();
+  await removeAdvance.click();
+  const correctionDialog = page.getByRole("alertdialog", {
+    name: "Remove this payment record?",
+  });
+  await correctionDialog.getByRole("button", { name: "Keep record" }).click();
+  await expect(removeAdvance).toBeVisible();
+  await removeAdvance.click();
+  await correctionDialog
+    .getByLabel("Reason for correction")
+    .fill("Duplicate entry");
+  await correctionDialog.getByRole("button", { name: "Remove record" }).click();
+  await expect(removeAdvance).toHaveCount(0);
 
   const pathaoPanel = page.getByRole("region", {
     name: "Pathao courier booking",
@@ -2221,6 +2243,63 @@ test("catalog operator configures a product through to storefront visibility", a
   await expect(invoiceTotal.nth(1)).toBeVisible();
 
   await page.goto("/admin");
+  const dashboardResponse = await page.request.get(
+    "/api/v1/dashboard/overview?range=30d",
+  );
+  expect(dashboardResponse.status()).toBe(200);
+  const dashboard = await dashboardResponse.json();
+  expect(dashboard.summary.codReconciledBdt).toBeGreaterThanOrEqual(
+    codAmountDueBdt,
+  );
+  const dashboardSummary = page.getByRole("region", {
+    name: "Business summary",
+  });
+  await expect(
+    page.getByText(/Reporting period:.*Bangladesh time/),
+  ).toBeVisible();
+  await expect(
+    dashboardSummary.getByText("Current queue · all orders"),
+  ).toBeVisible();
+  await expect(dashboardSummary).toContainText(
+    "Missing amounts are excluded; settlement unverified.",
+  );
+  const paymentsCard = dashboardSummary
+    .locator('[data-slot="card"]')
+    .filter({ hasText: "Net recorded payments" });
+  const net =
+    dashboard.summary.codReconciledBdt +
+    dashboard.summary.advanceReceivedBdt -
+    dashboard.summary.refundedBdt;
+  await expect(paymentsCard.locator('[data-slot="card-title"]')).toHaveText(
+    `৳${Number(net).toLocaleString("en-BD")}`,
+  );
+  await expect(
+    page.getByRole("columnheader", { name: "Ordered units" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(productName, { exact: true }).first(),
+  ).toBeVisible();
+  expect(dashboard.summary.ordersPlaced).toBeGreaterThan(0);
+  const ordersCard = dashboardSummary
+    .locator('[data-slot="card"]')
+    .filter({ hasText: "Orders placed" });
+  await expect(ordersCard.locator('[data-slot="card-title"]')).toHaveText(
+    Number(dashboard.summary.ordersPlaced).toLocaleString("en-BD"),
+  );
+  const needsActionCard = dashboardSummary
+    .locator('[data-slot="card"]')
+    .filter({ hasText: "Needs action" });
+  await expect(needsActionCard.locator('[data-slot="card-title"]')).toHaveText(
+    Number(dashboard.operations.awaitingStaffAction).toLocaleString("en-BD"),
+  );
+
+  await page.getByRole("link", { name: "Last 7 days" }).click();
+  await expect(page).toHaveURL(/\/admin\?range=7d$/);
+  await expect(page.getByRole("link", { name: "Last 7 days" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+
   await page.locator("summary[aria-label^='Account menu for']").click();
   await page.getByRole("button", { name: "Log out" }).click();
   await expect(page).toHaveURL(/\/account$/);

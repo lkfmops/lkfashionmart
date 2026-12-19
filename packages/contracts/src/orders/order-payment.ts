@@ -32,6 +32,13 @@ export const OrderPaymentInputSchema = OrderAdvanceInputSchema.extend({
 });
 export type OrderPaymentInput = z.infer<typeof OrderPaymentInputSchema>;
 
+export const OrderPaymentRemoveInputSchema = z.strictObject({
+  reason: z.string().trim().min(3).max(500),
+});
+export type OrderPaymentRemoveInput = z.infer<
+  typeof OrderPaymentRemoveInputSchema
+>;
+
 export const OrderPaymentSchema = z.strictObject({
   id: z.uuid(),
   kind: z.enum([...OrderPaymentKindSchema.options, "return_refund"]),
