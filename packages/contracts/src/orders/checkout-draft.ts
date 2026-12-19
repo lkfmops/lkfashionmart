@@ -13,6 +13,7 @@ import {
 } from "../common/pagination.js";
 import { QuoteDestinationRefSchema } from "../quote/index.js";
 import { CheckoutAddressInputSchema } from "./checkout-address.js";
+import { OrderUtmSchema } from "./capture.js";
 
 export const CheckoutDraftSaveSchema = z.strictObject({
   recipientName: z.string().trim().max(120).default(""),
@@ -20,6 +21,7 @@ export const CheckoutDraftSaveSchema = z.strictObject({
   doorstepDetails: z.string().trim().max(400).default(""),
   quoteId: z.uuid().nullable().default(null),
   expectedVersion: z.number().int().nonnegative().nullable().default(null),
+  utm: OrderUtmSchema.optional(),
 });
 export type CheckoutDraftSave = z.infer<typeof CheckoutDraftSaveSchema>;
 

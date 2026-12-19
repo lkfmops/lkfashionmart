@@ -10,6 +10,12 @@ import {
 import { OrderReferenceSchema } from "./order-reference.js";
 import { CheckoutAddressInputSchema } from "./checkout-address.js";
 import { OrderPaymentSchema } from "./order-payment.js";
+import {
+  CancelReasonCodeSchema,
+  HoldReasonCodeSchema,
+  OrderChannelSchema,
+} from "./capture.js";
+export * from "./capture.js";
 export * from "./order-payment.js";
 import {
   OrderCustomerHistorySchema,
@@ -43,6 +49,13 @@ export const MAX_ORDER_COMPONENT_LINES = MAX_ORDER_LINES * MAX_COMBO_COMPONENTS;
 export const CreateOrderInputSchema = z.strictObject({
   quoteId: QuoteIdSchema,
   address: CheckoutAddressInputSchema,
+  utm: z
+    .strictObject({
+      utmSource: z.string().trim().min(1).max(120).nullable().default(null),
+      utmMedium: z.string().trim().min(1).max(120).nullable().default(null),
+      utmCampaign: z.string().trim().min(1).max(120).nullable().default(null),
+    })
+    .optional(),
 });
 export type CreateOrderInput = z.infer<typeof CreateOrderInputSchema>;
 
@@ -124,10 +137,12 @@ export const OrderStatusUpdateInputSchema = z.discriminatedUnion("status", [
   z.strictObject({ status: z.literal("no_answer") }),
   z.strictObject({
     status: z.literal("on_hold"),
+    reasonCode: HoldReasonCodeSchema,
     reason: OptionalOrderStatusReasonSchema,
   }),
   z.strictObject({
     status: z.literal("cancelled"),
+    reasonCode: CancelReasonCodeSchema,
     reason: z.string().trim().min(3).max(500),
   }),
 ]);
@@ -362,7 +377,15 @@ export const OrderSchema = z.strictObject({
     .max(Number.MAX_SAFE_INTEGER)
     .default(0),
   comboGroups: z.array(OrderComboGroupSchema).max(MAX_ORDER_LINES).default([]),
-  cancellationReason: z.literal("staff_cancelled").nullable(),
+  channel: OrderChannelSchema.default("other"),
+  utmSource: z.string().max(120).nullable().default(null),
+  utmMedium: z.string().max(120).nullable().default(null),
+  utmCampaign: z.string().max(120).nullable().default(null),
+  cancellationReason: z
+    .union([CancelReasonCodeSchema, z.literal("staff_cancelled")])
+    .nullable(),
+  holdReasonCode: HoldReasonCodeSchema.nullable().default(null),
+  confirmedAt: z.iso.datetime().nullable().default(null),
   cancelledAt: z.iso.datetime().nullable(),
   address: OrderAddressSchema,
   createdAt: z.iso.datetime(),
