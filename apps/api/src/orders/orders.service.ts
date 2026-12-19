@@ -560,6 +560,7 @@ export class OrdersService implements OrdersPathaoPort {
       JSON.stringify({
         version: 1,
         customerId: input.customerId,
+        channel: input.channel,
         address: addressInput,
         lines: input.lines,
         combos: input.combos,
@@ -5214,7 +5215,12 @@ function fingerprintDraftPreview(
 function fingerprintManualOrder(
   input: Pick<
     ManualOrderInput,
-    "customerId" | "lines" | "combos" | "manualDiscountBdt" | "freeDelivery"
+    | "customerId"
+    | "channel"
+    | "lines"
+    | "combos"
+    | "manualDiscountBdt"
+    | "freeDelivery"
   >,
   address: CheckoutAddressInput,
   priced: {
@@ -5234,6 +5240,7 @@ function fingerprintManualOrder(
     JSON.stringify({
       version: 1,
       customerId: input.customerId,
+      channel: input.channel,
       address,
       variants: input.lines,
       combos: input.combos,
