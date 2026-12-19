@@ -8,6 +8,8 @@ import {
   ManualOrderInputSchema,
   type ManualOrderCustomer,
   type ManualOrderPreview,
+  OrderChannelSchema,
+  type OrderChannel,
   type OrderManagementDetail,
 } from "@lkfashionmart/contracts";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -59,6 +61,7 @@ const manualComboLineFormSchema =
   });
 
 const manualOrderFormSchema = z.object({
+  channel: OrderChannelSchema,
   selectedCustomer: ManualOrderCustomerSchema.nullable(),
   address: orderAddressDraftSchema,
   lines: z.array(manualVariantLineFormSchema).max(MAX_CART_LINES),
@@ -87,6 +90,8 @@ const emptyAddress: OrderAddressDraft = {
 };
 
 const emptyManualOrderForm: ManualOrderFormValues = {
+  // Staff must explicitly choose where the order came from.
+  channel: "" as OrderChannel,
   selectedCustomer: null,
   address: emptyAddress,
   lines: [],
@@ -112,6 +117,7 @@ export function ManualOrderForm({
     defaultValues: exchangeFrom
       ? {
           ...emptyManualOrderForm,
+          channel: exchangeFrom.channel,
           address: toOrderAddressDraft(exchangeFrom.address),
         }
       : emptyManualOrderForm,
@@ -119,6 +125,7 @@ export function ManualOrderForm({
   });
   const address = useWatch({ control, name: "address" });
   const selectedCustomer = useWatch({ control, name: "selectedCustomer" });
+  const channel = useWatch({ control, name: "channel" });
   const lines =
     useWatch({ control, name: "lines" }) ?? emptyManualOrderForm.lines;
   const combos =
@@ -176,6 +183,7 @@ export function ManualOrderForm({
   const inputResult = useMemo(() => {
     if (!geography) return null;
     return ManualOrderInputSchema.safeParse({
+      channel,
       customerId: selectedCustomer?.id ?? null,
       address: toCheckoutAddressInput(address, geography),
       lines: lines.map(({ variantId, quantity }) => ({ variantId, quantity })),
@@ -193,6 +201,7 @@ export function ManualOrderForm({
     });
   }, [
     address,
+    channel,
     combos,
     freeDelivery,
     geography,
@@ -366,6 +375,31 @@ export function ManualOrderForm({
               Order.
             </p>
           </div>
+          <label className="grid gap-2 text-sm font-medium">
+            Order channel (required)
+            <select
+              className="min-h-11 rounded-lg border border-border bg-background px-3 text-sm"
+              required
+              value={channel ?? ""}
+              onChange={(event) =>
+                setValue("channel", event.target.value as OrderChannel, {
+                  shouldValidate: true,
+                })
+              }
+            >
+              <option value="">Select where this order came from</option>
+              <option value="whatsapp">WhatsApp</option>
+              <option value="messenger">Messenger</option>
+              <option value="phone">Phone call</option>
+              <option value="website">Website</option>
+              <option value="other">Other</option>
+            </select>
+            {errors.channel && (
+              <span className="text-destructive" role="alert">
+                Select where this order came from.
+              </span>
+            )}
+          </label>
           {selectedCustomer ? (
             <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
               <div className="min-w-0">
