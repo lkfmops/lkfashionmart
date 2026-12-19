@@ -11,6 +11,7 @@ export default defineConfig({
     "admin-datatables.spec.ts",
     "analytics.spec.ts",
     "catalog.spec.ts",
+    "content-security-policy.spec.ts",
     "delivery-location-search.spec.ts",
     "legal.spec.ts",
     "orders.spec.ts",

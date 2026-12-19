@@ -216,6 +216,8 @@ comes from the GitHub environment `lkfashionmart-production` (see
 | `ORDER_PII_KEYRING`             | unset                   | `runtime.env`            | For key rotation. JSON with `activeKeyId` and `keys`, which must include `legacy`. Replaces the single key                             |
 | `API_INTERNAL_URL`              | `http://localhost:3001` | `web.env`                | Where Next.js forwards `/api/*`. Fixed at build time (`http://api:3001` in the images)                                                 |
 | `GTM_CONTAINER_ID`              | unset                   | `web.env`                | Optional, for example `GTM-XXXXXXX`. Empty disables analytics                                                                          |
+| `CSP_EXTRA_CONNECT_SOURCES`     | unset                   | `web.env`                | Optional. Space-separated exact `https://` origins a GTM tag sends to, beyond the built-in list. Wildcards and paths are refused       |
+| `CSP_EXTRA_SCRIPT_SOURCES`      | unset                   | `web.env`                | Optional. Space-separated exact `https://` origins a GTM tag loads scripts from. Same rules                                            |
 
 ### Database and Redis
 
@@ -286,7 +288,8 @@ sandbox switch, so bookings made with real credentials are real.
 
 Set the `GTM_CONTAINER_ID` variable in the GitHub environment and run the Release
 workflow (see [Everyday operations](#everyday-operations)). The container loads only in production, on requests whose host matches an
-HTTPS `CLIENT_URL`. See the [GTM checklist](docs/analytics/gtm-production-checklist.md).
+HTTPS `CLIENT_URL`. See the [GTM checklist](docs/analytics/gtm-production-checklist.md),
+including which tag hosts the Content Security Policy allows.
 
 ### Brand artwork
 
@@ -387,20 +390,21 @@ capabilities dropped and read-only filesystems. Everything is named
 
 Repository **Settings → Environments → lkfashionmart-production**.
 
-| Kind     | Name                                                                                                      | Value                                                             |
-| -------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Variable | `SITE_DOMAIN`                                                                                             | `lkfashionmart.com`                                               |
-| Variable | `DEPLOY_HOST`                                                                                             | The server's IP address                                           |
-| Variable | `DEPLOY_USER`                                                                                             | `lkfashionmart-deploy`                                            |
-| Variable | `R2_BUCKET_NAME`                                                                                          | `lkfashionmart-media`                                             |
-| Variable | `GTM_CONTAINER_ID`                                                                                        | Optional, `GTM-XXXXXXX`; leave unset to disable analytics         |
-| Secret   | `DEPLOY_SSH_KEY`                                                                                          | Private half of the deploy key (`ssh-keygen -t ed25519`)          |
-| Secret   | `DEPLOY_KNOWN_HOSTS`                                                                                      | The server's host key line, verified against the server           |
-| Secret   | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`                                               | From Cloudflare R2                                                |
-| Secret   | `BETTER_AUTH_SECRET`, `ORDER_PII_ENCRYPTION_KEY`                                                          | `openssl rand 32 \| basenc --base64url -w0 \| tr -d =` (one each) |
-| Secret   | `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`                                                                      | `openssl rand -base64 32`                                         |
-| Secret   | `POSTGRES_ADMIN_PASSWORD`, `POSTGRES_MIGRATOR_PASSWORD`, `POSTGRES_RUNTIME_PASSWORD`, `REDIS_PASSWORD`    | 32 random letters and digits each                                 |
-| Secret   | `PATHAO_CLIENT_ID`, `PATHAO_CLIENT_SECRET`, `PATHAO_USERNAME`, `PATHAO_PASSWORD`, `PATHAO_WEBHOOK_SECRET` | Optional; all five or none                                        |
+| Kind     | Name                                                                                                      | Value                                                                                             |
+| -------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Variable | `SITE_DOMAIN`                                                                                             | `lkfashionmart.com`                                                                               |
+| Variable | `DEPLOY_HOST`                                                                                             | The server's IP address                                                                           |
+| Variable | `DEPLOY_USER`                                                                                             | `lkfashionmart-deploy`                                                                            |
+| Variable | `R2_BUCKET_NAME`                                                                                          | `lkfashionmart-media`                                                                             |
+| Variable | `GTM_CONTAINER_ID`                                                                                        | Optional, `GTM-XXXXXXX`; leave unset to disable analytics                                         |
+| Variable | `CSP_EXTRA_CONNECT_SOURCES`, `CSP_EXTRA_SCRIPT_SOURCES`                                                   | Optional; see [GTM checklist](docs/analytics/gtm-production-checklist.md#content-security-policy) |
+| Secret   | `DEPLOY_SSH_KEY`                                                                                          | Private half of the deploy key (`ssh-keygen -t ed25519`)                                          |
+| Secret   | `DEPLOY_KNOWN_HOSTS`                                                                                      | The server's host key line, verified against the server                                           |
+| Secret   | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`                                               | From Cloudflare R2                                                                                |
+| Secret   | `BETTER_AUTH_SECRET`, `ORDER_PII_ENCRYPTION_KEY`                                                          | `openssl rand 32 \| basenc --base64url -w0 \| tr -d =` (one each)                                 |
+| Secret   | `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`                                                                      | `openssl rand -base64 32`                                                                         |
+| Secret   | `POSTGRES_ADMIN_PASSWORD`, `POSTGRES_MIGRATOR_PASSWORD`, `POSTGRES_RUNTIME_PASSWORD`, `REDIS_PASSWORD`    | 32 random letters and digits each                                                                 |
+| Secret   | `PATHAO_CLIENT_ID`, `PATHAO_CLIENT_SECRET`, `PATHAO_USERNAME`, `PATHAO_PASSWORD`, `PATHAO_WEBHOOK_SECRET` | Optional; all five or none                                                                        |
 
 GitHub never shows a secret again after it is saved. **Keep an offline copy of
 `ORDER_PII_ENCRYPTION_KEY`**: without it, saved order data cannot be read, even

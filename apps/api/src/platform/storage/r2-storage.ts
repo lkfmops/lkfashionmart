@@ -252,9 +252,7 @@ export class R2Storage implements OnApplicationShutdown, OnModuleInit {
    * Returns null when the object does not exist. Read-only; used by the media
    * integrity check.
    */
-  async inspectObject(
-    key: string,
-  ): Promise<{
+  async inspectObject(key: string): Promise<{
     sizeBytes: number | undefined;
     metadata: Record<string, string>;
   } | null> {

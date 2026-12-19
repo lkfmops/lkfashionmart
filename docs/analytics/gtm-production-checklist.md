@@ -24,6 +24,14 @@ This checklist describes the storefront events emitted by the app and the minima
 5. If the server Purchase needs to appear in Meta Test Events, set that session's current test event code temporarily in the server workspace, verify the event, then remove the code before production publishing.
 6. Publish both containers only after the preview checks pass. Confirm GA4 events appear in the intended property and CSP allows the GTM, GA4, Pixel, and Stape requests.
 
+## Content Security Policy
+
+The storefront policy ([`content-security-policy.ts`](../../apps/web/src/lib/content-security-policy.ts)) allows GTM, GA4, Google, Meta, Stape (`in.stape.io`) and Microsoft Clarity hosts on storefront pages that load the store's own container. It never allows `'unsafe-eval'` or `'unsafe-inline'` scripts, and the production browser suite fails on any new script, connection or style element violation.
+
+- **Custom JavaScript variables.** GTM evaluates Custom JavaScript variables and Custom HTML tags with `eval`, which the policy blocks. A browser audit recorded several hundred `script-src eval` reports from `gtm.js` on the live store. In the web container, replace each Custom JavaScript variable with a built-in variable, a Data Layer variable, or a Custom Template, then use Preview with the browser console open and confirm no `Content Security Policy` errors remain. Do not ask for `'unsafe-eval'`: it would let any injected script run.
+- **Other endpoints.** The same audit saw the Meta Pixel configuration send events to two hosts outside the list (one on `*.on.aws`, one on `*.cloud.run`). These look like Conversions API Gateway endpoints configured on the Meta dataset. In Events Manager, under the dataset's settings, check which gateway the dataset uses and who operates it. The audit also found the store's Pixel ID on another store's domain, so a gateway on the dataset may belong to the other store. Allow an endpoint only if it belongs to LK Fashion Mart: set its exact origin, for example `https://gateway.example.com`, in the GitHub variable `CSP_EXTRA_CONNECT_SOURCES` (space-separated) and run the Release workflow. A tag that loads its own script needs `CSP_EXTRA_SCRIPT_SOURCES` the same way. Deployment rejects wildcards, paths and `http://`.
+- Server-side tagging through Stape uses a custom subdomain of the store (for example `https://sgtm.lkfashionmart.com`), which is not on the list. Add it to both variables when the server container goes live.
+
 ## Meta catalog ads
 
 The API serves the catalog feed at `https://<storefront>/api/v1/storefront/feeds/meta-catalog.csv`. Feed `id` is the variant ID (a combo's product ID), the same value the app sends as `item_id`, which is what Meta needs to match events to catalog items.
