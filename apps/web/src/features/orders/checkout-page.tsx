@@ -42,6 +42,7 @@ import {
   variantEcommerceItem,
 } from "@/features/analytics/gtm-ecommerce";
 import { claimPurchaseReport } from "@/features/analytics/purchase-ledger";
+import { captureUtmAttribution } from "@/features/analytics/utm";
 import {
   createCodOrder,
   OrderRequestError,
@@ -143,6 +144,7 @@ function SinglePageCheckout({
       phone,
       doorstepDetails: draftFields.doorstepDetails ?? "",
       quoteId: quote?.id ?? null,
+      utm: captureUtmAttribution(),
     };
     draftPayload.current = payload;
     const delay = Math.max(
@@ -305,6 +307,7 @@ function SinglePageCheckout({
     clearErrors("phone");
     const input: CreateOrderInput = {
       quoteId: quote.id,
+      utm: captureUtmAttribution(),
       address: {
         ...values,
         phone: `+88${values.phone}`,

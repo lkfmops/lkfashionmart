@@ -293,6 +293,10 @@ export class CheckoutDraftsService {
             estimatedTotalBdt: quote?.totalBdt ?? null,
             deliveryZone: quote?.delivery.zone ?? null,
             destination,
+            utmSource: existing.utmSource ?? input.utm?.utmSource ?? null,
+            utmMedium: existing.utmMedium ?? input.utm?.utmMedium ?? null,
+            utmCampaign:
+              existing.utmCampaign ?? input.utm?.utmCampaign ?? null,
             lastCustomerActivityAt: now,
           })
           .where(eq(checkoutDraft.id, id))
@@ -316,6 +320,9 @@ export class CheckoutDraftsService {
           estimatedTotalBdt: quote?.totalBdt ?? null,
           deliveryZone: quote?.delivery.zone ?? null,
           destination,
+          utmSource: input.utm?.utmSource ?? null,
+          utmMedium: input.utm?.utmMedium ?? null,
+          utmCampaign: input.utm?.utmCampaign ?? null,
           lastCustomerActivityAt: now,
         })
         .returning();
