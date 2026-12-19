@@ -603,6 +603,13 @@
       "when": 1797689550009,
       "tag": "0085_order_capture_channel_utm_reasons",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1797691516552,
+      "tag": "0086_order_capture_trigger_transitions",
+      "breakpoints": true
     }
   ]
 }
