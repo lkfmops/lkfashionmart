@@ -41,6 +41,7 @@ import {
   sendEcommerceEvent,
   variantEcommerceItem,
 } from "@/features/analytics/gtm-ecommerce";
+import { claimPurchaseReport } from "@/features/analytics/purchase-ledger";
 import {
   createCodOrder,
   OrderRequestError,
@@ -257,7 +258,9 @@ function SinglePageCheckout({
           if (!active) return;
           captureStopped.current = true;
           const snapshot = readCheckoutPurchaseSnapshot(initialQuoteId);
-          if (snapshot) trackCreatedOrderPurchase(order, snapshot);
+          if (snapshot) {
+            trackCreatedOrderPurchase(order, initialQuoteId, snapshot);
+          }
           await refreshCart();
           if (active) router.replace(`/orders/${order.id}`);
         })
@@ -318,7 +321,7 @@ function SinglePageCheckout({
     try {
       const order = await createCodOrder(input, key);
       captureStopped.current = true;
-      trackCreatedOrderPurchase(order, purchaseSnapshot);
+      trackCreatedOrderPurchase(order, quote.id, purchaseSnapshot);
       await refreshCart();
       router.push(`/orders/${order.id}`);
     } catch (reason) {
@@ -341,7 +344,7 @@ function SinglePageCheckout({
         try {
           const existing = await resumeCodOrder(key);
           captureStopped.current = true;
-          trackCreatedOrderPurchase(existing, purchaseSnapshot);
+          trackCreatedOrderPurchase(existing, quote.id, purchaseSnapshot);
           await refreshCart();
           router.push(`/orders/${existing.id}`);
           return;
@@ -958,11 +961,18 @@ function describeVariant(name: string, color: string, sizeLabel: string) {
   return [nameHasColor ? null : color, sizeLabel].filter(Boolean).join(" · ");
 }
 
+/**
+ * Reports the order once per browser (see claimPurchaseReport). Success,
+ * a conflict that resumes the same order, and resuming it when checkout is
+ * opened again all lead here; only the first report is sent.
+ */
 function trackCreatedOrderPurchase(
   order: Pick<OrderCreated, "id" | "reference">,
+  quoteId: string,
   snapshot: CheckoutPurchaseSnapshot,
 ) {
   try {
+    if (!claimPurchaseReport(order.id)) return;
     sendEcommerceEvent(
       "purchase",
       {
@@ -971,6 +981,8 @@ function trackCreatedOrderPurchase(
       },
       order.id,
     );
+    // The snapshot only exists to report this purchase; drop it once sent.
+    removeCheckoutPurchaseSnapshot(quoteId);
   } catch {
     // Analytics must not block checkout completion or order navigation.
   }
@@ -1020,6 +1032,16 @@ function storeCheckoutPurchaseSnapshot(
     );
   } catch {
     // Checkout can proceed when browser storage is unavailable.
+  }
+}
+
+function removeCheckoutPurchaseSnapshot(quoteId: string): void {
+  try {
+    window.sessionStorage.removeItem(
+      `lkfashionmart.checkout.purchase:${quoteId}`,
+    );
+  } catch {
+    // Nothing to clean up when storage is unavailable.
   }
 }
 
