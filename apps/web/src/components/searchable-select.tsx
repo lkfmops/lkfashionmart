@@ -22,6 +22,8 @@ export type SearchableSelectOption = {
   group?: string;
   disabled?: boolean;
   content?: ReactNode;
+  /** Extra text that search should match, e.g. other spellings. */
+  keywords?: readonly string[];
 };
 
 type OptionGroup = { label: string; items: SearchableSelectOption[] };
@@ -40,6 +42,8 @@ type SearchableSelectProps = Omit<
   disabled?: boolean;
   name?: string;
   required?: boolean;
+  /** Replaces the default label search. */
+  filter?: (option: SearchableSelectOption, query: string) => boolean;
 };
 
 const NONE_VALUE = "";
@@ -55,6 +59,7 @@ export function SearchableSelect({
   disabled = false,
   name,
   required,
+  filter,
   className,
   ...triggerProps
 }: SearchableSelectProps) {
@@ -70,6 +75,13 @@ export function SearchableSelect({
   return (
     <Combobox
       disabled={disabled}
+      {...(filter
+        ? {
+            filter: (option: SearchableSelectOption, query: string) =>
+              // The "none" choice stays available while searching.
+              option.value === NONE_VALUE || filter(option, query),
+          }
+        : {})}
       isItemEqualToValue={(
         item: SearchableSelectOption,
         current: SearchableSelectOption,

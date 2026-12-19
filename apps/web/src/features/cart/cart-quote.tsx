@@ -18,6 +18,10 @@ import {
   FieldLabel,
 } from "@/components/ui/field";
 import { SearchableSelect } from "@/components/searchable-select";
+import {
+  filterLocationOption,
+  locationSelectOptions,
+} from "@/features/delivery/location-options";
 import { DeliveryLocationLoadingSkeleton } from "./cart-page-skeleton";
 import { formatBdtPrice } from "@/lib/currency";
 import { formatDateTime } from "@/lib/date-time";
@@ -300,10 +304,8 @@ export function CartQuote({
                     setValue("upazilaId", "");
                     clearQuoteForNewLocation();
                   }}
-                  options={districts.map((location) => ({
-                    label: location.name,
-                    value: location.id,
-                  }))}
+                  filter={filterLocationOption}
+                  options={locationSelectOptions(districts)}
                   placeholder="Choose district"
                   ref={field.ref}
                   searchPlaceholder="Search districts..."
@@ -348,10 +350,8 @@ export function CartQuote({
                       field.onChange(value ?? "");
                       clearQuoteForNewLocation();
                     }}
-                    options={upazilas.map((location) => ({
-                      label: location.name,
-                      value: location.id,
-                    }))}
+                    filter={filterLocationOption}
+                    options={locationSelectOptions(upazilas)}
                     placeholder="Choose upazila"
                     ref={field.ref}
                     searchPlaceholder="Search upazilas..."

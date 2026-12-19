@@ -19,6 +19,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SearchableSelect } from "@/components/searchable-select";
+import {
+  filterLocationOption,
+  locationSelectOptions,
+} from "@/features/delivery/location-options";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Sheet,
@@ -506,10 +510,8 @@ function CheckoutDraftSheet({
                     onValueChange={(value) =>
                       changeForm({ districtId: value ?? "", upazilaId: "" })
                     }
-                    options={districts.map((item) => ({
-                      value: item.id,
-                      label: item.name,
-                    }))}
+                    filter={filterLocationOption}
+                    options={locationSelectOptions(districts)}
                     placeholder="Choose district"
                     searchPlaceholder="Search districts..."
                     value={form.districtId || null}
@@ -524,10 +526,8 @@ function CheckoutDraftSheet({
                       onValueChange={(value) =>
                         changeForm({ upazilaId: value ?? "" })
                       }
-                      options={upazilas.map((item) => ({
-                        value: item.id,
-                        label: item.name,
-                      }))}
+                      filter={filterLocationOption}
+                      options={locationSelectOptions(upazilas)}
                       placeholder="Choose if applicable"
                       searchPlaceholder="Search upazilas..."
                       value={form.upazilaId || null}

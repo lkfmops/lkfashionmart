@@ -294,7 +294,7 @@ test("superadmin manages user access and repeatedly saves delivery tariffs", asy
     await page.getByLabel("Suburban (৳)").fill("110");
     await page.getByLabel("Outside Dhaka (৳)").fill("130");
     await chooseSelectOption(page, "Division", "ঢাকা বিভাগ");
-    await chooseSelectOption(page, "District", "ঢাকা জেলা");
+    await chooseSelectOption(page, "District", /^ঢাকা জেলা/);
     await chooseSelectOption(page, "Zone", "Inside Dhaka");
     await page.getByRole("button", { name: "Add area rule" }).click();
     await page.getByLabel("Change reason").fill("Configure delivery rates");
@@ -1526,7 +1526,7 @@ test("catalog operator configures a product through to storefront visibility", a
   await expect(page.getByRole("link", { name: productName })).toBeVisible();
 
   const quoteSection = page.getByRole("region", { name: "Delivery and quote" });
-  await chooseSelectOption(page, "District", "ঢাকা জেলা");
+  await chooseSelectOption(page, "District", /^ঢাকা জেলা/);
   const quoteRequestPromise = page.waitForRequest(
     (request) =>
       request.method() === "POST" && request.url().endsWith("/api/v1/quotes"),
@@ -1548,14 +1548,14 @@ test("catalog operator configures a product through to storefront visibility", a
   ).toBeVisible();
   await expect(quoteSection.getByText("৳80", { exact: true })).toBeVisible();
 
-  await chooseSelectOption(page, "District", "চট্টগ্রাম জেলা");
+  await chooseSelectOption(page, "District", /^চট্টগ্রাম জেলা/);
   await expect(
     quoteSection.getByRole("heading", { name: "Delivery quote" }),
   ).toHaveCount(0);
   await expect(
     quoteSection.getByRole("button", { name: "Get delivery quote" }),
   ).toBeVisible();
-  await chooseSelectOption(page, "District", "ঢাকা জেলা");
+  await chooseSelectOption(page, "District", /^ঢাকা জেলা/);
   await quoteSection
     .getByRole("button", { name: "Get delivery quote" })
     .click();
@@ -1610,7 +1610,7 @@ test("catalog operator configures a product through to storefront visibility", a
       response.request().method() === "POST" &&
       response.url().endsWith("/api/v1/quotes"),
   );
-  await chooseSelectOption(page, "District", "ঢাকা জেলা");
+  await chooseSelectOption(page, "District", /^ঢাকা জেলা/);
   const directQuoteResponse = await directQuoteResponsePromise;
   expect(directQuoteResponse.status()).toBe(201);
   const directQuote = await directQuoteResponse.json();
@@ -1673,7 +1673,7 @@ test("catalog operator configures a product through to storefront visibility", a
   expect(browserStorage.toLowerCase()).not.toContain("cart");
 
   await page.goto("/cart");
-  await chooseSelectOption(page, "District", "ঢাকা জেলা");
+  await chooseSelectOption(page, "District", /^ঢাকা জেলা/);
   const guestQuoteResponsePromise = page.waitForResponse(
     (response) =>
       response.request().method() === "POST" &&
@@ -1716,7 +1716,7 @@ test("catalog operator configures a product through to storefront visibility", a
     ).status(),
   ).toBe(404);
 
-  await chooseSelectOption(page, "District", "ঢাকা জেলা");
+  await chooseSelectOption(page, "District", /^ঢাকা জেলা/);
   const customerQuoteResponsePromise = page.waitForResponse(
     (response) =>
       response.request().method() === "POST" &&
@@ -2234,7 +2234,7 @@ test("catalog operator configures a product through to storefront visibility", a
   const guestQuoteSection = page.getByRole("region", {
     name: "Delivery and quote",
   });
-  await chooseSelectOption(page, "District", "ঢাকা জেলা");
+  await chooseSelectOption(page, "District", /^ঢাকা জেলা/);
   await guestQuoteSection
     .getByRole("button", { name: "Get delivery quote" })
     .click();

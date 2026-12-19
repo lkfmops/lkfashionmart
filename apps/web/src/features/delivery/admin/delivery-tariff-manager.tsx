@@ -38,6 +38,10 @@ import {
 } from "@/features/delivery/delivery-client";
 import { SearchableSelect } from "@/components/searchable-select";
 import {
+  filterLocationOption,
+  locationSelectOptions,
+} from "@/features/delivery/location-options";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -345,10 +349,8 @@ export function DeliveryTariffManager() {
                     setDistrictId("");
                     setUpazilaId("");
                   }}
-                  options={divisionOptions.map(({ id, name }) => ({
-                    value: id,
-                    label: name,
-                  }))}
+                  filter={filterLocationOption}
+                  options={locationSelectOptions(divisionOptions)}
                   placeholder="Choose division"
                   searchPlaceholder="Search divisions..."
                   value={divisionId || null}
@@ -362,10 +364,8 @@ export function DeliveryTariffManager() {
                     setDistrictId(value ?? "");
                     setUpazilaId("");
                   }}
-                  options={districtOptions.map(({ id, name }) => ({
-                    value: id,
-                    label: name,
-                  }))}
+                  filter={filterLocationOption}
+                  options={locationSelectOptions(districtOptions)}
                   placeholder="Choose district"
                   searchPlaceholder="Search districts..."
                   value={districtId || null}
@@ -380,10 +380,8 @@ export function DeliveryTariffManager() {
                   id="delivery-area-upazila"
                   noneLabel="All upazilas"
                   onValueChange={(value) => setUpazilaId(value ?? "")}
-                  options={upazilaOptions.map(({ id, name }) => ({
-                    value: id,
-                    label: name,
-                  }))}
+                  filter={filterLocationOption}
+                  options={locationSelectOptions(upazilaOptions)}
                   searchPlaceholder="Search upazilas..."
                   value={upazilaId || null}
                 />
