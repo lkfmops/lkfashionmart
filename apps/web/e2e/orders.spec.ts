@@ -232,6 +232,7 @@ test("manual order confirms the server total before creating a COD order", async
       body: JSON.stringify({
         ...product,
         editRevision: 1,
+        descriptionDocument: null,
         variants: [
           {
             id: variantId,
@@ -434,6 +435,7 @@ async function mockManualComboProduct(
           : {
               ...product,
               editRevision: 1,
+              descriptionDocument: null,
               variants: [],
               sizeGuide: null,
               combo: {
@@ -651,6 +653,7 @@ async function openOrderItemsEditor(page: Page) {
           ? {
               ...product,
               editRevision: 1,
+              descriptionDocument: null,
               sizeGuide: null,
               variants: components
                 ? []
