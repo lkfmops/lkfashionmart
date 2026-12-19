@@ -7,8 +7,13 @@ ALTER TABLE "orders"."order_header" ADD COLUMN "utm_medium" text;--> statement-b
 ALTER TABLE "orders"."order_header" ADD COLUMN "utm_campaign" text;--> statement-breakpoint
 ALTER TABLE "orders"."order_header" ADD COLUMN "hold_reason_code" text;--> statement-breakpoint
 ALTER TABLE "orders"."order_header" ADD COLUMN "confirmed_at" timestamp with time zone;--> statement-breakpoint
+-- Backfill only: the order update guard allowlists status transitions and
+-- would reject a channel/confirmed_at-only UPDATE, so pause it for the two
+-- backfills below and restore it immediately after.
+ALTER TABLE "orders"."order_header" DISABLE TRIGGER "order_header_protect_update";--> statement-breakpoint
 UPDATE "orders"."order_header" SET "channel" = 'website' WHERE "created_by_staff_id" IS NULL;--> statement-breakpoint
 UPDATE "orders"."order_header" AS o SET "confirmed_at" = e.first_confirmed_at FROM (SELECT subject_id, min(occurred_at) AS first_confirmed_at FROM "audit"."event" WHERE subject_type = 'order' AND event_type = 'commerce.cod_order_confirmed' GROUP BY subject_id) AS e WHERE o."confirmed_at" IS NULL AND (e.subject_id = o."id"::text OR e.subject_id = o."reference") AND e.first_confirmed_at >= o."created_at";--> statement-breakpoint
+ALTER TABLE "orders"."order_header" ENABLE TRIGGER "order_header_protect_update";--> statement-breakpoint
 ALTER TABLE "orders"."order_header" DROP CONSTRAINT "order_initial_state_check";--> statement-breakpoint
 ALTER TABLE "orders"."order_header" ADD CONSTRAINT "order_initial_state_check" CHECK (("orders"."order_header"."status" <> 'pending' or "orders"."order_header"."fulfillment_status" = 'not_started')
         and ("orders"."order_header"."status" <> 'no_answer' or "orders"."order_header"."fulfillment_status" = 'not_started')
