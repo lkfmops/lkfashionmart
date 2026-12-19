@@ -35,6 +35,7 @@ import {
   OrderDeliveryFeeInputSchema,
   OrderFreeDeliveryInputSchema,
   OrderPaymentInputSchema,
+  OrderPaymentRemoveInputSchema,
   OrderRestockInputSchema,
   OrderCollectionInputSchema,
   OrderDispatchCommandIdSchema,
@@ -54,6 +55,7 @@ import {
   type OrderDeliveryFeeInput,
   type OrderFreeDeliveryInput,
   type OrderPaymentInput,
+  type OrderPaymentRemoveInput,
   type OrderRestockInput,
   type OrderCollectionInput,
   type OrderDispatchInput,
@@ -348,8 +350,15 @@ export class OrdersController {
     @Session() session: UserSession,
     @Param("orderId", { schema: OrderIdSchema }) orderId: string,
     @Param("paymentId", { schema: OrderIdSchema }) paymentId: string,
+    @Body({ schema: OrderPaymentRemoveInputSchema })
+    input: OrderPaymentRemoveInput,
   ) {
-    return this.orders.removePayment(orderId, paymentId, session.user.id);
+    return this.orders.removePayment(
+      orderId,
+      paymentId,
+      session.user.id,
+      input.reason,
+    );
   }
 
   @Patch("manage/:orderId/status")

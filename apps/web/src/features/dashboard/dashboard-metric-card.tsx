@@ -28,13 +28,13 @@ export function DashboardMetricsLoading() {
     >
       <MetricCard icon={ShoppingBag} title="Orders placed" value={null} />
       <MetricCard
-        help="Current order value after return refunds. Excludes cancellations, failed deliveries, returns and parcels on their way back. Partial orders use the saved amount."
+        help="Current value of orders placed in the period, after return refunds. Excludes cancellations, failed deliveries, returns and parcels on their way back. Partial orders use the saved amount. This is not money received."
         icon={Banknote}
         title="Order value"
         value={null}
       />
       <MetricCard
-        help="Staff-reconciled COD plus advances less refunds. Pathao reports are shown separately and may overlap."
+        help="COD reconciliation changes, plus currently retained advance records, less currently retained refunds. Deleting a payment record changes its original period. Exchange credits are excluded. Pathao reports are separate and may overlap."
         icon={BadgeCheck}
         title="Net recorded payments"
         value={null}

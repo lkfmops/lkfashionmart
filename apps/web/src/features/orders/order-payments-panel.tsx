@@ -7,7 +7,18 @@ import type {
   OrderManagementDetail,
   OrderPaymentKind,
 } from "@lkfashionmart/contracts";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import { formatBdtPrice } from "@/lib/currency";
 import { formatDateTime } from "@/lib/date-time";
 import {
@@ -33,6 +44,10 @@ export function OrderPaymentsPanel({
   const [draft, setDraft] = useState(emptyOrderPaymentDraft);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [paymentToRemove, setPaymentToRemove] = useState<
+    OrderManagementDetail["payments"][number] | null
+  >(null);
+  const [removalReason, setRemovalReason] = useState("");
   const maximumBdt =
     formKind === "refund" ? order.refundableBdt : order.codAmountDueBdt;
   const payment = parseOrderPaymentDraft(draft, maximumBdt);
@@ -56,20 +71,37 @@ export function OrderPaymentsPanel({
     setFormKind(kind);
   }
 
-  async function save(request: () => Promise<OrderManagementDetail>) {
+  async function save(
+    request: () => Promise<OrderManagementDetail>,
+  ): Promise<boolean> {
     setPending(true);
     setError(null);
     try {
       onUpdated(await request());
       setFormKind(null);
+      return true;
     } catch (reason) {
       setError(
         reason instanceof Error
           ? reason.message
           : "The payment could not be saved.",
       );
+      return false;
     } finally {
       setPending(false);
+    }
+  }
+
+  async function confirmRemoval() {
+    if (!paymentToRemove || pending || removalReason.trim().length < 3) return;
+    const removed = await save(() =>
+      removeOrderPayment(order.id, paymentToRemove.id, {
+        reason: removalReason.trim(),
+      }),
+    );
+    if (removed) {
+      setPaymentToRemove(null);
+      setRemovalReason("");
     }
   }
 
@@ -154,9 +186,11 @@ export function OrderPaymentsPanel({
                   <Button
                     aria-label={`Remove ${formatBdtPrice({ amountBdt: item.amountBdt })} ${item.kind === "advance" ? "advance" : "refund"}`}
                     disabled={disabled || pending}
-                    onClick={() =>
-                      void save(() => removeOrderPayment(order.id, item.id))
-                    }
+                    onClick={() => {
+                      setError(null);
+                      setRemovalReason("");
+                      setPaymentToRemove(item);
+                    }}
                     size="icon-sm"
                     type="button"
                     variant="ghost"
@@ -169,6 +203,61 @@ export function OrderPaymentsPanel({
           ))}
         </ul>
       )}
+
+      <AlertDialog
+        open={paymentToRemove !== null}
+        onOpenChange={(open) => {
+          if (open || pending) return;
+          setPaymentToRemove(null);
+          setRemovalReason("");
+          setError(null);
+        }}
+      >
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove this payment record?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Only remove a record entered by mistake. This changes the order
+              balance and past reports. It does not send a refund or move money.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {paymentToRemove && (
+            <p className="text-sm font-medium">
+              {paymentToRemove.kind === "advance" ? "Advance" : "Refund"} ·{" "}
+              {formatBdtPrice({ amountBdt: paymentToRemove.amountBdt })}
+            </p>
+          )}
+          <label className="grid gap-2 text-sm font-medium">
+            Reason for correction
+            <Textarea
+              autoFocus
+              disabled={pending}
+              maxLength={500}
+              minLength={3}
+              onChange={(event) => setRemovalReason(event.target.value)}
+              required
+              value={removalReason}
+            />
+          </label>
+          {error && (
+            <p className="text-sm text-destructive" role="alert">
+              {error}
+            </p>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pending}>
+              Keep record
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={disabled || pending || removalReason.trim().length < 3}
+              onClick={() => void confirmRemoval()}
+              variant="destructive"
+            >
+              {pending ? "Removing…" : "Remove record"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {formKind !== null && (
         <form
@@ -223,7 +312,7 @@ export function OrderPaymentsPanel({
           </div>
         </form>
       )}
-      {error && (
+      {error && paymentToRemove === null && (
         <p className="text-sm text-destructive" role="alert">
           {error}
         </p>

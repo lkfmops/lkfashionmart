@@ -1,7 +1,8 @@
 import Link from "next/link";
-import type {
-  DashboardOverview,
-  DashboardRange,
+import {
+  dashboardNetRecordedPaymentsBdt,
+  type DashboardOverview,
+  type DashboardRange,
 } from "@lkfashionmart/contracts";
 import { BadgeCheck, Banknote, ClipboardList, ShoppingBag } from "lucide-react";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
@@ -20,7 +21,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import CountUp from "@/components/ui/count-up";
 import { formatBdtPrice } from "@/lib/currency";
 import { DashboardActivityChart } from "./dashboard-activity-chart";
 import { MetricCard } from "./dashboard-metric-card";
@@ -32,6 +32,13 @@ const RANGE_OPTIONS: { value: DashboardRange; label: string }[] = [
 ];
 
 const count = new Intl.NumberFormat("en-BD", { maximumFractionDigits: 0 });
+const courierAmount = new Intl.NumberFormat("en-BD", {
+  currency: "BDT",
+  currencyDisplay: "narrowSymbol",
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 20,
+  style: "currency",
+});
 const dateLabel = new Intl.DateTimeFormat("en-BD", {
   day: "numeric",
   month: "short",
@@ -48,10 +55,12 @@ export function DashboardOverviewView({
   const { codReconciledBdt, advanceReceivedBdt, refundedBdt } =
     overview.summary;
   const { staffOrders, cancelledOrders } = overview.summary;
+  const netRecordedPayments = dashboardNetRecordedPaymentsBdt(overview.summary);
 
   return (
     <div className="space-y-6">
       <AdminPageHeader
+        description={`Reporting period: ${formatPeriod(overview.from, overview.through)} (Bangladesh time). Live queues show all orders.`}
         actions={
           <Link
             className="inline-flex min-h-9 items-center rounded-md text-sm text-primary hover:text-primary/80 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-foreground"
@@ -71,18 +80,12 @@ export function DashboardOverviewView({
           detail={`${count.format(staffOrders)} staff-created · ${count.format(cancelledOrders)} cancelled`}
           icon={ShoppingBag}
           title="Orders placed"
-          value={
-            <CountUp
-              duration={0.8}
-              separator=","
-              to={overview.summary.ordersPlaced}
-            />
-          }
+          value={count.format(overview.summary.ordersPlaced)}
         />
         <MetricCard
-          help="Current order value after return refunds. Excludes cancellations, failed deliveries, returns and parcels on their way back. Partial orders use the saved amount."
+          help="Current value of orders placed in the period, after return refunds. Excludes cancellations, failed deliveries, returns and parcels on their way back. Partial orders use the saved amount. This is not money received."
           icon={Banknote}
-          detail={`Pathao reported ${formatBdtPrice({ amountBdt: overview.summary.pathaoCollectedBdt })} on deliveries, including partials. Settlement unverified.`}
+          detail={`Pathao delivery amounts reported: ${courierAmount.format(overview.summary.pathaoCollectedBdt)}. Missing amounts are excluded; settlement unverified.`}
           title="Order value"
           value={<CurrencyValue value={overview.summary.orderValueBdt} />}
         />
@@ -94,25 +97,22 @@ export function DashboardOverviewView({
               ? [`Refunded ${formatBdtPrice({ amountBdt: refundedBdt })}`]
               : []),
           ].join(" · ")}
-          help="Staff-reconciled COD plus advances less refunds. Pathao reports are shown separately and may overlap."
+          help="COD reconciliation changes, plus currently retained advance records, less currently retained refunds. Deleting a payment record changes its original period. Exchange credits are excluded. Pathao reports are separate and may overlap."
           icon={BadgeCheck}
           title="Net recorded payments"
           value={
-            <CurrencyValue
-              value={codReconciledBdt + advanceReceivedBdt - refundedBdt}
-            />
+            netRecordedPayments === null ? (
+              "Unavailable"
+            ) : (
+              <CurrencyValue value={netRecordedPayments} />
+            )
           }
         />
         <MetricCard
+          detail="Current queue · all orders"
           icon={ClipboardList}
           title="Needs action"
-          value={
-            <CountUp
-              duration={0.8}
-              separator=","
-              to={overview.operations.awaitingStaffAction}
-            />
-          }
+          value={count.format(overview.operations.awaitingStaffAction)}
         />
       </section>
 
@@ -202,11 +202,16 @@ export function DashboardOverviewView({
         <Card>
           <CardHeader>
             <CardTitle>Top products</CardTitle>
+            <CardDescription>
+              Each row is a variant, even when names match. Excludes cancelled,
+              failed, returning and returned orders. Ordered quantities may
+              differ from partial deliveries.
+            </CardDescription>
           </CardHeader>
           <CardContent>
             {overview.topProducts.length === 0 ? (
               <p className="py-3 text-sm text-muted-foreground">
-                No orders in this period.
+                No eligible products in this period.
               </p>
             ) : (
               <Table>
@@ -214,7 +219,7 @@ export function DashboardOverviewView({
                   <TableRow>
                     <TableHead>Product</TableHead>
                     <TableHead>Variant</TableHead>
-                    <TableHead className="text-right">Units</TableHead>
+                    <TableHead className="text-right">Ordered units</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
