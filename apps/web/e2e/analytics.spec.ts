@@ -188,7 +188,7 @@ async function recordDataLayer(page: Page) {
       for (const entry of entries) record(JSON.parse(JSON.stringify(entry)));
       return Array.prototype.push.apply(dataLayer, entries);
     };
-    (window as Window & { dataLayer?: unknown[] }).dataLayer = dataLayer;
+    (window as unknown as { dataLayer: unknown[] }).dataLayer = dataLayer;
   });
   return (name: string) => events.filter(({ event }) => event === name);
 }
