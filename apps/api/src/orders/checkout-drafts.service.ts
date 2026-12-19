@@ -295,8 +295,7 @@ export class CheckoutDraftsService {
             destination,
             utmSource: existing.utmSource ?? input.utm?.utmSource ?? null,
             utmMedium: existing.utmMedium ?? input.utm?.utmMedium ?? null,
-            utmCampaign:
-              existing.utmCampaign ?? input.utm?.utmCampaign ?? null,
+            utmCampaign: existing.utmCampaign ?? input.utm?.utmCampaign ?? null,
             lastCustomerActivityAt: now,
           })
           .where(eq(checkoutDraft.id, id))

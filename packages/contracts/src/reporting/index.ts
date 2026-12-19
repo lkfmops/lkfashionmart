@@ -86,9 +86,7 @@ export const ReportingDailySummarySchema = z.strictObject({
     }),
   ),
 });
-export type ReportingDailySummary = z.infer<
-  typeof ReportingDailySummarySchema
->;
+export type ReportingDailySummary = z.infer<typeof ReportingDailySummarySchema>;
 
 export const ReportingOrdersQuerySchema = OffsetPaginationQuerySchema.extend({
   ...DateRangeShape,

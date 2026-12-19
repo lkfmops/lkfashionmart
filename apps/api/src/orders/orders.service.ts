@@ -312,8 +312,7 @@ async function persistOrderSnapshot(
       utmSource: input.utmSource ?? null,
       utmMedium: input.utmMedium ?? null,
       utmCampaign: input.utmCampaign ?? null,
-      confirmedAt:
-        input.status === "confirmed" ? sql`clock_timestamp()` : null,
+      confirmedAt: input.status === "confirmed" ? sql`clock_timestamp()` : null,
       quoteId: input.quote.id,
       cartRevision: input.cartRevision,
       reservationId: input.reservationId,
@@ -3647,7 +3646,12 @@ export class OrdersService implements OrdersPathaoPort {
       return this.getManagementDetail(orderId);
     }
     if (input.status === "cancelled") {
-      await this.cancelBeforeDispatch(orderId, staffId, input.reason, input.reasonCode);
+      await this.cancelBeforeDispatch(
+        orderId,
+        staffId,
+        input.reason,
+        input.reasonCode,
+      );
       return this.getManagementDetail(orderId);
     }
     if (input.status === "no_answer") {

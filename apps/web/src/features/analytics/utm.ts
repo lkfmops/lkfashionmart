@@ -28,7 +28,11 @@ export function captureUtmAttribution(): UtmAttribution {
       utmMedium: clean(params.get("utm_medium")),
       utmCampaign: clean(params.get("utm_campaign")),
     };
-    if (attribution.utmSource || attribution.utmMedium || attribution.utmCampaign) {
+    if (
+      attribution.utmSource ||
+      attribution.utmMedium ||
+      attribution.utmCampaign
+    ) {
       window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(attribution));
     }
     return attribution;

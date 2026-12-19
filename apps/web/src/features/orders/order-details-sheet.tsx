@@ -108,11 +108,10 @@ function OrderDetailsSheetContent({
     message: string;
   } | null>(null);
   const [cancelReason, setCancelReason] = useState("");
-  const [cancelReasonCode, setCancelReasonCode] =
-    useState<CancelReasonCode | "">("");
-  const [holdReasonCode, setHoldReasonCode] = useState<HoldReasonCode | "">(
-    "",
-  );
+  const [cancelReasonCode, setCancelReasonCode] = useState<
+    CancelReasonCode | ""
+  >("");
+  const [holdReasonCode, setHoldReasonCode] = useState<HoldReasonCode | "">("");
   const [holdFormOpen, setHoldFormOpen] = useState(false);
   const [cancelFormOpen, setCancelFormOpen] = useState(false);
   const [itemsDraft, setItemsDraft] = useState<OrderItems | null>(null);

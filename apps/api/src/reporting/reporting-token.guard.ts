@@ -52,9 +52,7 @@ export class ReportingTokenGuard implements CanActivate {
     void recordAuditEvent({
       actorType: "service",
       actorId: "reporting",
-      eventType: ok
-        ? "reporting.access_granted"
-        : "reporting.access_denied",
+      eventType: ok ? "reporting.access_granted" : "reporting.access_denied",
       subjectType: "reporting_collection",
       subjectId: request.path,
       metadata: { method: request.method, path: request.path },
