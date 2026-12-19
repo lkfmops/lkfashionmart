@@ -5,6 +5,7 @@ node_modules/
 dist/
 build/
 .next/
+apps/web/.next-*/
 apps/web/.next-e2e/
 apps/web/.next-e2e-integration/
 apps/web/test-results/
