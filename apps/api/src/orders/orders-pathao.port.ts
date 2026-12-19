@@ -6,6 +6,8 @@ export const ORDERS_PATHAO_PORT = Symbol("ORDERS_PATHAO_PORT");
 export type PathaoOrderBookingSnapshot = {
   id: string;
   reference: string;
+  /** References this Order carried before it was renumbered. */
+  previousReferences?: string[];
   status: Order["status"];
   fulfillmentStatus: Order["fulfillmentStatus"];
   recipientName: string;

@@ -78,6 +78,7 @@ import {
   lt,
   or,
   sql,
+  type SQL,
 } from "drizzle-orm";
 import { CartService, type CartQuoteOwner } from "../cart/cart.service.js";
 import {
@@ -121,6 +122,7 @@ import {
   customerOrderLine,
   orderComboGroup,
   orderIdempotency,
+  orderReferenceAlias,
   orderReferenceCounter,
   orderPathaoBookingClaim,
   orderPayment,
@@ -1394,7 +1396,7 @@ export class OrdersService implements OrdersPathaoPort {
             ...listFilters,
             exactOrderSearch
               ? exactOrderSearch.kind === "reference"
-                ? eq(customerOrder.reference, exactOrderSearch.value)
+                ? orderReferenceMatches(exactOrderSearch.value)
                 : eq(customerOrder.id, exactOrderSearch.value)
               : referencePrefixSearch && referenceSearch
                 ? like(
@@ -3187,7 +3189,11 @@ export class OrdersService implements OrdersPathaoPort {
         { errorCode: "PATHAO_ORDER_NOT_ELIGIBLE" },
       );
     }
-    return toPathaoBookingSnapshot(row, row.itemQuantity);
+    return toPathaoBookingSnapshot(
+      row,
+      row.itemQuantity,
+      await earlierOrderReferences(this.database.db, row.id),
+    );
   }
 
   async getPathaoBookingClaimStatus(
@@ -3261,6 +3267,7 @@ export class OrdersService implements OrdersPathaoPort {
         const snapshot = toPathaoBookingSnapshot(
           row,
           lineTotals?.itemQuantity ?? 0,
+          await earlierOrderReferences(transaction, row.id),
         );
         if (
           expectedItemQuantity !== undefined &&
@@ -3598,7 +3605,7 @@ export class OrdersService implements OrdersPathaoPort {
       .from(customerOrder)
       .where(
         and(
-          eq(customerOrder.reference, reference),
+          orderReferenceMatches(reference),
           sql`${customerOrder.addressSearchTokens} @> ARRAY[${orderAddressSearchToken(
             "phone",
             normalizeAddressPhoneDigits(normalizedPhone),
@@ -4965,7 +4972,34 @@ export class OrdersService implements OrdersPathaoPort {
   }
 }
 
+/** Matches an Order by its current reference or one it carried earlier. */
+function orderReferenceMatches(reference: string): SQL {
+  return or(
+    eq(customerOrder.reference, reference),
+    inArray(
+      customerOrder.id,
+      sql`(select ${orderReferenceAlias.orderId} from ${orderReferenceAlias} where ${orderReferenceAlias.reference} = ${reference})`,
+    ),
+  )!;
+}
+
 async function allocateOrderReference(
+  transaction: AuditTransaction,
+): Promise<string> {
+  // A renumbered Order keeps its earlier reference as an alias; the counter
+  // steps over those so no reference is ever issued twice.
+  for (;;) {
+    const reference = await nextCounterReference(transaction);
+    const [kept] = await transaction
+      .select({ reference: orderReferenceAlias.reference })
+      .from(orderReferenceAlias)
+      .where(eq(orderReferenceAlias.reference, reference))
+      .limit(1);
+    if (!kept) return reference;
+  }
+}
+
+async function nextCounterReference(
   transaction: AuditTransaction,
 ): Promise<string> {
   const [counter] = await transaction
@@ -5273,9 +5307,22 @@ function sameReservationLines(
   );
 }
 
+async function earlierOrderReferences(
+  database: Pick<AuditTransaction, "select">,
+  orderId: string,
+): Promise<string[]> {
+  const rows = await database
+    .select({ reference: orderReferenceAlias.reference })
+    .from(orderReferenceAlias)
+    .where(eq(orderReferenceAlias.orderId, orderId))
+    .orderBy(asc(orderReferenceAlias.reference));
+  return rows.map(({ reference }) => reference);
+}
+
 function toPathaoBookingSnapshot(
   row: PathaoSnapshotOrderRow,
   itemQuantity: number,
+  previousReferences: string[],
 ): PathaoOrderBookingSnapshot {
   const address = parseStoredOrderAddress(row.id, row.addressSnapshot);
   const recipientAddress = [
@@ -5292,6 +5339,7 @@ function toPathaoBookingSnapshot(
   return {
     id: row.id,
     reference: row.reference,
+    previousReferences,
     status: row.status,
     fulfillmentStatus: row.fulfillmentStatus,
     recipientName: address.recipientName,

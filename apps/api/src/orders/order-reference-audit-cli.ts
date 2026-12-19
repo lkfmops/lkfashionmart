@@ -6,7 +6,11 @@ import { loadLocalEnvironment } from "../platform/config/local-environment.js";
 import { DatabaseModule } from "../platform/database/database.module.js";
 import { DatabaseService } from "../platform/database/database.service.js";
 import { auditOrderReferences } from "./order-reference-audit.js";
-import { customerOrder, orderReferenceCounter } from "./orders-schema.js";
+import {
+  customerOrder,
+  orderReferenceAlias,
+  orderReferenceCounter,
+} from "./orders-schema.js";
 
 /**
  * Read-only Order reference check: counters against issued references,
@@ -31,18 +35,16 @@ async function main(): Promise<void> {
   try {
     const database = app.get(DatabaseService);
     const input = await database.db.transaction(
-      async (transaction) => ({
-        counters: await transaction
-          .select()
-          .from(orderReferenceCounter)
-          .orderBy(asc(orderReferenceCounter.year)),
-        references: (
-          await transaction
-            .select({ reference: customerOrder.reference })
-            .from(customerOrder)
-        ).map(({ reference }) => reference),
-        pathaoBookings: await transaction
+      async (transaction) => {
+        const kept = await transaction
           .select({
+            reference: orderReferenceAlias.reference,
+            orderId: orderReferenceAlias.orderId,
+          })
+          .from(orderReferenceAlias);
+        const bookings = await transaction
+          .select({
+            orderId: pathaoBooking.orderId,
             merchantOrderId: pathaoBooking.merchantOrderId,
             reference: customerOrder.reference,
           })
@@ -50,14 +52,32 @@ async function main(): Promise<void> {
           .innerJoin(
             customerOrder,
             eq(customerOrder.id, pathaoBooking.orderId),
-          ),
-      }),
+          );
+        return {
+          counters: await transaction
+            .select()
+            .from(orderReferenceCounter)
+            .orderBy(asc(orderReferenceCounter.year)),
+          references: (
+            await transaction
+              .select({ reference: customerOrder.reference })
+              .from(customerOrder)
+          ).map(({ reference }) => reference),
+          keptReferences: kept.map(({ reference }) => reference),
+          pathaoBookings: bookings.map(({ orderId, ...booking }) => ({
+            ...booking,
+            previousReferences: kept
+              .filter((alias) => alias.orderId === orderId)
+              .map(({ reference }) => reference),
+          })),
+        };
+      },
       { accessMode: "read only" },
     );
     const report = auditOrderReferences(input);
 
     console.log(
-      "prefix\tcounter_year\tcounter\tissued\thighest\tnext\tunused_ranges",
+      "prefix\tcounter_year\tcounter\tissued\tkept\thighest\tnext\tunused_ranges",
     );
     for (const year of report.years) {
       console.log(
@@ -66,6 +86,7 @@ async function main(): Promise<void> {
           year.counterYear ?? "-",
           year.counter ?? "-",
           year.issued,
+          year.kept,
           year.highestIssued,
           year.nextReference ?? "-",
           year.unusedRanges.map(({ from, to }) => `${from}-${to}`).join(",") ||
@@ -82,6 +103,9 @@ async function main(): Promise<void> {
     console.log(`Pathao bookings checked: ${input.pathaoBookings.length}`);
     for (const reference of report.duplicateReferences) {
       console.log(`duplicate\t${reference}`);
+    }
+    for (const reference of report.keptCollisions) {
+      console.log(`kept_reference_reissued\t${reference}`);
     }
     for (const reference of report.invalidReferences) {
       console.log(`invalid_format\t${reference}`);

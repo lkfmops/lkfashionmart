@@ -1004,9 +1004,16 @@ export class PathaoService {
       }
       throw error;
     }
+    // Pathao keeps the merchant Order id the parcel was booked with, which
+    // is an earlier reference if the Order was renumbered since.
+    const acceptedMerchantOrderIds = new Set([
+      order.reference,
+      ...(order.previousReferences ?? []),
+      ...(current ? [current.merchantOrderId] : []),
+    ]);
     if (
       info.merchantOrderId !== null &&
-      info.merchantOrderId !== order.reference
+      !acceptedMerchantOrderIds.has(info.merchantOrderId)
     ) {
       throw new ConflictException(
         "Pathao confirms a different merchant Order reference for this consignment.",
@@ -1110,7 +1117,7 @@ export class PathaoService {
               deliveryType: null,
               parcelQuantity,
               parcelWeightKg,
-              merchantOrderId: order.reference,
+              merchantOrderId: info.merchantOrderId ?? order.reference,
               commandId,
               requestFingerprint: fingerprint,
               reconciliationCommandId: commandId,
@@ -1145,7 +1152,9 @@ export class PathaoService {
             commandId,
             consignmentId: input.consignmentId,
             storeId: booking.storeId,
-            providerReferenceMatched: info.merchantOrderId === order.reference,
+            providerReferenceMatched:
+              info.merchantOrderId !== null &&
+              acceptedMerchantOrderIds.has(info.merchantOrderId),
             referenceVerifiedInPathaoPanel: input.verifiedInPathaoPanel,
           },
         });

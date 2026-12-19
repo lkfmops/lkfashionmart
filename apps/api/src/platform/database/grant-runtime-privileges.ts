@@ -67,6 +67,8 @@ const runtimeTableGrants = [
   ["orders", "order_restock", ["SELECT", "INSERT"]],
   ["orders", "idempotency", ["SELECT", "INSERT"]],
   ["orders", "order_reference_counter", ["SELECT", "INSERT", "UPDATE"]],
+  // Renumbering runs as the database owner; the API only resolves aliases.
+  ["orders", "order_reference_alias", ["SELECT"]],
   ["orders", "pathao_booking_claim", ["SELECT", "INSERT", "UPDATE", "DELETE"]],
   ["orders", "checkout_draft", ["SELECT", "INSERT", "UPDATE", "DELETE"]],
   ["orders", "checkout_call_suppression", ["SELECT", "INSERT"]],
@@ -433,6 +435,9 @@ async function main(): Promise<void> {
     await runtimePool.query('SELECT 1 FROM "orders"."idempotency" LIMIT 0');
     await runtimePool.query(
       'SELECT 1 FROM "orders"."order_reference_counter" LIMIT 0',
+    );
+    await runtimePool.query(
+      'SELECT 1 FROM "orders"."order_reference_alias" LIMIT 0',
     );
     const quotePrivileges = await runtimePool.query<{
       can_insert: boolean;

@@ -29,12 +29,51 @@ describe("Order reference audit", () => {
         counterYear: 2026,
         counter: 1313,
         issued: 313,
+        kept: 0,
         highestIssued: 1313,
         nextReference: "ORD-026-01314",
         unusedRanges: [{ from: 293, to: 1292 }],
         aboveCounter: [],
       },
     ]);
+  });
+
+  it("accepts renumbered Orders whose earlier references stay with them and with Pathao", () => {
+    // After closing the gap: 1-313 issued, 1293-1313 kept as earlier references.
+    const report = auditOrderReferences({
+      counters: [{ year: 2026, lastNumber: 313 }],
+      references: references(1, 313),
+      keptReferences: references(1293, 1313),
+      pathaoBookings: [
+        {
+          merchantOrderId: "ORD-026-01300",
+          reference: "ORD-026-00300",
+          previousReferences: ["ORD-026-01300"],
+        },
+        { merchantOrderId: "ORD-026-01301", reference: "ORD-026-00302" },
+      ],
+    });
+
+    expect(report.ok).toBe(false);
+    expect(report.pathaoMismatches).toEqual([
+      { merchantOrderId: "ORD-026-01301", reference: "ORD-026-00302" },
+    ]);
+    expect(report.years[0]).toMatchObject({
+      issued: 313,
+      kept: 21,
+      nextReference: "ORD-026-00314",
+      unusedRanges: [],
+      aboveCounter: [],
+    });
+
+    const reissued = auditOrderReferences({
+      counters: [{ year: 2026, lastNumber: 1293 }],
+      references: references(1, 1293),
+      keptReferences: ["ORD-026-01293"],
+      pathaoBookings: [],
+    });
+    expect(reissued.ok).toBe(false);
+    expect(reissued.keptCollisions).toEqual(["ORD-026-01293"]);
   });
 
   it("flags issued numbers above the counter, which the next Orders would reuse", () => {

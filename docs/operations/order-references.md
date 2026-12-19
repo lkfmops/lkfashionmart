@@ -104,19 +104,75 @@ schema migrations and the merge's `fixup.sql` played no part.
 - 165 Pathao bookings, every `merchant_order_id` equal to its Order's
   reference; 7 of them use post-gap references.
 
-### Decision: keep every issued reference
+### Decision: close the gap and keep the earlier references working
 
-The post-gap references are already with customers (confirmation and
-tracking pages), Pathao (7 consignments), and analytics. Renumbering them would
-need an alias table, alias-aware tracking, search, invoices and webhook
-matching. Pathao consignments would still carry the old ids. All of that would
-fix a cosmetic gap that ends anyway on 1 January 2027, when numbering
-restarts at `ORD-027-00001`.
+The owner chose to renumber the post-gap Orders (`01293` onwards become
+`00293` onwards). Migration 0084 makes that safe:
 
-Lowering the counter is not an option either. Lowering it to 292 would issue
-00293–01292 after 01313 (references out of time order). Once it reached 01293
-it would collide with an issued reference. Migration 0083 now refuses that
-change.
+- `orders.order_reference_alias` keeps every earlier reference with its
+  Order, permanently. Customer tracking and staff search resolve it, and
+  Pathao manual reconciliation accepts it as the parcel's merchant id.
+- The counter steps over kept references, and the database refuses to give a
+  kept reference to any other Order (new or renumbered).
+- The Order update guard allows one extra change: the reference alone, and
+  only after the current reference is kept as an alias of the same Order.
+- `orders.close_order_reference_gap(year, from, to, reason)` locks the year's
+  counter, checks the range is unused, moves every later Order down by the
+  range's length in order, keeps each old reference as an alias, and sets the
+  counter to the highest reference now issued. It refuses an Order with an
+  unresolved Pathao booking (`submitting` or `outcome_unknown`).
+- `orders.restore_order_references(reason, rollback_reason)` undoes it:
+  each Order takes its earlier reference back, Orders placed since keep
+  theirs, and the counter is raised to cover all of them.
+
+Nothing else changes: Order ids, customers, payments, stock, Pathao bookings
+(which keep the merchant id they were booked with), invoices regenerated from
+the Order, and audit history. Analytics already received the earlier
+references as `transaction_id`; those historical events are not rewritten.
+
+The functions are not executable by the API's runtime role. They run as the
+database owner, from the server.
+
+### Production procedure (run once, after approval)
+
+```sh
+# 1. Back up and check the backup
+dir=/root/backups/order-renumber-$(date -u +%Y%m%d-%H%M); mkdir -p "$dir"
+docker exec lkfashionmart-postgres-1 pg_dump -U lkfashionmart_admin -Fc \
+  lkfashionmart_production > "$dir/lkfashionmart_production.dump"
+docker exec -i lkfashionmart-postgres-1 pg_restore -l \
+  < "$dir/lkfashionmart_production.dump" | grep -c "TABLE DATA"
+sha256sum "$dir/lkfashionmart_production.dump" > "$dir/SHA256SUMS"
+
+# 2. Audit before (expect: consistent, unused range 293-1292)
+dc exec api node --env-file=/run/secrets/runtime_env \
+  dist/orders/order-reference-audit-cli.js
+
+# 3. Renumber in one transaction
+docker exec -i lkfashionmart-postgres-1 psql -U lkfashionmart_admin \
+  -d lkfashionmart_production -v ON_ERROR_STOP=1 <<'SQL'
+begin;
+select * from orders.close_order_reference_gap(
+  2026, 293, 1292, 'Close the 2026 store-merge reference gap');
+select year, last_number from orders.order_reference_counter;
+commit;
+SQL
+
+# 4. Audit after (expect: consistent, kept 21+, no unused range,
+#    next ORD-026-00<highest+1>)
+dc exec api node --env-file=/run/secrets/runtime_env \
+  dist/orders/order-reference-audit-cli.js
+```
+
+Rollback, keeping every Order placed since:
+
+```sql
+begin;
+select * from orders.restore_order_references(
+  'Close the 2026 store-merge reference gap',
+  'Undo the 2026 reference gap closure');
+commit;
+```
 
 ## Reserving numbers safely in a future merge or import
 

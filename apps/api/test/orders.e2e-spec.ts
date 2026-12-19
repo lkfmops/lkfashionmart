@@ -3627,6 +3627,186 @@ describe("COD Orders and checkout", () => {
     ).toContain("has not been allocated by the yearly counter");
   });
 
+  it("renumbers Orders after an unused range and keeps their earlier references working", async () => {
+    const year = Number(bangladeshBusinessDate().slice(0, 4));
+    const prefix = `ORD-${String(year % 1000).padStart(3, "0")}`;
+    const referenceFor = (number: number) =>
+      `${prefix}-${String(number).padStart(5, "0")}`;
+    const reason = "Close the store-merge reference gap";
+    const counterValue = async () =>
+      (
+        await database.db
+          .select()
+          .from(orderReferenceCounter)
+          .where(eq(orderReferenceCounter.year, year))
+      )[0]?.lastNumber;
+    const databaseError = async (operation: Promise<unknown>) => {
+      try {
+        await operation;
+      } catch (error) {
+        return String((error as Error).cause ?? error);
+      }
+      return "no error";
+    };
+    const referenceOf = async (id: string) => (await orderById(id))!.reference;
+    const trackedOrderId = async (reference: string) =>
+      (
+        await request(app.getHttpServer())
+          .post(`${API_V1_BASE_PATH}/orders/tracking/lookup`)
+          .set("Origin", origin)
+          .send({ reference, phone: "01712345678" })
+      ).status;
+    const staffSearch = async (reference: string) =>
+      (
+        await request(app.getHttpServer())
+          .get(`${API_V1_BASE_PATH}/orders/manage`)
+          .set("Cookie", staff.cookie)
+          .query({ limit: 10, search: reference })
+          .expect(200)
+      ).body.rows.map((row: { id: string }) => row.id);
+
+    // The store merge reserved 1000 numbers; Orders after it, one of them
+    // already booked with Pathao, carry numbers 1000 higher than needed.
+    await createGuestOrder(1);
+    const before = (await counterValue())!;
+    await database.db
+      .update(orderReferenceCounter)
+      .set({ lastNumber: before + 1000 })
+      .where(eq(orderReferenceCounter.year, year));
+    const booked = await createGuestOrder(2);
+    await confirmOrder(booked.id);
+    const bookedEarlier = await referenceOf(booked.id);
+    mockPathaoApi({ orderReference: bookedEarlier });
+    await request(app.getHttpServer())
+      .post(
+        `${API_V1_BASE_PATH}/delivery/pathao/manage/orders/${booked.id}/book`,
+      )
+      .set("Origin", origin)
+      .set("Cookie", staff.cookie)
+      .set("Idempotency-Key", randomUUID())
+      .send()
+      .expect(201);
+    const later = await createGuestOrder(1);
+    const laterEarlier = await referenceOf(later.id);
+    expect([bookedEarlier, laterEarlier]).toEqual([
+      referenceFor(before + 1001),
+      referenceFor(before + 1002),
+    ]);
+
+    // Nothing moves while a range is in use or a Pathao booking is unresolved.
+    expect(
+      await databaseError(
+        database.db.execute(
+          sql`select * from orders.close_order_reference_gap(${year}, ${before}, ${before + 1000}, ${reason})`,
+        ),
+      ),
+    ).toContain("are not all unused");
+    expect(
+      await databaseError(
+        database.db.transaction(async (transaction) => {
+          await transaction.execute(sql`
+            insert into "orders"."pathao_booking_claim"
+              ("order_id", "command_id", "request_fingerprint", "status")
+            values (${later.id}::uuid, gen_random_uuid(), repeat('a', 64), 'submitting')`);
+          await transaction.execute(
+            sql`select * from orders.close_order_reference_gap(${year}, ${before + 1}, ${before + 1000}, ${reason})`,
+          );
+        }),
+      ),
+    ).toContain("unresolved Pathao booking");
+    expect(await referenceOf(later.id)).toBe(laterEarlier);
+
+    const closed = await database.db.execute(
+      sql`select * from orders.close_order_reference_gap(${year}, ${before + 1}, ${before + 1000}, ${reason})`,
+    );
+    expect(closed.rows).toEqual([
+      {
+        order_id: booked.id,
+        old_reference: bookedEarlier,
+        new_reference: referenceFor(before + 1),
+      },
+      {
+        order_id: later.id,
+        old_reference: laterEarlier,
+        new_reference: referenceFor(before + 2),
+      },
+    ]);
+    expect(await counterValue()).toBe(before + 2);
+    const [booking] = await database.db
+      .select({ merchantOrderId: pathaoBooking.merchantOrderId })
+      .from(pathaoBooking)
+      .where(eq(pathaoBooking.orderId, booked.id));
+    expect(booking?.merchantOrderId).toBe(bookedEarlier);
+
+    // New Orders continue right after the closed range.
+    const next = await createGuestOrder(1);
+    expect(await referenceOf(next.id)).toBe(referenceFor(before + 3));
+
+    // Customers and staff reach the Order by either reference.
+    expect(await trackedOrderId(bookedEarlier)).toBe(200);
+    expect(await trackedOrderId(referenceFor(before + 1))).toBe(200);
+    expect(await staffSearch(bookedEarlier)).toEqual([booked.id]);
+    expect(await staffSearch(referenceFor(before + 1))).toEqual([booked.id]);
+
+    // Earlier references are never issued again: the counter steps over
+    // them, and no Order can take another Order's earlier reference.
+    await database.db
+      .update(orderReferenceCounter)
+      .set({ lastNumber: before + 1000 })
+      .where(eq(orderReferenceCounter.year, year));
+    const stepped = await createGuestOrder(1);
+    expect(await referenceOf(stepped.id)).toBe(referenceFor(before + 1003));
+    expect(
+      await databaseError(
+        database.db.execute(
+          sql`select orders.change_order_reference(${next.id}::uuid, ${laterEarlier}, ${reason})`,
+        ),
+      ),
+    ).toContain("is kept for another Order");
+    expect(
+      await databaseError(
+        database.db
+          .update(customerOrder)
+          .set({ reference: referenceFor(before + 999) })
+          .where(eq(customerOrder.id, next.id)),
+      ),
+    ).toContain("can only change after its current reference is kept");
+    expect(
+      await databaseError(
+        database.db.execute(
+          sql`update orders.order_reference_alias set reason = 'Edited reason' where reference = ${bookedEarlier}`,
+        ),
+      ),
+    ).toContain("cannot be changed");
+    expect(
+      await databaseError(
+        database.db.execute(
+          sql`delete from orders.order_reference_alias where reference = ${bookedEarlier}`,
+        ),
+      ),
+    ).toContain("can only be removed when its Order takes it back");
+    expect(
+      await databaseError(
+        database.db.execute(
+          sql`select orders.change_order_reference(${next.id}::uuid, ${"ORD-999-00001"}, ${reason})`,
+        ),
+      ),
+    ).toContain("same year");
+
+    // Rolling back restores the earlier references and keeps every Order
+    // placed since, with the counter covering all of them.
+    const restored = await database.db.execute(
+      sql`select * from orders.restore_order_references(${reason}, ${"Undo the reference gap closure"})`,
+    );
+    expect(restored.rows).toHaveLength(2);
+    expect(await referenceOf(booked.id)).toBe(bookedEarlier);
+    expect(await referenceOf(later.id)).toBe(laterEarlier);
+    expect(await referenceOf(next.id)).toBe(referenceFor(before + 3));
+    expect(await referenceOf(stepped.id)).toBe(referenceFor(before + 1003));
+    expect(await counterValue()).toBe(before + 1003);
+    expect(await trackedOrderId(referenceFor(before + 1))).toBe(200);
+  });
+
   it("rejects stale, expired and cart-changed quotes without reserving stock", async () => {
     const staleVariant = await createVariant(2);
     const staleCart = await newGuestCart([staleVariant]);

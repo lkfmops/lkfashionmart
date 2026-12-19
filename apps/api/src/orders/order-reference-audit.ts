@@ -3,13 +3,22 @@
  * counter with the references actually issued and with the merchant order ids
  * held by Pathao bookings. Gaps are reported but are not problems: a raised
  * counter (a reserved range) or an unused number never causes a collision.
- * A counter below an issued number, a duplicate, an unrecognised format or a
- * booking whose merchant id differs from its Order's reference is a problem.
+ * Earlier references kept for renumbered Orders (aliases) are never issued
+ * again, so they count as taken. A counter below an issued number, a
+ * duplicate, an unrecognised format, an alias equal to a current reference,
+ * or a booking whose merchant id is neither its Order's reference nor one of
+ * its earlier references is a problem.
  */
 export interface OrderReferenceAuditInput {
   counters: readonly { year: number; lastNumber: number }[];
   references: readonly string[];
-  pathaoBookings: readonly { merchantOrderId: string; reference: string }[];
+  /** Earlier references kept for renumbered Orders. */
+  keptReferences?: readonly string[];
+  pathaoBookings: readonly {
+    merchantOrderId: string;
+    reference: string;
+    previousReferences?: readonly string[];
+  }[];
 }
 
 export interface OrderReferenceYearReport {
@@ -17,9 +26,11 @@ export interface OrderReferenceYearReport {
   counterYear: number | null;
   counter: number | null;
   issued: number;
+  /** Earlier references of renumbered Orders, reserved for them. */
+  kept: number;
   highestIssued: number;
   nextReference: string | null;
-  /** Inclusive ranges of numbers below the counter that no Order holds. */
+  /** Inclusive ranges of numbers below the counter that no Order holds or keeps. */
   unusedRanges: { from: number; to: number }[];
   /** Issued numbers the counter has not reached: the next Orders would collide. */
   aboveCounter: number[];
@@ -30,6 +41,8 @@ export interface OrderReferenceAuditReport {
   legacyReferences: number;
   invalidReferences: string[];
   duplicateReferences: string[];
+  /** Earlier references that are also some Order's current reference. */
+  keptCollisions: string[];
   pathaoMismatches: { merchantOrderId: string; reference: string }[];
   ok: boolean;
 }
@@ -65,6 +78,18 @@ export function auditOrderReferences(
     }
   }
 
+  const keptByPrefix = new Map<string, number[]>();
+  for (const reference of input.keptReferences ?? []) {
+    const match = YEARLY_REFERENCE.exec(reference);
+    if (!match) continue;
+    const numbers = keptByPrefix.get(match[1]!) ?? [];
+    numbers.push(Number(match[2]));
+    keptByPrefix.set(match[1]!, numbers);
+  }
+  const keptCollisions = (input.keptReferences ?? [])
+    .filter((reference) => seen.has(reference))
+    .sort();
+
   const prefixes = new Set([
     ...numbersByPrefix.keys(),
     ...input.counters.map(({ year }) => String(year % 1000).padStart(3, "0")),
@@ -78,34 +103,45 @@ export function auditOrderReferences(
     );
     const counter = counterRow?.lastNumber ?? null;
     const highestIssued = numbers.at(-1) ?? 0;
+    const kept = keptByPrefix.get(prefix) ?? [];
+    const taken = [...new Set([...numbers, ...kept])].sort(
+      (left, right) => left - right,
+    );
     return {
       prefix,
       counterYear: counterRow?.year ?? null,
       counter,
       issued: numbers.length,
+      kept: kept.length,
       highestIssued,
       nextReference:
         counterRow && counterRow.lastNumber < 99_999
           ? formatOrderReference(counterRow.year, counterRow.lastNumber + 1)
           : null,
-      unusedRanges: unusedRanges(numbers, counter ?? highestIssued),
+      unusedRanges: unusedRanges(taken, counter ?? highestIssued),
       aboveCounter: numbers.filter((number) => number > (counter ?? 0)),
     };
   });
 
-  const pathaoMismatches = input.pathaoBookings.filter(
-    ({ merchantOrderId, reference }) => merchantOrderId !== reference,
-  );
+  const pathaoMismatches = input.pathaoBookings
+    .filter(
+      ({ merchantOrderId, reference, previousReferences = [] }) =>
+        merchantOrderId !== reference &&
+        !previousReferences.includes(merchantOrderId),
+    )
+    .map(({ merchantOrderId, reference }) => ({ merchantOrderId, reference }));
   const duplicateReferences = [...duplicates].sort();
   return {
     years,
     legacyReferences,
     invalidReferences,
     duplicateReferences,
+    keptCollisions,
     pathaoMismatches,
     ok:
       invalidReferences.length === 0 &&
       duplicateReferences.length === 0 &&
+      keptCollisions.length === 0 &&
       pathaoMismatches.length === 0 &&
       years.every(({ aboveCounter }) => aboveCounter.length === 0),
   };

@@ -336,6 +336,39 @@ export const orderReferenceCounter = ordersSchema.table(
   ],
 );
 
+/**
+ * A reference an Order no longer carries. It stays reserved for that Order:
+ * customers, Pathao, invoices and analytics may still quote it, so tracking
+ * and staff search resolve it, and it is never issued to another Order.
+ */
+export const orderReferenceAlias = ordersSchema.table(
+  "order_reference_alias",
+  {
+    reference: text("reference").primaryKey(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => customerOrder.id, { onDelete: "restrict" }),
+    reason: text("reason").notNull(),
+    recordedBy: text("recorded_by")
+      .notNull()
+      .default(sql`current_user`),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("order_reference_alias_order_idx").on(table.orderId),
+    check(
+      "order_reference_alias_reference_check",
+      sql`${table.reference} ~ '^(AA-[0-9A-F]{12}|ORD-[0-9]{3}-[0-9]{5})$'`,
+    ),
+    check(
+      "order_reference_alias_reason_check",
+      sql`length(btrim(${table.reason})) between 3 and 500`,
+    ),
+  ],
+);
+
 export const orderPathaoBookingClaim = ordersSchema.table(
   "pathao_booking_claim",
   {
