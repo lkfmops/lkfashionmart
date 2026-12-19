@@ -3,8 +3,6 @@ import { defineConfig, devices } from "@playwright/test";
 const host = "127.0.0.1";
 const webPort = 3190;
 const distDir = process.env.NEXT_DIST_DIR ?? ".next";
-const standaloneWebDir = `${distDir}/standalone/apps/web`;
-const standaloneBuildDir = `${standaloneWebDir}/${distDir}`;
 const apiInternalUrl = process.env.API_INTERNAL_URL ?? `http://${host}:3001`;
 const configuredApiPort = new URL(apiInternalUrl).port;
 const apiPort = Number(configuredApiPort || 3001);
@@ -34,12 +32,13 @@ export default defineConfig({
       env: { PORT: String(apiPort), HOST: host },
     },
     {
-      command: `mkdir -p ${standaloneBuildDir}/static ${standaloneWebDir}/public && cp -a ${distDir}/static/. ${standaloneBuildDir}/static/ && if [ -d public ]; then cp -a public/. ${standaloneWebDir}/public/; fi && node ${standaloneWebDir}/server.js`,
+      command: "node e2e/production/start-standalone.mjs",
       url: `http://${host}:${webPort}`,
       reuseExistingServer: false,
       timeout: 120_000,
       env: {
         NODE_ENV: "production",
+        NEXT_DIST_DIR: distDir,
         HOSTNAME: host,
         PORT: String(webPort),
         API_INTERNAL_URL: apiInternalUrl,

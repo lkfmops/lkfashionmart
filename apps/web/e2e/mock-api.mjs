@@ -705,10 +705,30 @@ const server = createServer(async (request, response) => {
         ? Array.from({ length: 23 }, (_, index) => {
             const product = { ...mediaFixtureProduct };
             delete product.sizeGuide;
+            // ?images=2 gives every card a main and a hover image with its own
+            // media id, so a test can fail either one by URL.
+            const imageCount = Number(url.searchParams.get("images") ?? 0);
+            const images = Array.from({ length: imageCount }, (_, image) => {
+              const mediaId = `00000000-0000-4000-9000-${String(index * 10 + image + 1).padStart(12, "0")}`;
+              return {
+                id: mediaId,
+                altText: `Grid Tee ${index + 1} image ${image + 1}`,
+                card: {
+                  src: `/api/v1/catalog/media/${mediaId}/card/${mediaFixtureSha256}.webp`,
+                  width: 1,
+                  height: 1,
+                },
+                detail: {
+                  src: `/api/v1/catalog/media/${mediaId}/detail/${mediaFixtureSha256}.webp`,
+                  width: 1,
+                  height: 1,
+                },
+              };
+            });
             return {
               ...product,
               id: randomUUID(),
-              images: [],
+              images,
               name: `Grid Tee ${index + 1}`,
               slug: `grid-tee-${index + 1}`,
               category: categoryReference(tshirtCategory),

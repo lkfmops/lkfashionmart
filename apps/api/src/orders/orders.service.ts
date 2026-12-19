@@ -2911,6 +2911,7 @@ export class OrdersService implements OrdersPathaoPort {
     orderId: string,
     paymentId: string,
     staffId: string,
+    reason: string,
   ): Promise<OrderManagementDetail> {
     await this.database.db.transaction(async (transaction) => {
       const order = await this.lockOrderForPayment(transaction, orderId);
@@ -2947,6 +2948,7 @@ export class OrdersService implements OrdersPathaoPort {
         eventType: "commerce.order_payment_removed",
         subjectType: "order",
         subjectId: order.id,
+        reason,
         metadata: {
           paymentId: removed.id,
           kind: removed.kind,

@@ -11,8 +11,11 @@ export default defineConfig({
     "admin-datatables.spec.ts",
     "analytics.spec.ts",
     "catalog.spec.ts",
+    "content-security-policy.spec.ts",
+    "delivery-location-search.spec.ts",
     "legal.spec.ts",
     "orders.spec.ts",
+    "product-images.spec.ts",
   ],
   fullyParallel: false,
   // CI runners are slower than a workstation; retry once or twice before failing.

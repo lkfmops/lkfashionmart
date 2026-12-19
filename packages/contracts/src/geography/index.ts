@@ -31,3 +31,5 @@ export const BangladeshGeographySchema = z.strictObject({
   locations: z.array(BangladeshGeographyLocationSchema),
 });
 export type BangladeshGeography = z.infer<typeof BangladeshGeographySchema>;
+export * from "./location-search-names.js";
+export * from "./location-search.js";

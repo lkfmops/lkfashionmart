@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import type { CatalogProductDetail } from "@lkfashionmart/contracts";
-import { Expand } from "lucide-react";
+import { Expand, ImageOff } from "lucide-react";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
 import { Button } from "@/components/ui/button";
 import {
@@ -39,6 +39,14 @@ export function ProductGallery({
   const selectedSize = searchParams.get("size");
   const [api, setApi] = useState<CarouselApi>();
   const [enlarged, setEnlarged] = useState(false);
+  // Image URLs that failed to load; they show a placeholder instead of a gap.
+  const [failedSources, setFailedSources] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const markFailed = (src: string) =>
+    setFailedSources((current) =>
+      current.has(src) ? current : new Set(current).add(src),
+    );
   const matchingVariantIds = useMemo(
     () =>
       new Set(
@@ -139,15 +147,22 @@ export function ProductGallery({
                   }
                   type="button"
                 >
-                  <Image
-                    alt=""
-                    className="h-full w-full object-contain"
-                    height={image.card.height}
-                    loading="lazy"
-                    src={image.card.src}
-                    unoptimized
-                    width={image.card.width}
-                  />
+                  {failedSources.has(image.card.src) ? (
+                    <span className="grid size-full place-items-center text-muted-foreground">
+                      <ImageOff aria-hidden="true" className="size-5" />
+                    </span>
+                  ) : (
+                    <Image
+                      alt=""
+                      className="h-full w-full object-contain"
+                      height={image.card.height}
+                      loading="lazy"
+                      onError={() => markFailed(image.card.src)}
+                      src={image.card.src}
+                      unoptimized
+                      width={image.card.width}
+                    />
+                  )}
                 </button>
               </li>
             ))}
@@ -171,16 +186,23 @@ export function ProductGallery({
                 className="relative overflow-hidden rounded-lg bg-muted/30"
                 ratio="square"
               >
-                <Image
-                  alt={image.altText}
-                  className="object-contain"
-                  fetchPriority={index === selectedImageIndex ? "high" : "auto"}
-                  fill
-                  loading={index === selectedImageIndex ? "eager" : "lazy"}
-                  sizes="(min-width: 1024px) 60vw, 100vw"
-                  src={image.detail.src}
-                  unoptimized
-                />
+                {failedSources.has(image.detail.src) ? (
+                  <ImageUnavailable altText={image.altText} />
+                ) : (
+                  <Image
+                    alt={image.altText}
+                    className="object-contain"
+                    fetchPriority={
+                      index === selectedImageIndex ? "high" : "auto"
+                    }
+                    fill
+                    loading={index === selectedImageIndex ? "eager" : "lazy"}
+                    onError={() => markFailed(image.detail.src)}
+                    sizes="(min-width: 1024px) 60vw, 100vw"
+                    src={image.detail.src}
+                    unoptimized
+                  />
+                )}
               </AspectRatio>
             </CarouselItem>
           ))}
@@ -220,18 +242,39 @@ export function ProductGallery({
             {selectedImage.altText}. Pinch or use browser zoom to enlarge.
           </SheetDescription>
           <div className="relative min-h-0 flex-1 overflow-auto bg-background">
-            <Image
-              alt={selectedImage.altText}
-              className="object-contain"
-              fill
-              sizes="100vw"
-              src={selectedImage.detail.src}
-              unoptimized
-            />
+            {failedSources.has(selectedImage.detail.src) ? (
+              <ImageUnavailable altText={selectedImage.altText} />
+            ) : (
+              <Image
+                alt={selectedImage.altText}
+                className="object-contain"
+                fill
+                onError={() => markFailed(selectedImage.detail.src)}
+                sizes="100vw"
+                src={selectedImage.detail.src}
+                unoptimized
+              />
+            )}
           </div>
         </SheetContent>
       </Sheet>
     </section>
+  );
+}
+
+function ImageUnavailable({ altText }: { altText: string }) {
+  return (
+    <span
+      className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-muted-foreground"
+      data-gallery-image="unavailable"
+      role="img"
+      aria-label={`${altText} (image unavailable)`}
+    >
+      <ImageOff aria-hidden="true" className="size-10" />
+      <span aria-hidden="true" className="text-sm">
+        Image unavailable
+      </span>
+    </span>
   );
 }
 

@@ -1,4 +1,8 @@
-import { Injectable, ServiceUnavailableException } from "@nestjs/common";
+import {
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from "@nestjs/common";
 import {
   DashboardOverviewSchema,
   type DashboardOverview,
@@ -50,6 +54,8 @@ export type DailyBriefing = {
 
 @Injectable()
 export class DashboardService {
+  private readonly logger = new Logger(DashboardService.name);
+
   constructor(private readonly database: DatabaseService) {}
 
   async getOverview(range: DashboardRange): Promise<DashboardOverview> {
@@ -95,6 +101,7 @@ export class DashboardService {
             FROM period_orders
           ), collection_summary AS (
             SELECT count(*) AS reconciliation_changes,
+                   count(*) FILTER (WHERE amount_change IS NULL) AS invalid_reconciliation_changes,
                    COALESCE(sum(amount_change), 0) AS cod_reconciled_bdt
             FROM collection_changes
           ), payment_summary AS (
@@ -153,6 +160,7 @@ export class DashboardService {
             payment_summary.refunded_bdt::text AS refunded_bdt,
             collection_summary.cod_reconciled_bdt::text AS cod_reconciled_bdt,
             collection_summary.reconciliation_changes::text AS reconciliation_changes,
+            collection_summary.invalid_reconciliation_changes::text AS invalid_reconciliation_changes,
             operations_summary.awaiting_staff_action::text AS awaiting_staff_action,
             operations_summary.awaiting_dispatch::text AS awaiting_dispatch,
             operations_summary.in_delivery::text AS in_delivery,
@@ -222,27 +230,59 @@ export class DashboardService {
                 - (${days}::integer - 1))::timestamp AT TIME ZONE 'Asia/Dhaka' AS start_at,
               (${DHAKA_TODAY}
                 + 1)::timestamp AT TIME ZONE 'Asia/Dhaka' AS end_at
+          ), product_lines AS (
+            SELECT
+              line.variant_id,
+              line.quantity,
+              line.product_snapshot->>'productName' AS product_name,
+              line.product_snapshot->>'color' AS color,
+              line.product_snapshot->>'sizeLabel' AS size_label,
+              row_number() OVER (
+                PARTITION BY line.variant_id
+                ORDER BY order_row.created_at DESC, order_row.id DESC, line.id DESC
+              ) AS snapshot_rank
+            FROM orders.order_line AS line
+            JOIN orders.order_header AS order_row ON order_row.id = line.order_id
+            ${BOOKING}
+            CROSS JOIN bounds
+            WHERE order_row.created_at >= bounds.start_at
+              AND order_row.created_at < bounds.end_at
+              AND ${INCLUDED}
           )
           SELECT
-            line.product_snapshot->>'productName' AS product_name,
-            line.product_snapshot->>'color' AS color,
-            line.product_snapshot->>'sizeLabel' AS size_label,
-            sum(line.quantity)::text AS ordered_units
-          FROM orders.order_line AS line
-          JOIN orders.order_header AS order_row ON order_row.id = line.order_id
-          ${BOOKING}
-          CROSS JOIN bounds
-          WHERE order_row.created_at >= bounds.start_at
-            AND order_row.created_at < bounds.end_at
-            AND ${INCLUDED}
-          GROUP BY 1, 2, 3
-          ORDER BY sum(line.quantity) DESC, product_name, color, size_label
+            max(product_name) FILTER (WHERE snapshot_rank = 1) AS product_name,
+            max(color) FILTER (WHERE snapshot_rank = 1) AS color,
+            max(size_label) FILTER (WHERE snapshot_rank = 1) AS size_label,
+            sum(quantity)::text AS ordered_units
+          FROM product_lines
+          GROUP BY variant_id
+          ORDER BY sum(quantity) DESC, product_name, color, size_label, variant_id
           LIMIT 5
         `);
 
       const summary = summaryResult.rows[0] as
         Record<string, unknown> | undefined;
       if (!summary) throw dashboardUnavailable();
+      const invalidReconciliations = nonnegativeMetric(
+        summary.invalid_reconciliation_changes,
+      );
+      if (invalidReconciliations > 0) {
+        this.logger.error(
+          `Dashboard metrics unavailable: ${invalidReconciliations} COD reconciliation record(s) have invalid amounts.`,
+        );
+        throw dashboardUnavailable();
+      }
+      let pathaoCollectedBdt: number;
+      try {
+        pathaoCollectedBdt = nonnegativeDecimalMetric(
+          summary.pathao_collected_bdt,
+        );
+      } catch (error) {
+        this.logger.error(
+          "Dashboard metrics unavailable: the Pathao delivery total cannot be represented safely.",
+        );
+        throw error;
+      }
 
       const result = {
         range,
@@ -250,7 +290,7 @@ export class DashboardService {
         from: String(summary.from_date),
         through: String(summary.through_date),
         summary: {
-          pathaoCollectedBdt: nonnegativeMetric(summary.pathao_collected_bdt),
+          pathaoCollectedBdt,
           staffOrders: nonnegativeMetric(summary.staff_orders),
           ordersPlaced: nonnegativeMetric(summary.orders_placed),
           cancelledOrders: nonnegativeMetric(summary.cancelled_orders),
@@ -300,7 +340,12 @@ export class DashboardService {
         }),
       };
       const parsed = DashboardOverviewSchema.safeParse(result);
-      if (!parsed.success) throw dashboardUnavailable();
+      if (!parsed.success) {
+        this.logger.error(
+          "Dashboard metrics unavailable: the result failed financial or contract validation.",
+        );
+        throw dashboardUnavailable();
+      }
       return parsed.data;
     });
   }
@@ -360,15 +405,51 @@ function safeMetricNumber(value: unknown, nonnegative: boolean): number {
   return amount;
 }
 
+// PostgreSQL sums numeric amounts exactly. Only convert values that survive a
+// JSON number round trip and can be displayed without rounding.
+function nonnegativeDecimalMetric(value: unknown): number {
+  if (typeof value !== "string" || !/^\d+(?:\.\d+)?$/.test(value)) {
+    throw dashboardUnavailable();
+  }
+  const fractionalPart = (value.split(".")[1] ?? "").replace(/0+$/, "");
+  const amount = Number(value);
+  if (
+    fractionalPart.length > 20 ||
+    !Number.isFinite(amount) ||
+    amount < 0 ||
+    amount > Number.MAX_SAFE_INTEGER ||
+    canonicalDecimal(value) !== canonicalDecimal(amount.toString())
+  ) {
+    throw dashboardUnavailable();
+  }
+  return amount;
+}
+
+function canonicalDecimal(value: string): string {
+  const match = /^(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/i.exec(value);
+  if (!match) return "invalid";
+  const fraction = match[2] ?? "";
+  const digits = `${match[1]}${fraction}`.replace(/^0+/, "");
+  if (!digits) return "0";
+  const significant = digits.replace(/0+$/, "");
+  const exponent =
+    Number(match[3] ?? 0) -
+    fraction.length +
+    digits.length -
+    significant.length;
+  return `${significant}e${exponent}`;
+}
+
 function codCollectionAmountChange(metadata: SQLWrapper) {
   return sql`
     CASE
       WHEN ${metadata}->>'collectedAmountBdt' ~ '^[0-9]+$'
+        AND ${metadata} ? 'previousCollectedAmountBdt'
         AND (${metadata}->>'previousCollectedAmountBdt' IS NULL
           OR ${metadata}->>'previousCollectedAmountBdt' ~ '^[0-9]+$')
       THEN (${metadata}->>'collectedAmountBdt')::numeric
         - COALESCE((${metadata}->>'previousCollectedAmountBdt')::numeric, 0)
-      ELSE 0
+      ELSE NULL
     END
   `;
 }

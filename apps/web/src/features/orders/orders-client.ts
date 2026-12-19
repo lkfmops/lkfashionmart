@@ -18,6 +18,7 @@ import {
   OrderDeliveryFeeSchema,
   OrderFreeDeliveryInputSchema,
   OrderPaymentInputSchema,
+  OrderPaymentRemoveInputSchema,
   OrderRestockInputSchema,
   OrderSchema,
   OrderStatusUpdateInputSchema,
@@ -41,6 +42,7 @@ import {
   type OrderDeliveryFeeInput,
   type OrderFreeDeliveryInput,
   type OrderPaymentInput,
+  type OrderPaymentRemoveInput,
   type OrderRestockInput,
   type OrderStatusUpdateInput,
   type CheckoutDraftSave,
@@ -328,10 +330,18 @@ export async function recordOrderPayment(
 export async function removeOrderPayment(
   orderId: string,
   paymentId: string,
+  input: OrderPaymentRemoveInput,
 ): Promise<OrderManagementDetail> {
+  const validatedInput = OrderPaymentRemoveInputSchema.parse(input);
   const response = await fetch(
     `${API_V1_BASE_PATH}/orders/manage/${encodeURIComponent(orderId)}/payments/${encodeURIComponent(paymentId)}`,
-    { method: "DELETE", cache: "no-store", credentials: "same-origin" },
+    {
+      method: "DELETE",
+      cache: "no-store",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(validatedInput),
+    },
   );
   return readResponse(response, OrderManagementDetailSchema);
 }

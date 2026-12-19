@@ -10,6 +10,10 @@ import {
 } from "@lkfashionmart/contracts";
 import { z } from "zod";
 import { SearchableSelect } from "@/components/searchable-select";
+import {
+  filterLocationOption,
+  locationSelectOptions,
+} from "@/features/delivery/location-options";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { fetchBangladeshGeography } from "@/features/cart/quote-client";
@@ -88,18 +92,16 @@ export function OrderAddressFields({
   value: OrderAddressDraft;
 }) {
   const id = useId();
-  const locationOptions = (
+  const locationsAt = (
     level: "division" | "district" | "upazila",
     parentId?: string,
   ) =>
-    (geography?.locations ?? [])
-      .filter(
-        (location) =>
-          location.level === level &&
-          (parentId === undefined || location.parentId === parentId),
-      )
-      .map((location) => ({ value: location.id, label: location.name }));
-  const upazilaOptions = locationOptions("upazila", value.districtId);
+    (geography?.locations ?? []).filter(
+      (location) =>
+        location.level === level &&
+        (parentId === undefined || location.parentId === parentId),
+    );
+  const upazilaOptions = locationsAt("upazila", value.districtId);
 
   function errorProps(field: keyof OrderAddressDraft) {
     return {
@@ -164,7 +166,8 @@ export function OrderAddressFields({
                 upazilaId: "",
               })
             }
-            options={locationOptions("division")}
+            filter={filterLocationOption}
+            options={locationSelectOptions(locationsAt("division"))}
             placeholder="Choose division"
             searchPlaceholder="Search divisions..."
             value={value.divisionId || null}
@@ -179,7 +182,10 @@ export function OrderAddressFields({
             onValueChange={(districtId) =>
               onChange({ districtId: districtId ?? "", upazilaId: "" })
             }
-            options={locationOptions("district", value.divisionId)}
+            filter={filterLocationOption}
+            options={locationSelectOptions(
+              locationsAt("district", value.divisionId),
+            )}
             placeholder="Choose district"
             searchPlaceholder="Search districts..."
             value={value.districtId || null}
@@ -195,7 +201,8 @@ export function OrderAddressFields({
             onValueChange={(upazilaId) =>
               onChange({ upazilaId: upazilaId ?? "" })
             }
-            options={upazilaOptions}
+            filter={filterLocationOption}
+            options={locationSelectOptions(upazilaOptions)}
             placeholder="Choose upazila"
             searchPlaceholder="Search upazilas..."
             value={value.upazilaId || null}

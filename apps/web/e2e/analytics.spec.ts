@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import type { Order } from "@lkfashionmart/contracts";
 
 test("product views push ecommerce data and an event ID to GTM", async ({
@@ -168,4 +169,191 @@ test("customer order details do not emit Purchase", async ({ page }) => {
   await page.reload();
   await expect(page.getByTestId("order-reference")).toHaveText("ORD-026-00001");
   expect(await purchaseEventCount()).toBe(0);
+});
+
+/** Records every dataLayer push, across page loads, in the test process. */
+async function recordDataLayer(page: Page) {
+  const events: Array<Record<string, unknown>> = [];
+  await page.exposeBinding("__recordDataLayer", (_source, entry: unknown) => {
+    if (entry && typeof entry === "object") {
+      events.push(entry as Record<string, unknown>);
+    }
+  });
+  await page.addInitScript(() => {
+    const record = (
+      window as unknown as { __recordDataLayer: (entry: unknown) => void }
+    ).__recordDataLayer;
+    const dataLayer: unknown[] = [];
+    dataLayer.push = (...entries: unknown[]) => {
+      for (const entry of entries) record(JSON.parse(JSON.stringify(entry)));
+      return Array.prototype.push.apply(dataLayer, entries);
+    };
+    (window as unknown as { dataLayer: unknown[] }).dataLayer = dataLayer;
+  });
+  return (name: string) => events.filter(({ event }) => event === name);
+}
+
+test("combo product views push one view_item matching the catalog feed", async ({
+  page,
+}) => {
+  const eventsNamed = await recordDataLayer(page);
+  await page.goto("/shop/products/e2e-combo");
+  await expect(
+    page.getByRole("heading", { name: "E2E Color and Size Combo", level: 1 }),
+  ).toBeVisible();
+  await expect.poll(() => eventsNamed("view_item").length).toBe(1);
+  expect(eventsNamed("view_item")[0]).toMatchObject({
+    event: "view_item",
+    event_id: expect.stringMatching(/^[0-9a-f-]{36}$/i),
+    ecommerce: {
+      currency: "BDT",
+      value: 2000,
+      // The feed lists a combo under its product id at the combo price.
+      items: [
+        {
+          item_id: "00000000-0000-4000-8000-000000000303",
+          item_name: "E2E Color and Size Combo",
+          price: 2000,
+          quantity: 1,
+        },
+      ],
+    },
+  });
+
+  // Choosing options re-renders the page but is not a new view.
+  await page.getByRole("button", { name: /Navy/ }).first().click();
+  await page.waitForTimeout(500);
+  expect(eventsNamed("view_item")).toHaveLength(1);
+
+  // A new visit is a new view.
+  await page.reload();
+  await expect.poll(() => eventsNamed("view_item").length).toBe(2);
+});
+
+test("single product views push one view_item per visit", async ({ page }) => {
+  const eventsNamed = await recordDataLayer(page);
+  await page.goto("/shop/products/media-e2e-fixture");
+  await expect(
+    page.getByRole("heading", { name: "Media E2E fixture", level: 1 }),
+  ).toBeVisible();
+  await expect.poll(() => eventsNamed("view_item").length).toBe(1);
+  await page.waitForTimeout(500);
+  expect(eventsNamed("view_item")).toHaveLength(1);
+  expect(eventsNamed("view_item")[0]).toMatchObject({
+    ecommerce: {
+      items: [{ item_id: "6bdb0de0-08da-497d-8c95-173875a9eaa5" }],
+    },
+  });
+});
+
+test("recovering the same completed checkout reports Purchase once", async ({
+  page,
+}) => {
+  const quoteId = "00000000-0000-4000-8000-000000000b01";
+  const orderId = "00000000-0000-4000-8000-000000000b02";
+  const idempotencyKey = "00000000-0000-4000-8000-000000000b03";
+  const eventsNamed = await recordDataLayer(page);
+  let replays = 0;
+  await page.route("**/api/v1/orders/checkout/replay", async (route) => {
+    replays += 1;
+    expect(route.request().headers()["idempotency-key"]).toBe(idempotencyKey);
+    await route.fulfill({
+      json: {
+        id: orderId,
+        reference: "ORD-026-00777",
+        totalBdt: 1580,
+        codAmountDueBdt: 1580,
+        status: "pending",
+        paymentMethod: "cod",
+        collectionStatus: "uncollected",
+        fulfillmentStatus: "not_started",
+        createdAt: "2026-12-19T06:00:00.000Z",
+        guestAccessExpiresAt: "2027-01-18T06:00:00.000Z",
+        replayed: true,
+      },
+    });
+  });
+  // The order page itself is not under test.
+  await page.route(`**/api/v1/orders/${orderId}`, (route) =>
+    route.fulfill({ status: 404, json: { statusCode: 404 } }),
+  );
+  // An earlier attempt in this tab whose response was lost: the checkout
+  // saved its idempotency key and purchase details before sending.
+  await page.addInitScript(
+    ({ quoteId, idempotencyKey }) => {
+      if (sessionStorage.getItem("e2e-seeded")) return;
+      sessionStorage.setItem("e2e-seeded", "1");
+      sessionStorage.setItem(
+        `lkfashionmart.checkout.idempotency:${quoteId}`,
+        idempotencyKey,
+      );
+      sessionStorage.setItem(
+        `lkfashionmart.checkout.purchase:${quoteId}`,
+        JSON.stringify({
+          currency: "BDT",
+          value: 1500,
+          shipping: 80,
+          items: [
+            {
+              item_id: "00000000-0000-4000-8000-000000000b04",
+              item_name: "Replay Tee",
+              item_variant: "Black / M",
+              price: 1500,
+              quantity: 1,
+            },
+          ],
+        }),
+      );
+    },
+    { quoteId, idempotencyKey },
+  );
+
+  const checkoutUrl = `/checkout?quote=${quoteId}`;
+  await page.goto(checkoutUrl);
+  await expect(page).toHaveURL(new RegExp(`/orders/${orderId}$`));
+  await expect.poll(() => eventsNamed("purchase").length).toBe(1);
+  expect(eventsNamed("purchase")[0]).toMatchObject({
+    event: "purchase",
+    // Stable ids let Meta and GA4 deduplicate across browser and server.
+    event_id: orderId,
+    ecommerce: {
+      transaction_id: "ORD-026-00777",
+      currency: "BDT",
+      value: 1500,
+      shipping: 80,
+    },
+  });
+
+  // Opening checkout again (as Back does after a successful submit, which
+  // pushes the order page) and reloading recover the order each time but do
+  // not report it again.
+  await page.goto(checkoutUrl);
+  await expect(page).toHaveURL(new RegExp(`/orders/${orderId}$`));
+  await page.goto(checkoutUrl);
+  await expect(page).toHaveURL(new RegExp(`/orders/${orderId}$`));
+  await page.reload();
+  expect(replays).toBeGreaterThanOrEqual(3);
+  expect(eventsNamed("purchase")).toHaveLength(1);
+
+  // Even with the purchase details restored (as in a duplicated tab), the
+  // ledger keeps the order from being reported twice.
+  await page.evaluate(
+    ({ quoteId }) =>
+      sessionStorage.setItem(
+        `lkfashionmart.checkout.purchase:${quoteId}`,
+        JSON.stringify({
+          currency: "BDT",
+          value: 1500,
+          shipping: 80,
+          items: [
+            { item_id: "x", item_name: "Replay Tee", price: 1500, quantity: 1 },
+          ],
+        }),
+      ),
+    { quoteId },
+  );
+  await page.goto(checkoutUrl);
+  await expect(page).toHaveURL(new RegExp(`/orders/${orderId}$`));
+  await page.waitForTimeout(500);
+  expect(eventsNamed("purchase")).toHaveLength(1);
 });

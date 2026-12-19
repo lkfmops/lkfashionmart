@@ -371,3 +371,93 @@ test("production storefront renders processed media through the same-origin API 
   expect(response.headers()["content-type"]).toContain("image/webp");
   expect(response.headers()["cache-control"]).toBe("private, no-store");
 });
+
+test("storefront pages load without Content Security Policy violations", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.addInitScript(() => {
+    const violations: Array<Record<string, string>> = [];
+    (
+      window as unknown as { __cspViolations: typeof violations }
+    ).__cspViolations = violations;
+    document.addEventListener("securitypolicyviolation", (event) => {
+      const element = event.target as Element | null;
+      violations.push({
+        directive: event.effectiveDirective,
+        blocked: event.blockedURI,
+        source: event.sourceFile,
+        line: String(event.lineNumber),
+        sample: event.sample,
+        kind:
+          element instanceof HTMLImageElement &&
+          element.matches("img[data-nimg]")
+            ? "next-image"
+            : element instanceof HTMLInputElement &&
+                element.matches('input[aria-hidden="true"]')
+              ? "hidden-input"
+              : "other",
+        element:
+          element && "outerHTML" in element
+            ? element.outerHTML.slice(0, 160)
+            : String(element),
+      });
+    });
+  });
+  const paths = [
+    "/",
+    "/shop",
+    "/shop/products/media-e2e-fixture",
+    "/shop/products/e2e-combo",
+    "/cart",
+    "/checkout",
+    "/account",
+    "/track-order",
+    "/privacy-policy",
+  ];
+  // Browsers still report inline style attributes that the policy blocks.
+  // Two framework-owned ones are expected, and globals.css restores their
+  // effect: next/image (`color:transparent`, and the `fill` positioning) and
+  // Base UI's visually hidden form inputs. Anything else is a regression.
+  type Violation = { directive: string; kind: string };
+  const isExpected = (violation: Violation) =>
+    violation.directive === "style-src-attr" && violation.kind !== "other";
+  const found: Record<string, unknown[]> = {};
+  for (const path of paths) {
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    const violations = await page.evaluate(
+      () =>
+        (window as unknown as { __cspViolations: Violation[] }).__cspViolations,
+    );
+    const unexpected = violations.filter((violation) => !isExpected(violation));
+    if (unexpected.length) found[path] = unexpected;
+
+    const layout = await page.evaluate(() => ({
+      fill: [...document.querySelectorAll('img[data-nimg="fill"]')]
+        .filter((image) => (image as HTMLElement).offsetParent)
+        .map((image) => {
+          // A fill image covers the padding box of its containing block.
+          const block = (image as HTMLElement).offsetParent!;
+          const box = image.getBoundingClientRect();
+          return {
+            position: getComputedStyle(image).position,
+            fits:
+              Math.abs(box.width - block.clientWidth) < 1 &&
+              Math.abs(box.height - block.clientHeight) < 1,
+          };
+        }),
+      hiddenInputs: [...document.querySelectorAll('input[aria-hidden="true"]')]
+        .map((input) => input.getBoundingClientRect())
+        .filter((box) => box.width > 1 || box.height > 1).length,
+    }));
+    for (const image of layout.fill) {
+      expect(image, `fill image on ${path}`).toEqual({
+        position: "absolute",
+        fits: true,
+      });
+    }
+    expect(layout.hiddenInputs, `visible hidden inputs on ${path}`).toBe(0);
+  }
+  expect(found).toEqual({});
+});

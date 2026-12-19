@@ -17,6 +17,7 @@ API_UID=61001; WEB_UID=61002; PG_UID=999; REDIS_UID=999; REDIS_GID=1000
 allowed=" DOMAIN BETTER_AUTH_SECRET ORDER_PII_ENCRYPTION_KEY NEXT_SERVER_ACTIONS_ENCRYPTION_KEY
  POSTGRES_ADMIN_PASSWORD POSTGRES_MIGRATOR_PASSWORD POSTGRES_RUNTIME_PASSWORD REDIS_PASSWORD
  R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET_NAME GTM_CONTAINER_ID
+ CSP_EXTRA_CONNECT_SOURCES CSP_EXTRA_SCRIPT_SOURCES
  PATHAO_CLIENT_ID PATHAO_CLIENT_SECRET PATHAO_USERNAME PATHAO_PASSWORD PATHAO_WEBHOOK_SECRET
  REGISTRY_USER REGISTRY_TOKEN "
 allowed=" ${allowed//$'\n'/ } "
@@ -44,6 +45,13 @@ for key in PATHAO_CLIENT_ID PATHAO_CLIENT_SECRET PATHAO_USERNAME PATHAO_PASSWORD
   [[ -n "${v[$key]:-}" ]] && pathao=$((pathao + 1))
 done
 (( pathao == 0 || pathao == 5 )) || die "set all five PATHAO_* secrets, or none."
+# Optional extra CSP origins: exact, verified https origins only (no wildcards).
+for key in CSP_EXTRA_CONNECT_SOURCES CSP_EXTRA_SCRIPT_SOURCES; do
+  for origin in ${v[$key]:-}; do
+    [[ "$origin" =~ ^https://([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}(:[0-9]{1,5})?$ ]] \
+      || die "$key entries must be exact https:// origins without wildcards or paths."
+  done
+done
 
 install -d -m 0750 "$ETC_DIR" "$ETC_DIR/pki" "$ETC_DIR/secrets"
 
@@ -125,6 +133,8 @@ CLIENT_URL=https://$domain
 API_INTERNAL_URL=http://api:3001
 $(q NEXT_SERVER_ACTIONS_ENCRYPTION_KEY)
 $(q GTM_CONTAINER_ID)
+$(q CSP_EXTRA_CONNECT_SOURCES)
+$(q CSP_EXTRA_SCRIPT_SOURCES)
 ENV
 
 echo "Configuration written to $ETC_DIR."

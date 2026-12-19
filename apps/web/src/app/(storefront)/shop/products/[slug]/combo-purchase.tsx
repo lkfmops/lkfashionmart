@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type {
   CatalogCombo,
   CatalogComboThumbnail,
@@ -242,6 +242,27 @@ export function ComboPurchase({
           : [`Hi! Is ${productName} available again?`, "", productUrl],
       )
     : null;
+  // One view per combo shown. The id and price match the Meta catalog feed,
+  // which lists a combo under its product id at the combo price.
+  const viewedComboId = useRef<string | null>(null);
+  const comboPriceBdt = combo.price.amountBdt;
+  useEffect(() => {
+    if (viewedComboId.current === productId) return;
+    const sent = sendEcommerceEvent("view_item", {
+      currency: CURRENCY,
+      value: comboPriceBdt,
+      items: [
+        {
+          item_id: productId,
+          item_name: productName,
+          price: comboPriceBdt,
+          quantity: 1,
+        },
+      ],
+    });
+    if (sent) viewedComboId.current = productId;
+  }, [comboPriceBdt, productId, productName]);
+
   function trackWhatsappClick() {
     sendEcommerceEvent("generate_lead", {
       currency: CURRENCY,

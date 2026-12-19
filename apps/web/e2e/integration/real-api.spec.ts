@@ -294,7 +294,7 @@ test("superadmin manages user access and repeatedly saves delivery tariffs", asy
     await page.getByLabel("Suburban (৳)").fill("110");
     await page.getByLabel("Outside Dhaka (৳)").fill("130");
     await chooseSelectOption(page, "Division", "ঢাকা বিভাগ");
-    await chooseSelectOption(page, "District", "ঢাকা জেলা");
+    await chooseSelectOption(page, "District", /^ঢাকা জেলা/);
     await chooseSelectOption(page, "Zone", "Inside Dhaka");
     await page.getByRole("button", { name: "Add area rule" }).click();
     await page.getByLabel("Change reason").fill("Configure delivery rates");
@@ -1526,7 +1526,7 @@ test("catalog operator configures a product through to storefront visibility", a
   await expect(page.getByRole("link", { name: productName })).toBeVisible();
 
   const quoteSection = page.getByRole("region", { name: "Delivery and quote" });
-  await chooseSelectOption(page, "District", "ঢাকা জেলা");
+  await chooseSelectOption(page, "District", /^ঢাকা জেলা/);
   const quoteRequestPromise = page.waitForRequest(
     (request) =>
       request.method() === "POST" && request.url().endsWith("/api/v1/quotes"),
@@ -1548,14 +1548,14 @@ test("catalog operator configures a product through to storefront visibility", a
   ).toBeVisible();
   await expect(quoteSection.getByText("৳80", { exact: true })).toBeVisible();
 
-  await chooseSelectOption(page, "District", "চট্টগ্রাম জেলা");
+  await chooseSelectOption(page, "District", /^চট্টগ্রাম জেলা/);
   await expect(
     quoteSection.getByRole("heading", { name: "Delivery quote" }),
   ).toHaveCount(0);
   await expect(
     quoteSection.getByRole("button", { name: "Get delivery quote" }),
   ).toBeVisible();
-  await chooseSelectOption(page, "District", "ঢাকা জেলা");
+  await chooseSelectOption(page, "District", /^ঢাকা জেলা/);
   await quoteSection
     .getByRole("button", { name: "Get delivery quote" })
     .click();
@@ -1610,7 +1610,7 @@ test("catalog operator configures a product through to storefront visibility", a
       response.request().method() === "POST" &&
       response.url().endsWith("/api/v1/quotes"),
   );
-  await chooseSelectOption(page, "District", "ঢাকা জেলা");
+  await chooseSelectOption(page, "District", /^ঢাকা জেলা/);
   const directQuoteResponse = await directQuoteResponsePromise;
   expect(directQuoteResponse.status()).toBe(201);
   const directQuote = await directQuoteResponse.json();
@@ -1673,7 +1673,7 @@ test("catalog operator configures a product through to storefront visibility", a
   expect(browserStorage.toLowerCase()).not.toContain("cart");
 
   await page.goto("/cart");
-  await chooseSelectOption(page, "District", "ঢাকা জেলা");
+  await chooseSelectOption(page, "District", /^ঢাকা জেলা/);
   const guestQuoteResponsePromise = page.waitForResponse(
     (response) =>
       response.request().method() === "POST" &&
@@ -1716,7 +1716,7 @@ test("catalog operator configures a product through to storefront visibility", a
     ).status(),
   ).toBe(404);
 
-  await chooseSelectOption(page, "District", "ঢাকা জেলা");
+  await chooseSelectOption(page, "District", /^ঢাকা জেলা/);
   const customerQuoteResponsePromise = page.waitForResponse(
     (response) =>
       response.request().method() === "POST" &&
@@ -1935,7 +1935,9 @@ test("catalog operator configures a product through to storefront visibility", a
   await expect(page).toHaveURL(`/orders/${customerOrderId}`);
   await expect(page.getByTestId("order-reference")).toHaveText(orderReference);
   expect(orderReadsAfterReplay).toBeLessThanOrEqual(2);
-  await expect.poll(() => ecommerceEventCount(page, "purchase")).toBe(1);
+  // page.goto starts a new document with a fresh dataLayer. The earlier
+  // purchase was already sent, so checkout recovery must not send it again.
+  await expect.poll(() => ecommerceEventCount(page, "purchase")).toBe(0);
   const managementListResponse = await page.request.get(
     "/api/v1/orders/manage?limit=50&offset=0",
   );
@@ -2062,6 +2064,27 @@ test("catalog operator configures a product through to storefront visibility", a
   await page.getByRole("menuitem", { name: "Cancel" }).click();
   await expect(page.getByLabel("Cancellation reason")).toBeVisible();
   await page.getByRole("button", { name: "Keep order" }).click();
+
+  await page.getByRole("button", { name: "Add advance" }).click();
+  const advanceForm = page.getByRole("form", { name: "Add advance" });
+  await advanceForm.getByLabel("Advance amount").fill("100");
+  await advanceForm.getByRole("button", { name: "Save advance" }).click();
+  const removeAdvance = page.getByRole("button", {
+    name: "Remove ৳100 advance",
+  });
+  await expect(removeAdvance).toBeVisible();
+  await removeAdvance.click();
+  const correctionDialog = page.getByRole("alertdialog", {
+    name: "Remove this payment record?",
+  });
+  await correctionDialog.getByRole("button", { name: "Keep record" }).click();
+  await expect(removeAdvance).toBeVisible();
+  await removeAdvance.click();
+  await correctionDialog
+    .getByLabel("Reason for correction")
+    .fill("Duplicate entry");
+  await correctionDialog.getByRole("button", { name: "Remove record" }).click();
+  await expect(removeAdvance).toHaveCount(0);
 
   const pathaoPanel = page.getByRole("region", {
     name: "Pathao courier booking",
@@ -2213,6 +2236,63 @@ test("catalog operator configures a product through to storefront visibility", a
   await expect(invoiceTotal.nth(1)).toBeVisible();
 
   await page.goto("/admin");
+  const dashboardResponse = await page.request.get(
+    "/api/v1/dashboard/overview?range=30d",
+  );
+  expect(dashboardResponse.status()).toBe(200);
+  const dashboard = await dashboardResponse.json();
+  expect(dashboard.summary.codReconciledBdt).toBeGreaterThanOrEqual(
+    codAmountDueBdt,
+  );
+  const dashboardSummary = page.getByRole("region", {
+    name: "Business summary",
+  });
+  await expect(
+    page.getByText(/Reporting period:.*Bangladesh time/),
+  ).toBeVisible();
+  await expect(
+    dashboardSummary.getByText("Current queue · all orders"),
+  ).toBeVisible();
+  await expect(dashboardSummary).toContainText(
+    "Missing amounts are excluded; settlement unverified.",
+  );
+  const paymentsCard = dashboardSummary
+    .locator('[data-slot="card"]')
+    .filter({ hasText: "Net recorded payments" });
+  const net =
+    dashboard.summary.codReconciledBdt +
+    dashboard.summary.advanceReceivedBdt -
+    dashboard.summary.refundedBdt;
+  await expect(paymentsCard.locator('[data-slot="card-title"]')).toHaveText(
+    `৳${Number(net).toLocaleString("en-BD")}`,
+  );
+  await expect(
+    page.getByRole("columnheader", { name: "Ordered units" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(productName, { exact: true }).first(),
+  ).toBeVisible();
+  expect(dashboard.summary.ordersPlaced).toBeGreaterThan(0);
+  const ordersCard = dashboardSummary
+    .locator('[data-slot="card"]')
+    .filter({ hasText: "Orders placed" });
+  await expect(ordersCard.locator('[data-slot="card-title"]')).toHaveText(
+    Number(dashboard.summary.ordersPlaced).toLocaleString("en-BD"),
+  );
+  const needsActionCard = dashboardSummary
+    .locator('[data-slot="card"]')
+    .filter({ hasText: "Needs action" });
+  await expect(needsActionCard.locator('[data-slot="card-title"]')).toHaveText(
+    Number(dashboard.operations.awaitingStaffAction).toLocaleString("en-BD"),
+  );
+
+  await page.getByRole("link", { name: "Last 7 days" }).click();
+  await expect(page).toHaveURL(/\/admin\?range=7d$/);
+  await expect(page.getByRole("link", { name: "Last 7 days" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+
   await page.locator("summary[aria-label^='Account menu for']").click();
   await page.getByRole("button", { name: "Log out" }).click();
   await expect(page).toHaveURL(/\/account$/);
@@ -2234,7 +2314,7 @@ test("catalog operator configures a product through to storefront visibility", a
   const guestQuoteSection = page.getByRole("region", {
     name: "Delivery and quote",
   });
-  await chooseSelectOption(page, "District", "ঢাকা জেলা");
+  await chooseSelectOption(page, "District", /^ঢাকা জেলা/);
   await guestQuoteSection
     .getByRole("button", { name: "Get delivery quote" })
     .click();

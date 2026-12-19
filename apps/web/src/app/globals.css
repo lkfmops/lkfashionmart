@@ -152,4 +152,16 @@
   [data-slot="checkbox"] + input[aria-hidden="true"][type="checkbox"] {
     @apply sr-only;
   }
+
+  /* next/image sets these as style attributes, which strict CSP also blocks. */
+  img[data-nimg] {
+    color: transparent;
+  }
+
+  img[data-nimg="fill"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
 }
