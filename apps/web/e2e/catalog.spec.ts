@@ -331,7 +331,7 @@ test("staff manages reusable size guides and apparel products safely", async ({
     void dialog.accept();
   });
   await page.getByRole("button", { name: "Reload latest product" }).click();
-  await expect(page.getByLabel("Description", { exact: true })).toHaveValue(
+  await expect(page.getByLabel("Description", { exact: true })).toHaveText(
     "A test product used to verify the clothing catalog workflow.",
   );
   await page.unroute(staleProductPattern);
@@ -1173,4 +1173,120 @@ test("combo create form explains missing combo items instead of a raw count erro
   ).toBeVisible();
   await expect(page.getByText(/Too small/)).toHaveCount(0);
   await expect(page).toHaveURL(/\/admin\/catalog\/create$/);
+});
+
+test("staff format a product description with the rich-text editor", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.setTimeout(90_000);
+  await context.addCookies([
+    {
+      name: "lkfashionmart-e2e-role",
+      value: "staff",
+      url: baseURL!,
+      httpOnly: true,
+      sameSite: "Lax",
+    },
+  ]);
+  await page.goto("/admin/catalog/create");
+  await page
+    .getByLabel("Name", { exact: true })
+    .fill("LK Fashion Mart Editor Tee");
+  await page.locator("#product-slug").fill("lkfashionmart-editor-tee");
+  await chooseSelectOption(page, "Audience", "Unisex");
+  await page.getByRole("button", { name: "Add variant" }).click();
+  await variantField(page, 1, "SKU").fill("AA-EDITOR-BLK-M");
+  await variantField(page, 1, "Color").fill("Black");
+  await variantField(page, 1, "Size").fill("M");
+  await variantField(page, 1, "Selling price (BDT)").fill("1999");
+
+  const editor = page.getByRole("textbox", {
+    name: "Description",
+    exact: true,
+  });
+  const toolbar = page.getByRole("toolbar", { name: "Description formatting" });
+  await editor.click();
+  await page.keyboard.type("Soft everyday tee.");
+  await page.keyboard.press("Enter");
+  await toolbar.getByRole("button", { name: "Subheading" }).click();
+  await expect(
+    toolbar.getByRole("button", { name: "Subheading" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.type("Product details");
+  await page.keyboard.press("Enter");
+  await toolbar.getByRole("button", { name: "Bulleted list" }).click();
+  await page.keyboard.type("Fabric: ");
+  await page.keyboard.press("ControlOrMeta+b");
+  await page.keyboard.type("Cotton");
+  await page.keyboard.press("ControlOrMeta+b");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Fit: Regular");
+  await expect(toolbar).toContainText("59 / 5000");
+
+  const created = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/api/v1/catalog/products",
+  );
+  await page.getByRole("button", { name: "Create draft" }).click();
+  const body = (await created).postDataJSON() as {
+    description?: unknown;
+    descriptionDocument: unknown;
+  };
+  expect(body.description).toBeUndefined();
+  expect(body.descriptionDocument).toEqual({
+    type: "doc",
+    content: [
+      {
+        type: "paragraph",
+        content: [{ type: "text", text: "Soft everyday tee." }],
+      },
+      {
+        type: "heading",
+        attrs: { level: 3 },
+        content: [{ type: "text", text: "Product details" }],
+      },
+      {
+        type: "bulletList",
+        content: [
+          {
+            type: "listItem",
+            content: [
+              {
+                type: "paragraph",
+                content: [
+                  { type: "text", text: "Fabric: " },
+                  { type: "text", marks: [{ type: "bold" }], text: "Cotton" },
+                ],
+              },
+            ],
+          },
+          {
+            type: "listItem",
+            content: [
+              {
+                type: "paragraph",
+                content: [{ type: "text", text: "Fit: Regular" }],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  await expect(page).toHaveURL(/\/admin\/catalog$/);
+
+  await openProductEdit(page, "LK Fashion Mart Editor Tee");
+  const reopened = page.getByRole("textbox", {
+    name: "Description",
+    exact: true,
+  });
+  await expect(reopened.locator("h3")).toHaveText("Product details");
+  await expect(reopened.locator("li")).toHaveText([
+    "Fabric: Cotton",
+    "Fit: Regular",
+  ]);
+  await expect(reopened.locator("strong")).toHaveText("Cotton");
 });

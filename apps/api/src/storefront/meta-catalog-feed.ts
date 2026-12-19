@@ -2,6 +2,7 @@ import {
   CURRENCY,
   type CatalogPrice,
   type CatalogProductDetail,
+  productDescriptionText,
 } from "@lkfashionmart/contracts";
 
 // Field names and value formats follow Meta's catalog reference:
@@ -49,7 +50,11 @@ function toRows(
   const productUrl = new URL(`/shop/products/${product.slug}`, origin);
   const shared = {
     title: product.name,
-    description: collapseWhitespace(product.description ?? product.name),
+    description: collapseWhitespace(
+      (product.descriptionDocument &&
+        productDescriptionText(product.descriptionDocument)) ||
+        product.name,
+    ),
     condition: "new",
     brand,
   };

@@ -575,6 +575,13 @@
       "when": 1797078841294,
       "tag": "0081_order_payments_returns_and_address",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1797662177419,
+      "tag": "0082_product_description_document",
+      "breakpoints": true
     }
   ]
 }

@@ -461,3 +461,38 @@ test("storefront pages load without Content Security Policy violations", async (
   }
   expect(found).toEqual({});
 });
+
+test("product descriptions render as formatted text without raw markers", async ({
+  page,
+}) => {
+  // The combo fixture's description was saved as text with Markdown-style
+  // bold and bullets, as many live descriptions were before the editor.
+  await page.goto("/shop/products/e2e-combo");
+  const details = page.getByRole("region", { name: "Product details" });
+  await expect(details.getByRole("listitem")).toHaveText([
+    "Fabric: Cotton",
+    "Sizes: M, L",
+  ]);
+  await expect(details.locator("strong")).toHaveText([
+    "Product Details",
+    "Cotton",
+  ]);
+  await expect(details).not.toContainText("**");
+  // HTML in a description is shown as text, never parsed.
+  await expect(details).toContainText("<b>Shown as text</b>");
+  await expect(details.locator("b")).toHaveCount(0);
+
+  const structuredData = JSON.parse(
+    (await page
+      .locator('script[type="application/ld+json"]')
+      .first()
+      .textContent()) ?? "{}",
+  ) as { description?: string };
+  expect(structuredData.description).toBe(
+    "A combo fixture for storefront option preservation.\nProduct Details\nFabric: Cotton\nSizes: M, L\n<b>Shown as text</b>",
+  );
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+    "content",
+    /^A combo fixture for storefront option preservation\.\s+Product Details/,
+  );
+});

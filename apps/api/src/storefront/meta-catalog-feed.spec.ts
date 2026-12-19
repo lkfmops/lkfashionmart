@@ -31,6 +31,12 @@ function product(
     slug: "linen-shirt",
     name: "Linen Shirt",
     description: "Soft linen.",
+    descriptionDocument: {
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [{ type: "text", text: "Soft linen." }] },
+      ],
+    },
     audience: null,
     category: null,
     fit: null,
@@ -62,7 +68,36 @@ describe("buildMetaCatalogCsv", () => {
       [
         product({
           name: 'Shirt, "Classic"',
-          description: "Soft\n\nlinen.",
+          descriptionDocument: {
+            type: "doc",
+            content: [
+              {
+                type: "heading",
+                attrs: { level: 3 },
+                content: [{ type: "text", text: "Soft" }],
+              },
+              {
+                type: "bulletList",
+                content: [
+                  {
+                    type: "listItem",
+                    content: [
+                      {
+                        type: "paragraph",
+                        content: [
+                          {
+                            type: "text",
+                            text: "linen.",
+                            marks: [{ type: "bold" }],
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
           images: [
             image("00000000-0000-4000-8000-000000000401", null),
             image("00000000-0000-4000-8000-000000000402", saleVariantId),

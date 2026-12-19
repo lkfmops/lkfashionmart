@@ -4,13 +4,17 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { OutOfStockStatus } from "@/features/catalog/out-of-stock-status";
+import { ProductDescription } from "@/features/catalog/product-description";
 import { getPublishedProduct } from "@/features/catalog/catalog-queries";
 import {
   getStorefrontMetadataDefaults,
   getStorefrontShareImage,
 } from "@/features/storefront/storefront-metadata";
 import { getPublicStorefrontSettings } from "@/features/storefront/storefront-settings";
-import type { CatalogProductDetail } from "@lkfashionmart/contracts";
+import {
+  productDescriptionText,
+  type CatalogProductDetail,
+} from "@lkfashionmart/contracts";
 import { getStorefrontOrigin } from "@/lib/storefront-origin";
 import { ProductGallery } from "./product-gallery";
 import { ProductPurchase } from "./product-purchase";
@@ -42,8 +46,7 @@ export async function generateMetadata({
     };
   }
 
-  const description =
-    result.product.description?.trim() || defaults.description;
+  const description = plainDescription(result.product) || defaults.description;
   const productImage = result.product.images[0];
   const images = productImage
     ? [
@@ -255,7 +258,7 @@ export default async function ProductPage({
           </section>
         </div>
 
-        {(product.description ||
+        {(product.descriptionDocument ||
           product.fabricComposition ||
           product.careInstructions) && (
           <section
@@ -268,10 +271,8 @@ export default async function ProductPage({
             >
               Product details
             </h2>
-            {product.description && (
-              <p className="mt-3 whitespace-pre-wrap leading-7 text-secondary-foreground">
-                {product.description}
-              </p>
+            {product.descriptionDocument && (
+              <ProductDescription document={product.descriptionDocument} />
             )}
             {(product.fabricComposition || product.careInstructions) && (
               <dl className="mt-6 grid gap-5 sm:grid-cols-2">
@@ -339,7 +340,7 @@ function createProductGroupJsonLd(
       "@context": "https://schema.org",
       "@type": "Product",
       name: product.name,
-      description: product.description,
+      description: plainDescription(product),
       image: productImages,
       url: canonicalUrl,
       productID: product.id,
@@ -359,7 +360,7 @@ function createProductGroupJsonLd(
       "@context": "https://schema.org",
       "@type": "Product",
       name: product.name,
-      description: product.description,
+      description: plainDescription(product),
       image: productImages,
       url: canonicalUrl,
       ...(variant
@@ -383,7 +384,7 @@ function createProductGroupJsonLd(
     "@context": "https://schema.org",
     "@type": "ProductGroup",
     name: product.name,
-    description: product.description,
+    description: plainDescription(product),
     image: productImages,
     url: canonicalUrl,
     productGroupID: product.id,
@@ -405,7 +406,7 @@ function createProductGroupJsonLd(
       return {
         "@type": "Product",
         name: `${product.name} — ${variant.color} — ${variant.sizeLabel}`,
-        description: product.description,
+        description: plainDescription(product),
         image: images.map(({ detail }) =>
           new URL(detail.src, origin).toString(),
         ),
@@ -432,4 +433,11 @@ function singleQueryValue(
   value: string | string[] | undefined,
 ): string | undefined {
   return typeof value === "string" ? value : undefined;
+}
+
+/** Search snippets and structured data take the description as plain text. */
+function plainDescription(product: CatalogProductDetail) {
+  return product.descriptionDocument
+    ? productDescriptionText(product.descriptionDocument)
+    : undefined;
 }

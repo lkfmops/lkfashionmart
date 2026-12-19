@@ -58,6 +58,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
+import { ProductDescriptionEditor } from "./product-description-editor";
 import { ImageOff, Trash2 } from "lucide-react";
 import {
   Field,
@@ -848,20 +849,36 @@ export function CatalogManager({
                 </Field>
 
                 <Field>
-                  <FieldLabel htmlFor="product-description">
+                  <FieldLabel
+                    htmlFor="product-description"
+                    id="product-description-label"
+                  >
                     Description
                   </FieldLabel>
-                  <Textarea
-                    aria-describedby={
-                      errors.description
-                        ? "product-description-error"
-                        : undefined
-                    }
-                    aria-invalid={Boolean(errors.description)}
-                    className="min-h-24 resize-y bg-background px-3 py-2.5 text-base md:text-base"
-                    id="product-description"
-                    maxLength={5000}
-                    {...register("description")}
+                  <Controller
+                    control={control}
+                    name="descriptionDocument"
+                    render={({ field }) => (
+                      <ProductDescriptionEditor
+                        describedBy={
+                          errors.description
+                            ? "product-description-error"
+                            : undefined
+                        }
+                        id="product-description"
+                        invalid={Boolean(errors.description)}
+                        labelId="product-description-label"
+                        onBlur={field.onBlur}
+                        onChange={({ document, text }) => {
+                          field.onChange(document);
+                          setValue("description", text, {
+                            shouldDirty: true,
+                            shouldValidate: Boolean(errors.description),
+                          });
+                        }}
+                        value={field.value}
+                      />
+                    )}
                   />
                   {errors.description && (
                     <FieldError id="product-description-error">

@@ -1,0 +1,2 @@
+ALTER TABLE "catalog"."product" ADD COLUMN "description_document" jsonb;--> statement-breakpoint
+ALTER TABLE "catalog"."product" ADD CONSTRAINT "product_description_document_check" CHECK ("catalog"."product"."description_document" is null or (jsonb_typeof("catalog"."product"."description_document") = 'object' and "catalog"."product"."description_document" ->> 'type' = 'doc'));

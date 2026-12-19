@@ -27,7 +27,40 @@ import {
   MAX_LIST_OFFSET,
   MAX_LIST_PAGE_SIZE,
   getComboRegularPrice,
+  productDescriptionFromText,
+  productDescriptionText,
 } from "@lkfashionmart/contracts";
+
+/** As the API: a formatted description replaces the text, which becomes its plain text. */
+function descriptionFields(body, current) {
+  if (body.descriptionDocument !== undefined) {
+    const text = body.descriptionDocument
+      ? productDescriptionText(body.descriptionDocument)
+      : "";
+    return text
+      ? { description: text, descriptionDocument: body.descriptionDocument }
+      : { description: null, descriptionDocument: null };
+  }
+  if (body.description !== undefined) {
+    return { description: body.description, descriptionDocument: null };
+  }
+  return {
+    description: current?.description ?? null,
+    descriptionDocument: current?.descriptionDocument ?? null,
+  };
+}
+
+/** As the API: descriptions saved as text are converted on read. */
+function withDescriptionDocument(product) {
+  return {
+    ...product,
+    descriptionDocument:
+      product.descriptionDocument ??
+      (product.description
+        ? productDescriptionFromText(product.description)
+        : null),
+  };
+}
 
 const host = process.env.HOST ?? "127.0.0.1";
 const port = Number(process.env.PORT ?? 3181);
@@ -425,7 +458,8 @@ const comboFixtureProduct = {
   productType: "combo",
   slug: "e2e-combo",
   name: "E2E Color and Size Combo",
-  description: "A combo fixture for storefront option preservation.",
+  description:
+    "A combo fixture for storefront option preservation.\n\n**Product Details**\n- Fabric: **Cotton**\n- Sizes: M, L\n\n<b>Shown as text</b>",
   audience: "unisex",
   category: null,
   fit: null,
@@ -1845,7 +1879,7 @@ const server = createServer(async (request, response) => {
     url.pathname === "/api/v1/catalog/products/media-e2e-fixture" &&
     method === "GET"
   ) {
-    send(response, 200, mediaFixtureProduct);
+    send(response, 200, withDescriptionDocument(mediaFixtureProduct));
     return;
   }
 
@@ -1914,7 +1948,7 @@ const server = createServer(async (request, response) => {
       id: randomUUID(),
       slug,
       name: body.name,
-      description: body.description ?? null,
+      ...descriptionFields(body),
       audience: body.audience,
       category: body.categoryId
         ? categoryReference(categories.find(({ id }) => id === body.categoryId))
@@ -1951,7 +1985,7 @@ const server = createServer(async (request, response) => {
   );
   if (productPath && method === "GET") {
     if (decodeURIComponent(productPath[1]) === comboFixtureProduct.slug) {
-      send(response, 200, comboFixtureProduct);
+      send(response, 200, withDescriptionDocument(comboFixtureProduct));
       return;
     }
     const product = products.find(
@@ -2041,8 +2075,7 @@ const server = createServer(async (request, response) => {
       ...product,
       slug: body.slug ?? product.slug,
       name: body.name ?? product.name,
-      description:
-        body.description !== undefined ? body.description : product.description,
+      ...descriptionFields(body, product),
       audience: body.audience ?? product.audience,
       category: categoryId
         ? categoryReference(categories.find(({ id }) => id === categoryId))
@@ -2257,6 +2290,7 @@ function productDetail(product, management = false) {
     : null;
   return {
     ...summary(product),
+    descriptionDocument: withDescriptionDocument(product).descriptionDocument,
     ...(management ? { editRevision: product.editRevision } : {}),
     ...(management
       ? {}
@@ -2319,6 +2353,7 @@ function summary(product) {
   const fields = { ...product };
   delete fields.variants;
   delete fields.editRevision;
+  delete fields.descriptionDocument;
   const price =
     product.productType === "combo" && product.combo
       ? product.combo.price.amountBdt

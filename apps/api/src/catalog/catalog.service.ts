@@ -35,6 +35,10 @@ import {
   CatalogMediaDerivativesSchema,
   MAX_CATALOG_PRODUCT_MEDIA,
   CURRENCY,
+  productDescriptionFromText,
+  ProductDescriptionDocumentSchema,
+  productDescriptionText,
+  type ProductDescriptionDocument,
 } from "@lkfashionmart/contracts";
 import {
   invalidatePublishedFilterOptionsCache,
@@ -1264,13 +1268,14 @@ export class CatalogService {
             eq(catalogProductVariant.isActive, true),
           ),
         );
+      const descriptionChange = toDescriptionValues(input);
       const nextValues = {
         id: current.id,
         slug: input.slug ?? current.slug,
         name: input.name ?? current.name,
         description:
-          input.description !== undefined
-            ? input.description
+          descriptionChange.description !== undefined
+            ? descriptionChange.description
             : current.description,
         audience:
           input.audience !== undefined ? input.audience : current.audience,
@@ -1355,9 +1360,7 @@ export class CatalogService {
         const changes = {
           ...(input.slug !== undefined ? { slug: input.slug } : {}),
           ...(input.name !== undefined ? { name: input.name } : {}),
-          ...(input.description !== undefined
-            ? { description: input.description }
-            : {}),
+          ...descriptionChange,
           ...(input.audience !== undefined ? { audience: input.audience } : {}),
           ...(input.categoryId !== undefined
             ? { categoryId: input.categoryId }
@@ -2094,9 +2097,49 @@ async function loadProductDetail(
           : toCatalogPrice(variant.compareAtPriceBdt),
       isActive: variant.isActive,
     })),
+    descriptionDocument: toDescriptionDocument(product),
     sizeGuide,
     combo: combo ? limitComboAvailabilityForStorefront(combo) : null,
   };
+}
+
+/**
+ * A formatted description replaces the text one, which becomes its plain
+ * text. A text description on its own clears any formatted one.
+ */
+function toDescriptionValues(input: {
+  description?: string | null;
+  descriptionDocument?: unknown;
+}): {
+  description?: string | null;
+  descriptionDocument?: ProductDescriptionDocument | null;
+} {
+  if (input.descriptionDocument !== undefined) {
+    const document =
+      input.descriptionDocument === null
+        ? null
+        : ProductDescriptionDocumentSchema.parse(input.descriptionDocument);
+    const text = document ? productDescriptionText(document) : "";
+    return text
+      ? { description: text, descriptionDocument: document }
+      : { description: null, descriptionDocument: null };
+  }
+  if (input.description !== undefined) {
+    return { description: input.description, descriptionDocument: null };
+  }
+  return {};
+}
+
+/** Descriptions saved before the editor existed are converted on read. */
+function toDescriptionDocument(
+  product: typeof catalogProduct.$inferSelect,
+): ProductDescriptionDocument | null {
+  if (product.descriptionDocument) {
+    return product.descriptionDocument as ProductDescriptionDocument;
+  }
+  return product.description
+    ? productDescriptionFromText(product.description)
+    : null;
 }
 
 type CatalogProductPricing = {
@@ -2383,6 +2426,7 @@ function toProductPersistenceValues(input: CatalogProductCreateInput): {
   productType: "single" | "combo";
   name: string;
   description: string | null;
+  descriptionDocument: ProductDescriptionDocument | null;
   audience: "men" | "women" | "unisex";
   categoryId: string | null;
   fit: string | null;
@@ -2393,7 +2437,9 @@ function toProductPersistenceValues(input: CatalogProductCreateInput): {
   return {
     productType: input.productType ?? "single",
     name: input.name,
-    description: input.description ?? null,
+    description: null,
+    descriptionDocument: null,
+    ...toDescriptionValues(input),
     audience: input.audience,
     categoryId: input.categoryId ?? null,
     fit: input.fit ?? null,

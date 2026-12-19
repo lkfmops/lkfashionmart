@@ -164,7 +164,12 @@ export const catalogProduct = catalogSchema.table(
       .default("single"),
     slug: text("slug").notNull(),
     name: text("name").notNull(),
+    /** Plain text of the description, kept for search, feeds and checks. */
     description: text("description"),
+    /** The formatted description as Tiptap JSON; null for text-only rows. */
+    descriptionDocument: jsonb("description_document").$type<
+      Record<string, unknown>
+    >(),
     audience: text("audience").$type<"men" | "women" | "unisex">(),
     categoryId: uuid("category_id").references(() => catalogCategory.id, {
       onDelete: "restrict",
@@ -218,6 +223,10 @@ export const catalogProduct = catalogSchema.table(
       sql`${table.productType} in ('single', 'combo')`,
     ),
     check("product_edit_revision_check", sql`${table.editRevision} > 0`),
+    check(
+      "product_description_document_check",
+      sql`${table.descriptionDocument} is null or (jsonb_typeof(${table.descriptionDocument}) = 'object' and ${table.descriptionDocument} ->> 'type' = 'doc')`,
+    ),
     check(
       "product_create_command_fingerprint_check",
       sql`(${table.createCommandId} is null and ${table.createRequestFingerprint} is null) or (${table.createCommandId} is not null and ${table.createRequestFingerprint} ~ '^[0-9a-f]{64}$')`,

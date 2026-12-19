@@ -323,6 +323,113 @@ describe("catalog and security audit", () => {
       .where(eq(catalogProduct.id, created.body.id as string));
   });
 
+  it("stores formatted descriptions as validated Tiptap JSON with plain text alongside", async () => {
+    const created = await request(app.getHttpServer())
+      .post("/api/v1/catalog/products")
+      .set("Cookie", staff.cookie)
+      .set("Origin", origin)
+      .send({
+        slug: "formatted-description-product",
+        name: "Formatted description product",
+        description: "Soft cotton.\n\n**Details**\n- Fit: Regular",
+        audience: "unisex",
+        reason: "Create formatted description test product",
+      })
+      .expect(201);
+    productIdsToClean.add(created.body.id as string);
+
+    // A description saved as text is returned as a document too.
+    const legacy = await request(app.getHttpServer())
+      .get(`/api/v1/catalog/products/manage/${created.body.id}`)
+      .set("Cookie", staff.cookie)
+      .expect(200);
+    const legacyDetail = CatalogManagedProductDetailSchema.parse(legacy.body);
+    expect(
+      legacyDetail.descriptionDocument?.content?.map(({ type }) => type),
+    ).toEqual(["paragraph", "paragraph", "bulletList"]);
+
+    const document = {
+      type: "doc",
+      content: [
+        {
+          type: "heading",
+          attrs: { level: 3 },
+          content: [{ type: "text", text: "Details" }],
+        },
+        {
+          type: "bulletList",
+          content: [
+            {
+              type: "listItem",
+              content: [
+                {
+                  type: "paragraph",
+                  content: [
+                    { type: "text", text: "Fabric: " },
+                    { type: "text", text: "Cotton", marks: [{ type: "bold" }] },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    await request(app.getHttpServer())
+      .patch(`/api/v1/catalog/products/${created.body.id}`)
+      .set("Cookie", staff.cookie)
+      .set("Origin", origin)
+      .set("If-Match", legacy.headers.etag!)
+      .send({ descriptionDocument: document, reason: "Format description" })
+      .expect(200);
+
+    const [stored] = await database.db
+      .select({
+        description: catalogProduct.description,
+        descriptionDocument: catalogProduct.descriptionDocument,
+      })
+      .from(catalogProduct)
+      .where(eq(catalogProduct.id, created.body.id as string));
+    expect(stored).toEqual({
+      description: "Details\nFabric: Cotton",
+      descriptionDocument: document,
+    });
+
+    const latest = await request(app.getHttpServer())
+      .get(`/api/v1/catalog/products/manage/${created.body.id}`)
+      .set("Cookie", staff.cookie)
+      .expect(200);
+    for (const unsupported of [
+      { type: "doc", content: [{ type: "blockquote", content: [] }] },
+      {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              {
+                type: "text",
+                text: "x",
+                marks: [
+                  { type: "link", attrs: { href: "javascript:alert(1)" } },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      "<p>html</p>",
+    ]) {
+      await request(app.getHttpServer())
+        .patch(`/api/v1/catalog/products/${created.body.id}`)
+        .set("Cookie", staff.cookie)
+        .set("Origin", origin)
+        .set("If-Match", latest.headers.etag!)
+        .send({ descriptionDocument: unsupported, reason: "Unsupported" })
+        .expect(400);
+    }
+  });
+
   it("protects drafts, audits catalog changes, and exposes audit only to superadmins", async () => {
     await request(app.getHttpServer())
       .post("/api/auth/sign-in/email")

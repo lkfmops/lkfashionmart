@@ -18,6 +18,7 @@ import {
 } from "./media.js";
 import { CatalogComboSchema } from "./combos.js";
 import { CatalogSearchQuerySchema } from "./search.js";
+import { ProductDescriptionDocumentSchema } from "./product-description.js";
 export { MAX_CATALOG_SEARCH_LENGTH } from "./search.js";
 
 export const CatalogAudienceSchema = z.enum(["men", "women", "unisex"]);
@@ -133,6 +134,8 @@ export type CatalogPublishedProductListItem = z.infer<
 >;
 
 export const CatalogProductDetailSchema = CatalogPublishedProductSchema.extend({
+  /** The formatted description; `description` holds its plain text. */
+  descriptionDocument: ProductDescriptionDocumentSchema.nullable(),
   images: CatalogProductDetailImageSchema.array().max(12),
   variants: CatalogProductVariantSchema.array(),
   sizeGuide: CatalogSizeGuideSchema.nullable(),
@@ -141,6 +144,7 @@ export const CatalogProductDetailSchema = CatalogPublishedProductSchema.extend({
 export type CatalogProductDetail = z.infer<typeof CatalogProductDetailSchema>;
 
 export const CatalogManagedProductDetailSchema = CatalogProductSchema.extend({
+  descriptionDocument: ProductDescriptionDocumentSchema.nullable(),
   editRevision: z.number().int().positive(),
   variants: CatalogManagedProductVariantSchema.array(),
   sizeGuide: CatalogSizeGuideSchema.nullable(),
@@ -155,6 +159,11 @@ const CatalogProductFieldsSchema = z.strictObject({
   slug: CatalogProductSlugSchema.optional(),
   name: z.string().trim().min(1).max(160),
   description: z.string().trim().max(5000).nullable().optional(),
+  /**
+   * The formatted description. When given, it replaces `description`, which
+   * the API sets to the document's plain text.
+   */
+  descriptionDocument: ProductDescriptionDocumentSchema.nullable().optional(),
   audience: CatalogAudienceSchema,
   categoryId: z.uuid().nullable().optional(),
   fit: z.string().trim().min(1).max(80).nullable().optional(),

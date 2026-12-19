@@ -6,6 +6,7 @@ import {
   CatalogProductUpdateSchema,
   MAX_COMBO_COMPONENTS,
   type CatalogManagedProductDetail,
+  type ProductDescriptionDocument,
   type CatalogProductCreateInput,
   type CatalogProductUpdateInput,
   type CatalogComboConfigurationInput,
@@ -30,7 +31,10 @@ export interface ProductForm {
   productType: "single" | "combo";
   slug: string;
   name: string;
+  /** Plain text of the editor, used to check the description is not empty. */
   description: string;
+  /** The editor's Tiptap JSON, which is what is saved. */
+  descriptionDocument: ProductDescriptionDocument | null;
   audience: Audience;
   categoryId: string;
   fit: string;
@@ -52,6 +56,7 @@ export const blankProductForm: ProductForm = {
   slug: "",
   name: "",
   description: "",
+  descriptionDocument: null,
   audience: "",
   categoryId: "",
   fit: "",
@@ -126,7 +131,9 @@ function prepareProductSubmission(
       : undefined;
   const fields = {
     name: form.name.trim(),
-    description: form.description.trim() || null,
+    descriptionDocument: form.description.trim()
+      ? form.descriptionDocument
+      : null,
     categoryId: form.categoryId || null,
     fit: form.fit.trim() || null,
     fabricComposition: form.fabricComposition.trim() || null,
@@ -232,6 +239,7 @@ export const productFormSchema = z
     slug: z.string(),
     name: z.string(),
     description: z.string(),
+    descriptionDocument: z.custom<ProductDescriptionDocument | null>(),
     audience: z.union([z.literal(""), CatalogAudienceSchema]),
     categoryId: z.string(),
     fit: z.string(),
@@ -484,6 +492,7 @@ export function toProductFormState(
     slug: product.slug,
     name: product.name,
     description: product.description ?? "",
+    descriptionDocument: product.descriptionDocument,
     audience: product.audience ?? "",
     categoryId: product.category?.id ?? "",
     fit: product.fit ?? "",

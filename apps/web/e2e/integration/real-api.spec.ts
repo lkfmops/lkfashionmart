@@ -1935,7 +1935,15 @@ test("catalog operator configures a product through to storefront visibility", a
   await expect(page).toHaveURL(`/orders/${customerOrderId}`);
   await expect(page.getByTestId("order-reference")).toHaveText(orderReference);
   expect(orderReadsAfterReplay).toBeLessThanOrEqual(2);
-  await expect.poll(() => ecommerceEventCount(page, "purchase")).toBe(1);
+  // The purchase was reported when the order was placed; replaying checkout
+  // recovers the same order without reporting it again.
+  expect(
+    await page.evaluate(
+      () => localStorage.getItem("lkfashionmart.analytics.purchases") ?? "",
+    ),
+  ).toContain(customerOrderId);
+  await page.waitForLoadState("networkidle");
+  expect(await ecommerceEventCount(page, "purchase")).toBe(0);
   const managementListResponse = await page.request.get(
     "/api/v1/orders/manage?limit=50&offset=0",
   );
