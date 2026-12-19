@@ -211,7 +211,13 @@ const deliveredOrder = {
   amountPayableBdt: 1620,
   codAmountDueBdt: 1120,
   comboGroups: [],
+  channel: "website",
+  utmSource: null,
+  utmMedium: null,
+  utmCampaign: null,
   cancellationReason: null,
+  holdReasonCode: null,
+  confirmedAt: null,
   cancelledAt: null,
   address: {
     recipientName: "E2E Delivered Customer",

@@ -769,7 +769,13 @@ async function openOrderItemsEditor(page: Page) {
         selections,
       },
     ],
+    channel: "website",
+    utmSource: null,
+    utmMedium: null,
+    utmCampaign: null,
     cancellationReason: null,
+    holdReasonCode: null,
+    confirmedAt: null,
     cancelledAt: null,
     address: {
       recipientName: "E2E Order Customer",
