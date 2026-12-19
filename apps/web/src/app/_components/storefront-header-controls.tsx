@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
+import { cn } from "cn";
 import { Menu, Phone, Search, Truck, UserRound } from "lucide-react";
 import type {
   CatalogCategoryOption,
@@ -128,6 +129,16 @@ export function StorefrontHeaderControls({
       </Sheet>
 
       <div className="col-start-3 row-start-1 flex items-center justify-self-end gap-1 lg:gap-3">
+        <Link
+          className={cn(
+            buttonVariants({ variant: "ghost" }),
+            "hidden h-11 gap-2 px-3 xl:inline-flex",
+          )}
+          href="/track-order"
+        >
+          <Truck aria-hidden="true" className="size-5" />
+          Track My Order
+        </Link>
         <Button
           aria-controls="storefront-search"
           aria-expanded={searchOpen}

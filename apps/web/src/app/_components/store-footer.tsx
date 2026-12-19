@@ -121,7 +121,7 @@ export async function StoreFooter() {
             improve it. By using this site, you agree that we and Microsoft can
             collect and use this data. See our{" "}
             <StorefrontLink
-              className="text-foreground underline-offset-4 hover:underline"
+              className="text-foreground underline underline-offset-4"
               href="/privacy-policy"
             >
               Privacy Policy

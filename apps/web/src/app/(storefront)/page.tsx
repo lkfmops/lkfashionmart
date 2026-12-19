@@ -78,9 +78,12 @@ export default async function Home({
   // No audience selected means all audiences, so men's and women's arrivals
   // are not hidden on a first visit.
   const audience = audienceResult?.success ? audienceResult.data : undefined;
+  const settings = await getPublicStorefrontSettings();
 
   return (
     <>
+      {/* The hero is a managed image, so the page heading is given here. */}
+      <h1 className="sr-only">{settings.siteName}</h1>
       <div className="relative isolate overflow-hidden">
         <Suspense fallback={null}>
           <StorefrontHero />
