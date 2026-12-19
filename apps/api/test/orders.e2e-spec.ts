@@ -1581,6 +1581,7 @@ describe("COD Orders and checkout", () => {
     }
     const manualInput = {
       customerId: null,
+      channel: "whatsapp",
       address: checkoutBody(randomUUID()).address,
       lines: [{ variantId, quantity: 1 }],
       combos: [],
@@ -1823,6 +1824,7 @@ describe("COD Orders and checkout", () => {
     });
     const input = {
       customerId: customer.id,
+      channel: "whatsapp",
       address: checkoutBody(randomUUID()).address,
       lines: [{ variantId, quantity: 1 }],
       combos: [],
@@ -1925,6 +1927,7 @@ describe("COD Orders and checkout", () => {
     const variantId = await createVariant(1);
     const input = {
       customerId: null,
+      channel: "whatsapp",
       address: checkoutBody(randomUUID()).address,
       lines: [{ variantId, quantity: 1 }],
       combos: [],
@@ -1947,6 +1950,7 @@ describe("COD Orders and checkout", () => {
     const combo = await createComboFixture(2, 3, "mix_sizes_and_colors");
     const input = {
       customerId: null,
+      channel: "whatsapp",
       address: checkoutBody(randomUUID()).address,
       lines: [],
       combos: [
@@ -2012,6 +2016,7 @@ describe("COD Orders and checkout", () => {
     const variantId = await createVariant(5, 1000);
     const input = {
       customerId: null,
+      channel: "whatsapp",
       address: checkoutBody(randomUUID()).address,
       lines: [{ variantId, quantity: 2 }],
       combos: [],
@@ -2079,6 +2084,7 @@ describe("COD Orders and checkout", () => {
   ): Promise<string> {
     const input = {
       customerId: null,
+      channel: "whatsapp",
       address: checkoutBody(randomUUID()).address,
       lines: [],
       combos: [
@@ -3497,6 +3503,7 @@ describe("COD Orders and checkout", () => {
     const guestCookie = await prepareGuestCheckout(cart.cookie, key);
     const manualInput = {
       customerId: null,
+      channel: "whatsapp",
       address: checkoutBody(randomUUID()).address,
       lines: [{ variantId, quantity: 1 }],
       combos: [],
@@ -4244,13 +4251,14 @@ describe("COD Orders and checkout", () => {
       .set("Cookie", staff.cookie)
       .send({
         status: "cancelled",
+        reasonCode: "C2",
         reason: "Courier does not cover area",
       })
       .expect(200)
       .expect(({ body }) => {
         expect(body.status).toBe("cancelled");
         expect(body.fulfillmentStatus).toBe("cancelled");
-        expect(body.cancellationReason).toBe("staff_cancelled");
+        expect(body.cancellationReason).toBe("C2");
         expect(body.cancelledAt).toBeTruthy();
       });
     expect((await stockFor(variantId)).quantityReserved).toBe(0);
@@ -4264,7 +4272,7 @@ describe("COD Orders and checkout", () => {
       .patch(statusUrl)
       .set("Origin", origin)
       .set("Cookie", customer.cookie)
-      .send({ status: "on_hold" })
+      .send({ status: "on_hold", reasonCode: "H1" })
       .expect(403);
 
     await request(app.getHttpServer())
@@ -4278,7 +4286,11 @@ describe("COD Orders and checkout", () => {
       .patch(statusUrl)
       .set("Origin", origin)
       .set("Cookie", staff.cookie)
-      .send({ status: "on_hold", reason: "Customer asked us to call tomorrow" })
+      .send({
+        status: "on_hold",
+        reasonCode: "H1",
+        reason: "Customer asked us to call tomorrow",
+      })
       .expect(200);
     expect(heldPending.body).toMatchObject({
       status: "on_hold",
@@ -4303,6 +4315,7 @@ describe("COD Orders and checkout", () => {
       .set("Cookie", staff.cookie)
       .send({
         status: "on_hold",
+        reasonCode: "H1",
         reason: "Customer asked us to pause dispatch",
       })
       .expect(200);
@@ -4751,7 +4764,7 @@ describe("COD Orders and checkout", () => {
         .patch(`${API_V1_BASE_PATH}/orders/manage/${fixture.id}/status`)
         .set("Origin", origin)
         .set("Cookie", staff.cookie)
-        .send({ status: "on_hold" })
+        .send({ status: "on_hold", reasonCode: "H1" })
         .expect(200);
     }
 
@@ -5089,6 +5102,7 @@ describe("COD Orders and checkout", () => {
       .set("Cookie", staff.cookie)
       .send({
         status: "cancelled",
+        reasonCode: "C2",
         reason: "Customer confirmed cancellation by phone",
       })
       .expect(200);
@@ -5096,7 +5110,7 @@ describe("COD Orders and checkout", () => {
     expect(response.body).toMatchObject({
       status: "cancelled",
       fulfillmentStatus: "cancelled",
-      cancellationReason: "staff_cancelled",
+      cancellationReason: "C2",
     });
     expect((await stockFor(fixture.variantId)).quantityReserved).toBe(0);
     const [reservation] = await database.db
@@ -5569,7 +5583,12 @@ describe("COD Orders and checkout", () => {
         .patch(`${API_V1_BASE_PATH}/orders/manage/${fixture.id}/status`)
         .set("Origin", origin)
         .set("Cookie", staff.cookie)
-        .send({ status, reason: "Customer asked for this" })
+        .send({
+          status,
+          ...(status === "on_hold" ? { reasonCode: "H1" } : {}),
+          ...(status === "cancelled" ? { reasonCode: "C2" } : {}),
+          reason: "Customer asked for this",
+        })
         .expect(200);
     await setStatus("on_hold");
     const held = await managedOrder(fixture.id);
@@ -5795,6 +5814,7 @@ describe("COD Orders and checkout", () => {
   function staffOrderInput(variantId: string) {
     return {
       customerId: null,
+      channel: "whatsapp",
       address: checkoutBody(randomUUID()).address,
       lines: [{ variantId, quantity: 1 }],
       combos: [],
@@ -6119,6 +6139,7 @@ describe("COD Orders and checkout", () => {
     const variantId = await createVariant(3, 1000);
     const input = {
       customerId: null,
+      channel: "whatsapp",
       address: checkoutBody(randomUUID()).address,
       lines: [{ variantId, quantity: 1 }],
       combos: [],
@@ -6661,7 +6682,11 @@ describe("COD Orders and checkout", () => {
       .patch(`${API_V1_BASE_PATH}/orders/manage/${fixture.id}/status`)
       .set("Origin", origin)
       .set("Cookie", staff.cookie)
-      .send({ status: "cancelled", reason: "Customer cancelled before pickup" })
+      .send({
+        status: "cancelled",
+        reasonCode: "C2",
+        reason: "Customer cancelled before pickup",
+      })
       .expect(200);
     expect(cancelledOrder.body.status).toBe("cancelled");
     expect((await stockFor(fixture.variantId)).quantityReserved).toBe(0);
@@ -6856,7 +6881,11 @@ describe("COD Orders and checkout", () => {
       .patch(`${API_V1_BASE_PATH}/orders/manage/${fixture.id}/status`)
       .set("Origin", origin)
       .set("Cookie", staff.cookie)
-      .send({ status: "cancelled", reason: "Customer requested cancellation" })
+      .send({
+        status: "cancelled",
+        reasonCode: "C2",
+        reason: "Customer requested cancellation",
+      })
       .expect(409);
 
     const management = await request(app.getHttpServer())
@@ -8418,6 +8447,7 @@ describe("COD Orders and checkout", () => {
         .set("Cookie", staff.cookie)
         .send({
           status: "cancelled",
+          reasonCode: "C2",
           reason: "Destination not served",
         }),
       dispatchOrder(cancelledFixture.id, staff.cookie),
@@ -8544,7 +8574,11 @@ describe("COD Orders and checkout", () => {
       .patch(`${API_V1_BASE_PATH}/orders/manage/${cancelled.id}/status`)
       .set("Origin", origin)
       .set("Cookie", staff.cookie)
-      .send({ status: "cancelled", reason: "Customer changed their mind" })
+      .send({
+        status: "cancelled",
+        reasonCode: "C2",
+        reason: "Customer changed their mind",
+      })
       .expect(200);
     expect(await ordersToday()).toBe(before + 2);
     expect((await dashboard.getOverview("7d")).daily.at(-1)?.ordersPlaced).toBe(
@@ -8606,7 +8640,11 @@ describe("COD Orders and checkout", () => {
       .patch(`${API_V1_BASE_PATH}/orders/manage/${fixture.id}/status`)
       .set("Origin", origin)
       .set("Cookie", staff.cookie)
-      .send({ status: "on_hold", reason: "Customer asked to wait" })
+      .send({
+        status: "on_hold",
+        reasonCode: "H1",
+        reason: "Customer asked to wait",
+      })
       .expect(200);
     expect(await awaitingBooking()).toBe(before);
   });
