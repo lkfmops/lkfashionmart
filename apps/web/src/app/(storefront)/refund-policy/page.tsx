@@ -5,6 +5,7 @@ import {
   LegalPage,
   LegalSection,
 } from "@/features/legal/legal-page";
+import { RETURN_REQUEST_WINDOW_DAYS } from "@/features/legal/store-policy";
 import { getPublicStorefrontSettings } from "@/features/storefront/storefront-settings";
 
 export const metadata: Metadata = {
@@ -31,8 +32,8 @@ export default async function RefundPolicyPage() {
       <LegalSection title="Returns and exchanges">
         <ul>
           <li>
-            Contact us within <strong>3 days</strong> of receiving your parcel
-            to request a return or exchange.
+            Contact us within <strong>{RETURN_REQUEST_WINDOW_DAYS} days</strong>{" "}
+            of receiving your parcel to request a return or exchange.
           </li>
           <li>
             Items must be unused and unwashed, with their original tags and

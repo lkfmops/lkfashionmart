@@ -287,6 +287,41 @@ function sameOption(left: string, right: string): boolean {
   );
 }
 
+/** Most colors a combo summary lists; product cards show only a few. */
+export const MAX_COMBO_SUMMARY_COLORS = 24;
+
+/**
+ * What a product card says about a combo so similar sets can be told apart:
+ * how many items it holds, how shoppers choose them, and its colors. A fixed
+ * combo lists its fixed colors; a flexible combo lists the colors with stock.
+ */
+export const CatalogComboSummarySchema = z.strictObject({
+  selectionMode: CatalogComboSelectionModeSchema,
+  itemCount: z.number().int().min(2).max(MAX_COMBO_COMPONENTS),
+  colors: z.array(z.string().min(1).max(80)).max(MAX_COMBO_SUMMARY_COLORS),
+});
+export type CatalogComboSummary = z.infer<typeof CatalogComboSummarySchema>;
+
+export function summarizeCatalogCombo(
+  combo: CatalogCombo,
+): CatalogComboSummary {
+  const colors =
+    combo.selectionMode === "fixed_combo"
+      ? combo.components.flatMap(({ fixedColor }) =>
+          fixedColor ? [fixedColor] : [],
+        )
+      : combo.components.flatMap(({ variants }) =>
+          variants.filter(({ inStock }) => inStock).map(({ color }) => color),
+        );
+  return {
+    selectionMode: combo.selectionMode,
+    itemCount: combo.itemCount,
+    colors: uniqueOptions(colors.map((color) => color.trim()))
+      .filter(Boolean)
+      .slice(0, MAX_COMBO_SUMMARY_COLORS),
+  };
+}
+
 export const CatalogComboManageSchema = CatalogComboSchema.extend({
   productRevision: z.number().int().positive(),
 });

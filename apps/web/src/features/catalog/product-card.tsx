@@ -2,8 +2,8 @@ import Link from "next/link";
 import { ImageOff } from "lucide-react";
 import type { CatalogPublishedProductListItem } from "@lkfashionmart/contracts";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
-import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ComboCardSummary } from "@/features/catalog/combo-card-summary";
 import { ProductCardImage } from "@/features/catalog/product-card-image";
 import { ProductLinkStatus } from "@/features/catalog/navigation-status";
 import { ProductPrice } from "@/features/catalog/product-price";
@@ -92,9 +92,7 @@ export function ProductCard({
             {product.name}
           </Heading>
           {product.productType === "combo" && (
-            <Badge className="mt-2" variant="outline">
-              Combo
-            </Badge>
+            <ComboCardSummary summary={product.comboSummary} />
           )}
           {product.matchedVariantPrice && (
             <p className="mt-1">

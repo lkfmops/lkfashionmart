@@ -43,6 +43,10 @@ import {
 } from "@/features/analytics/gtm-ecommerce";
 import { claimPurchaseReport } from "@/features/analytics/purchase-ledger";
 import {
+  REFUND_POLICY_HREF,
+  RETURN_REQUEST_WINDOW_DAYS,
+} from "@/features/legal/store-policy";
+import {
   createCodOrder,
   OrderRequestError,
   resumeCodOrder,
@@ -841,6 +845,17 @@ function CheckoutOrderSummary({
         </p>
       )}
       <p className="mt-4 text-xs leading-5 text-muted-foreground">
+        We call you to confirm your order before it goes to the courier. Returns
+        and exchanges can be requested within {RETURN_REQUEST_WINDOW_DAYS} days
+        of receiving your parcel.{" "}
+        <Link
+          className="underline underline-offset-4 hover:text-foreground"
+          href={REFUND_POLICY_HREF}
+        >
+          Refund Policy
+        </Link>
+      </p>
+      <p className="mt-2 text-xs leading-5 text-muted-foreground">
         We save the details you enter here so our team can call you to help
         complete your order, even if you don&apos;t place it. Unfinished
         checkout details are deleted after 7 days.{" "}

@@ -132,6 +132,13 @@ export function CatalogMediaManager({
     (upload) => upload.draft !== undefined,
   );
   const activeVariants = variants.filter((variant) => variant.isActive);
+  // As the storefront: the first ready image, unless its color is inactive.
+  const storefrontLeadId = media.find(
+    (item) =>
+      item.status === "ready" &&
+      (item.variantId === null ||
+        activeVariants.some(({ id }) => id === item.variantId)),
+  )?.id;
 
   const loadMedia = useCallback(async () => {
     setIsLoading(true);
@@ -447,7 +454,10 @@ export function CatalogMediaManager({
         </CardTitle>
         <CardDescription>
           Originals stay private. Published images appear in the storefront;
-          drag to reorder.
+          drag to reorder. The first image leads the product card, product page
+          and link previews, and the second shows when a shopper hovers a card.
+          Lead with a photo of the item being worn, or a close-up, when you have
+          one.
         </CardDescription>
         <CardAction className="flex flex-wrap items-center gap-2">
           <Badge
@@ -685,6 +695,9 @@ export function CatalogMediaManager({
                     <div className="flex min-w-0 items-center gap-2">
                       {handle}
                       <h4 className="font-medium">Image {index + 1}</h4>
+                      {item.id === storefrontLeadId && (
+                        <Badge variant="secondary">Storefront lead</Badge>
+                      )}
                       {item.status !== "ready" && (
                         <Badge
                           className={mediaStatusClassName(item.status)}

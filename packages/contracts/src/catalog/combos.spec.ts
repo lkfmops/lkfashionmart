@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { getComboRegularPrice, type CatalogCombo } from "./combos.js";
+import {
+  CatalogComboSummarySchema,
+  getComboRegularPrice,
+  summarizeCatalogCombo,
+  type CatalogCombo,
+} from "./combos.js";
 
 function variant(
   variantId: string,
@@ -175,5 +180,67 @@ describe("getComboRegularPrice", () => {
     });
 
     expect(getComboRegularPrice(fixedCombo)).toEqual({ amountBdt: 800 });
+  });
+});
+
+function component(
+  index: number,
+  fixedColor: string | null,
+  variants: CatalogCombo["components"][number]["variants"],
+): CatalogCombo["components"][number] {
+  return {
+    id: `00000000-0000-4000-8000-00000000000${index}`,
+    productId: `00000000-0000-4000-8000-00000000010${index}`,
+    productName: `Source ${index}`,
+    fixedColor,
+    variants,
+  };
+}
+
+describe("summarizeCatalogCombo", () => {
+  it("lists a fixed combo's fixed colors once each, in order", () => {
+    const summary = summarizeCatalogCombo(
+      combo({
+        selectionMode: "fixed_combo",
+        itemCount: 3,
+        components: [
+          component(1, "Navy", [variant("a", { color: "Navy", price: 1 })]),
+          component(2, "Black", [variant("b", { color: "Black", price: 1 })]),
+          component(3, " navy", [variant("c", { color: "Navy", price: 1 })]),
+        ],
+      }),
+    );
+
+    expect(summary).toEqual({
+      selectionMode: "fixed_combo",
+      itemCount: 3,
+      colors: ["Navy", "Black"],
+    });
+    expect(CatalogComboSummarySchema.parse(summary)).toEqual(summary);
+  });
+
+  it("lists only the colors a flexible combo has in stock", () => {
+    const summary = summarizeCatalogCombo(
+      combo({
+        selectionMode: "mix_colors_one_size",
+        itemCount: 2,
+        components: [
+          component(1, null, [
+            variant("a", { color: "White", price: 1 }),
+            variant("b", { color: "Olive", price: 1, availableQuantity: 0 }),
+          ]),
+          component(2, null, [
+            variant("c", { color: "white", sizeLabel: "L", price: 1 }),
+            variant("d", { color: "Maroon", price: 1 }),
+          ]),
+        ],
+      }),
+    );
+
+    expect(summary).toEqual({
+      selectionMode: "mix_colors_one_size",
+      itemCount: 2,
+      colors: ["White", "Maroon"],
+    });
   });
 });

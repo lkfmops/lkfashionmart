@@ -27,6 +27,7 @@ import {
   MAX_LIST_OFFSET,
   MAX_LIST_PAGE_SIZE,
   getComboRegularPrice,
+  summarizeCatalogCombo,
   productDescriptionFromText,
   productDescriptionText,
 } from "@lkfashionmart/contracts";
@@ -601,6 +602,110 @@ const comboFixtureProduct = {
 comboFixtureProduct.compareAtPrice = getComboRegularPrice(
   comboFixtureProduct.combo,
 );
+
+let heroBannerAssetsPromise = null;
+
+/** Real WebP images in common banner shapes, made once on first use. */
+function heroBannerAssets() {
+  heroBannerAssetsPromise ??= (async () => {
+    const { default: sharp } = await import("sharp");
+    const make = async (id, width, height) => {
+      const bytes = await sharp({
+        create: { width, height, channels: 3, background: "#7b2220" },
+      })
+        .webp()
+        .toBuffer();
+      const sha256 = createHash("sha256").update(bytes).digest("hex");
+      return {
+        bytes,
+        public: {
+          id,
+          src: `/api/v1/storefront/banner-assets/${id}/${sha256}.webp`,
+          width,
+          height,
+          createdAt: "2026-11-01T00:00:00.000Z",
+        },
+      };
+    };
+    return {
+      desktop: await make("00000000-0000-4000-b000-000000000001", 1600, 900),
+      mobile: await make("00000000-0000-4000-b000-000000000002", 864, 1080),
+    };
+  })();
+  return heroBannerAssetsPromise;
+}
+
+/** Three similarly named combos that differ only in their configuration. */
+function gridComboFixtures() {
+  let nextId = 0;
+  const id = () =>
+    `00000000-0000-4000-a000-${String(++nextId).padStart(12, "0")}`;
+  const option = (color, inStock = true, sizeLabel = "M") => ({
+    variantId: id(),
+    color,
+    sizeLabel,
+    price: { amountBdt: 700 },
+    compareAtPrice: null,
+    inStock,
+    availableQuantity: inStock ? 5 : 0,
+  });
+  const component = (productName, fixedColor, variants) => ({
+    id: id(),
+    productId: id(),
+    productName,
+    fixedColor,
+    variants,
+  });
+  const combos = [
+    {
+      selectionMode: "fixed_combo",
+      itemCount: 3,
+      components: [
+        component("Classic Polo", "Navy", [option("Navy")]),
+        component("Classic Polo", "Black", [option("Black")]),
+        component("Classic Polo", "White", [option("White")]),
+      ],
+    },
+    {
+      selectionMode: "mix_colors_one_size",
+      itemCount: 2,
+      components: [
+        component("Classic Polo", null, [
+          option("White"),
+          option("Maroon"),
+          option("Olive", false),
+        ]),
+      ],
+    },
+    {
+      selectionMode: "mix_sizes_and_colors",
+      itemCount: 4,
+      components: [
+        component("Classic Polo", null, [
+          option("Navy"),
+          option("Black", true, "L"),
+          option("White"),
+          option("Maroon"),
+          option("Grey", true, "XL"),
+        ]),
+      ],
+    },
+  ];
+  return combos.map((combo, index) => ({
+    ...comboFixtureProduct,
+    id: id(),
+    slug: `classic-polo-combo-${index + 1}`,
+    name: `Classic Polo Combo ${index + 1}`,
+    category: null,
+    createdAt: `2026-11-0${index + 1}T00:00:00.000Z`,
+    combo: {
+      price: { amountBdt: 1800 },
+      compareAtPrice: null,
+      revision: 1,
+      ...combo,
+    },
+  }));
+}
 let storefrontCart = {
   schemaVersion: 1,
   currency: "BDT",
@@ -777,6 +882,10 @@ const server = createServer(async (request, response) => {
             };
           })
         : null;
+    // ?combos=1 adds three similar combos, one per selection mode.
+    if (gridProducts && url.searchParams.get("combos") === "1") {
+      gridProducts.push(...gridComboFixtures());
+    }
     send(response, 200, { count: gridProducts?.length ?? 0 });
     return;
   }
@@ -800,6 +909,43 @@ const server = createServer(async (request, response) => {
     return;
   }
   await holdApiResponse(url.pathname);
+  // Like a live store, the homepage has a full-width hero: 16:9 on desktop and
+  // 4:5 on phones. It is always published, because the web app caches banners.
+  if (
+    url.pathname === "/api/v1/storefront/banners/home_hero" &&
+    method === "GET"
+  ) {
+    const assets = await heroBannerAssets();
+    send(response, 200, {
+      placement: "home_hero",
+      banners: [
+        {
+          desktop: assets.desktop.public,
+          mobile: assets.mobile.public,
+          altText: "Seasonal collection",
+          href: null,
+        },
+      ],
+    });
+    return;
+  }
+  if (
+    url.pathname.startsWith("/api/v1/storefront/banner-assets/") &&
+    method === "GET"
+  ) {
+    const assets = await heroBannerAssets();
+    const asset = [assets.desktop, assets.mobile].find(
+      ({ public: { src } }) => src === url.pathname,
+    );
+    if (asset) {
+      response.writeHead(200, {
+        "Content-Type": "image/webp",
+        "Content-Length": asset.bytes.length,
+      });
+      response.end(asset.bytes);
+      return;
+    }
+  }
   if (url.pathname === "/api/health/ready") {
     send(response, 200, { status: "ok", database: "ok", redis: "ok" });
     return;
@@ -2568,8 +2714,12 @@ function sendPublishedProductPage(response, source, url) {
         : matchedCompareAtPrice === null
           ? null
           : { amountBdt: matchedCompareAtPrice };
+      // As the API: a list item carries a combo summary, not the combo.
+      const listFields = summary(product);
+      delete listFields.combo;
+      delete listFields.sizeGuide;
       return {
-        ...summary(product),
+        ...listFields,
         images: product.images ?? [],
         inStock: combo
           ? product.inStock
@@ -2583,6 +2733,7 @@ function sendPublishedProductPage(response, source, url) {
           matchedRegularPrice.amountBdt <= matchedPrice
             ? null
             : matchedRegularPrice,
+        comboSummary: combo ? summarizeCatalogCombo(combo) : null,
       };
     }),
     limit: query.limit,
