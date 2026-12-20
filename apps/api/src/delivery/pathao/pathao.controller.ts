@@ -191,7 +191,10 @@ export class PathaoCustomerTrackingController {
 export class PathaoWebhookController {
   constructor(private readonly pathao: PathaoService) {}
 
+  // Pathao sends one request per parcel per update and documents no retry, so
+  // a bulk pickup or payout must fit within the limit.
   @Post("webhook")
+  @Throttle({ default: { limit: 3000, ttl: minutes(1) } })
   @HttpCode(HttpStatus.ACCEPTED)
   @Header(PATHAO_INTEGRATION_HEADER, "f3992ecc-59da-4cbe-a049-a13da2018d51")
   async receive(

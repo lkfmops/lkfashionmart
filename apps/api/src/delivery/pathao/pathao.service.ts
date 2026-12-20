@@ -70,20 +70,24 @@ const MAX_WEBHOOK_ATTEMPTS = 8;
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const PathaoWebhookBodySchema = z.object({
-  event: z.string().trim().min(1).max(80),
-  consignment_id: z.string().trim().min(1).max(120).optional(),
-  merchant_order_id: z.string().trim().min(1).max(100).optional(),
-  timestamp: z.string().trim().min(1).max(64).optional(),
-  updated_at: z.string().trim().min(1).max(64).optional(),
-  order_status: z.string().trim().min(1).max(100).optional(),
-  store_id: z.number().int().positive().max(2_147_483_647).optional(),
-  delivery_fee: z.number().nonnegative().optional(),
-  collected_amount: z.number().nonnegative().optional(),
-  return_consignment_id: z.string().trim().min(1).max(120).optional(),
-  return_type: z.string().trim().min(1).max(64).optional(),
-  reason: z.string().optional(),
-});
+// Optional fields sent as null count as absent, so no update is rejected.
+const PathaoWebhookBodySchema = z.preprocess(
+  withoutNulls,
+  z.object({
+    event: z.string().trim().min(1).max(80),
+    consignment_id: z.string().trim().min(1).max(120).optional(),
+    merchant_order_id: z.string().trim().min(1).max(100).optional(),
+    timestamp: z.string().trim().min(1).max(64).optional(),
+    updated_at: z.string().trim().min(1).max(64).optional(),
+    order_status: z.string().trim().min(1).max(100).optional(),
+    store_id: z.number().int().positive().max(2_147_483_647).optional(),
+    delivery_fee: z.number().nonnegative().optional(),
+    collected_amount: z.number().nonnegative().optional(),
+    return_consignment_id: z.string().trim().min(1).max(120).optional(),
+    return_type: z.string().trim().min(1).max(64).optional(),
+    reason: z.string().optional(),
+  }),
+);
 
 type PathaoCancellationResult =
   | { booking: typeof pathaoBooking.$inferSelect; blockedReason: null }
@@ -126,6 +130,15 @@ const PATHAO_EVENT_PROGRESS: Readonly<Record<string, Progress | null>> = {
   "order.paid-return": "returned",
   "order.exchanged": null,
   "order.paid": null,
+};
+
+// Return updates name the delivery outcome they belong to. After a partial
+// delivery or an exchange only some items travel back, so the parcel itself is
+// not a return. Other return types follow the event.
+const RETURN_TYPE_PROGRESS: Readonly<Record<string, Progress | null>> = {
+  "partial-delivery": "partial_delivery",
+  exchange: null,
+  "paid-return": "returned",
 };
 
 const PATHAO_STATUS_EVENTS: Readonly<Record<string, string>> = {
@@ -479,7 +492,7 @@ export class PathaoService {
         { errorCode: "PATHAO_STATUS_REQUIRES_REVIEW" },
       );
     }
-    const providerProgress = progressFromEvent(providerEvent);
+    const statusProgress = progressFromEvent(providerEvent);
     return this.database.db.transaction(async (transaction) => {
       const [current] = await transaction
         .select()
@@ -497,6 +510,12 @@ export class PathaoService {
           { errorCode: "PATHAO_BOOKING_CHANGED" },
         );
       }
+      // Null keeps the saved stage.
+      const providerProgress =
+        isReturnProgress(statusProgress) &&
+        (await this.isReturnLeg(transaction, current))
+          ? null
+          : statusProgress;
       if (current.status === "cancelled") {
         if (providerProgress !== "cancelled") {
           throw new ConflictException(
@@ -1261,6 +1280,8 @@ export class PathaoService {
         and(
           eq(pathaoWebhookInbox.bookingId, booking.id),
           eq(pathaoWebhookInbox.processingState, "verified"),
+          // These say where the leftovers are, not the customer's parcel.
+          sql`coalesce(${pathaoWebhookInbox.normalizedPayload}->>'returnType', '') not in ('partial-delivery', 'exchange')`,
         ),
       )
       .orderBy(desc(pathaoWebhookInbox.receivedAt), desc(pathaoWebhookInbox.id))
@@ -1817,6 +1838,7 @@ export class PathaoService {
       event: string;
       collectedAmount?: number;
       deliveryFee?: number;
+      returnType?: string;
     };
     if (
       info.consignmentId !== booking.consignmentId ||
@@ -1836,18 +1858,30 @@ export class PathaoService {
       return;
     }
 
-    const eventProgress = progressFromEvent(payload.event);
+    const returnOutcome =
+      payload.returnType !== undefined &&
+      Object.hasOwn(RETURN_TYPE_PROGRESS, payload.returnType)
+        ? RETURN_TYPE_PROGRESS[payload.returnType]
+        : undefined;
+    const eventProgress =
+      returnOutcome === undefined
+        ? progressFromEvent(payload.event)
+        : returnOutcome;
     const providerEvent = pathaoEventFromStatus(info.orderStatus);
-    // Pathao moves a delivered parcel on to "paid", which names no stage of its
-    // own, so the delivery event it confirms supplies the stage.
-    const paidAfterDelivery =
+    const statusProgress = providerEvent
+      ? progressFromEvent(providerEvent)
+      : null;
+    // Pathao moves a finished parcel on to "paid", which names no stage of its
+    // own, so the outcome event it confirms supplies the stage.
+    const paidAfterOutcome =
       providerEvent === "order.paid" &&
-      (eventProgress === "delivered" || eventProgress === "partial_delivery");
-    const providerProgress = paidAfterDelivery
-      ? eventProgress
-      : providerEvent
-        ? progressFromEvent(providerEvent)
-        : null;
+      (eventProgress === "delivered" ||
+        eventProgress === "partial_delivery" ||
+        isReturnProgress(eventProgress));
+    const returnLeg =
+      returnOutcome !== undefined && isReturnProgress(statusProgress);
+    const providerProgress =
+      paidAfterOutcome || returnLeg ? eventProgress : statusProgress;
     if (
       !providerEvent ||
       (eventProgress !== null && providerProgress === null)
@@ -2211,6 +2245,34 @@ export class PathaoService {
     return { booking: cancelled, blockedReason: null };
   }
 
+  /**
+   * Whether a return status only says that goods are travelling back after an
+   * outcome already saved: a partial delivery, a paid return or an exchange.
+   */
+  private async isReturnLeg(
+    transaction: AuditTransaction,
+    booking: typeof pathaoBooking.$inferSelect,
+  ): Promise<boolean> {
+    if (booking.trackingProgress === "partial_delivery") return true;
+    const [event] = await transaction
+      .select({ id: pathaoWebhookInbox.id })
+      .from(pathaoWebhookInbox)
+      .where(
+        and(
+          eq(pathaoWebhookInbox.bookingId, booking.id),
+          eq(pathaoWebhookInbox.processingState, "verified"),
+          eq(
+            pathaoWebhookInbox.eventName,
+            booking.trackingProgress === "returned"
+              ? "order.paid-return"
+              : "order.exchanged",
+          ),
+        ),
+      )
+      .limit(1);
+    return event !== undefined;
+  }
+
   private async getBookingById(id: string): Promise<PathaoBooking> {
     const [row] = await this.database.db
       .select()
@@ -2473,6 +2535,18 @@ function toObservation(row: PathaoObservationRow): PathaoWebhookObservation {
     receivedAt: row.receivedAt.toISOString(),
     errorCode: row.lastErrorCode,
   };
+}
+
+function withoutNulls(body: unknown): unknown {
+  return typeof body === "object" && body !== null && !Array.isArray(body)
+    ? Object.fromEntries(
+        Object.entries(body).filter(([, value]) => value !== null),
+      )
+    : body;
+}
+
+function isReturnProgress(progress: Progress | null): boolean {
+  return progress === "returning" || progress === "returned";
 }
 
 function parseProviderTimestamp(value: string | undefined): Date | null {
