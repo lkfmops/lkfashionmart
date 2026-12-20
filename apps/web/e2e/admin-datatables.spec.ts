@@ -646,6 +646,8 @@ test("admin data tables keep shared geometry and responsive scroll behavior", as
     page.getByRole("combobox", { name: "Fulfillment" }),
   ).toBeFocused();
   await page.keyboard.press("Tab");
+  await expect(page.getByRole("combobox", { name: /COD/ })).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(
     page.getByRole("button", {
       name: "Filter orders by placed date and time",

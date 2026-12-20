@@ -93,6 +93,7 @@ export const OrderListQuerySchema = OffsetPaginationQuerySchema.extend({
   search: OptionalOrderSearchSchema,
   status: OrderStatusSchema.optional(),
   fulfillmentStatus: OrderFulfillmentStatusSchema.optional(),
+  collectionStatus: z.literal("discrepancy").optional(),
   createdFrom: z.iso.datetime({ offset: true }).optional(),
   createdBefore: z.iso.datetime({ offset: true }).optional(),
 }).superRefine((query, context) => {

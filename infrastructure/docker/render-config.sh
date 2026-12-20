@@ -19,7 +19,7 @@ allowed=" DOMAIN BETTER_AUTH_SECRET ORDER_PII_ENCRYPTION_KEY NEXT_SERVER_ACTIONS
  R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET_NAME GTM_CONTAINER_ID
  CSP_EXTRA_CONNECT_SOURCES CSP_EXTRA_SCRIPT_SOURCES
  PATHAO_CLIENT_ID PATHAO_CLIENT_SECRET PATHAO_USERNAME PATHAO_PASSWORD PATHAO_WEBHOOK_SECRET
- REGISTRY_USER REGISTRY_TOKEN "
+ REPORTING_SERVICE_TOKEN_SHA256 REGISTRY_USER REGISTRY_TOKEN "
 allowed=" ${allowed//$'\n'/ } "
 declare -A v=()
 while IFS= read -r line || [[ -n "$line" ]]; do
@@ -45,6 +45,8 @@ for key in PATHAO_CLIENT_ID PATHAO_CLIENT_SECRET PATHAO_USERNAME PATHAO_PASSWORD
   [[ -n "${v[$key]:-}" ]] && pathao=$((pathao + 1))
 done
 (( pathao == 0 || pathao == 5 )) || die "set all five PATHAO_* secrets, or none."
+[[ "${v[REPORTING_SERVICE_TOKEN_SHA256]:-}" =~ ^([0-9a-f]{64})?$ ]] \
+  || die "REPORTING_SERVICE_TOKEN_SHA256 must be a lowercase SHA-256 hash, not the token itself."
 # Optional extra CSP origins: exact, verified https origins only (no wildcards).
 for key in CSP_EXTRA_CONNECT_SOURCES CSP_EXTRA_SCRIPT_SOURCES; do
   for origin in ${v[$key]:-}; do
@@ -116,6 +118,7 @@ $(q PATHAO_CLIENT_SECRET)
 $(q PATHAO_USERNAME)
 $(q PATHAO_PASSWORD)
 $(q PATHAO_WEBHOOK_SECRET)
+$(q REPORTING_SERVICE_TOKEN_SHA256)
 ENV
 
 write "$ETC_DIR/migration.env" "$API_UID:$API_UID" 0400 <<ENV

@@ -119,6 +119,18 @@ test("Orders uses shared pagination, order previews, and stable URL history", as
   );
 });
 
+test("Orders opens filtered to COD discrepancies", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await signInAsStaff(context, baseURL);
+  await page.goto("/admin/orders?collectionStatus=discrepancy");
+  await expect(
+    page.getByRole("combobox").filter({ hasText: "COD discrepancy" }),
+  ).toBeVisible();
+});
+
 test("Orders displays the latest Pathao shipment progress", async ({
   page,
   context,

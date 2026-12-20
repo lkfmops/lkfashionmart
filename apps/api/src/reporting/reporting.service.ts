@@ -14,34 +14,16 @@ import {
   type ReportingProducts,
 } from "@lkfashionmart/contracts";
 import { sql } from "drizzle-orm";
+import {
+  BOOKING,
+  INCLUDED,
+  ORDER_VALUE,
+  PROGRESS,
+} from "../orders/order-progress.js";
+import { calculateAcceptedAmounts } from "../orders/orders.service.js";
 import { DatabaseService } from "../platform/database/database.service.js";
 
 const READ_ONLY_SNAPSHOT = sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY`;
-
-// Same booking/progress/value definitions as DashboardService so partners,
-// the panel dashboard, and reporting always agree on "order value".
-const BOOKING = sql`LEFT JOIN delivery.pathao_booking AS booking
-  ON booking.order_id = order_row.id AND booking.status = 'booked'`;
-const PROGRESS = sql`CASE
-  WHEN order_row.fulfillment_status IN ('awaiting_dispatch','dispatched') THEN
-    CASE
-      WHEN booking.tracking_progress IN ('pickup','in_transit','out_for_delivery') THEN 'dispatched'
-      WHEN booking.tracking_progress = 'partial_delivery' THEN 'partially_delivered'
-      WHEN booking.tracking_progress IN ('delivered','returning','returned','delivery_failed')
-        THEN booking.tracking_progress
-      ELSE order_row.fulfillment_status
-    END
-  ELSE order_row.fulfillment_status
-END`;
-const INCLUDED = sql`order_row.status <> 'cancelled'
-  AND ${PROGRESS} NOT IN ('returned','returning','delivery_failed')`;
-const ORDER_VALUE = sql`(
-  order_row.cod_amount_due_bdt + order_row.advance_paid_bdt - COALESCE((
-    SELECT sum(payment.amount_bdt)
-    FROM orders.order_payment AS payment
-    WHERE payment.order_id = order_row.id AND payment.kind = 'return_refund'
-  ), 0)
-)`;
 
 function unavailable(): ServiceUnavailableException {
   return new ServiceUnavailableException(
@@ -96,7 +78,10 @@ export class ReportingService {
             COALESCE(sum(order_row.total_bdt) FILTER (WHERE order_row.status = 'cancelled'), 0)::text AS cancelled_value,
             COALESCE(sum(order_row.delivery_amount_bdt) FILTER (WHERE ${INCLUDED}), 0)::text AS delivery_total,
             COALESCE(sum(order_row.manual_discount_bdt) FILTER (WHERE ${INCLUDED}), 0)::text AS discount_total,
-            count(*) FILTER (WHERE order_row.confirmed_at IS NOT NULL)::text AS ever_confirmed
+            count(*) FILTER (WHERE ${INCLUDED})::text AS included_orders,
+            count(*) FILTER (WHERE order_row.created_by_staff_id IS NULL)::text AS customer_orders,
+            count(*) FILTER (WHERE order_row.created_by_staff_id IS NULL
+              AND order_row.confirmed_at IS NOT NULL)::text AS customer_confirmed
           FROM orders.order_header AS order_row
           ${BOOKING}
           CROSS JOIN bounds
@@ -113,10 +98,48 @@ export class ReportingService {
         LEFT JOIN daily ON daily.activity_date = days.activity_date::date
         ORDER BY days.activity_date
       `);
+      // The saved discount is for the whole Order. Where the customer kept only
+      // part of it, count only the discount they actually received.
+      const partial = await transaction.execute(sql`
+        SELECT (order_row.created_at AT TIME ZONE 'Asia/Dhaka')::date::text AS date,
+               order_row.id, order_row.fulfillment_status,
+               order_row.merchandise_gross_bdt, order_row.delivery_amount_bdt,
+               order_row.manual_discount_bdt
+        FROM orders.order_header AS order_row
+        ${BOOKING}
+        WHERE order_row.created_at >= (${query.from}::date)::timestamp AT TIME ZONE 'Asia/Dhaka'
+          AND order_row.created_at < ((${query.to}::date) + 1)::timestamp AT TIME ZONE 'Asia/Dhaka'
+          AND ${INCLUDED}
+          AND order_row.manual_discount_bdt > 0
+          AND (order_row.fulfillment_status IN ('partially_delivered','returned')
+            OR EXISTS (
+              SELECT 1 FROM orders.combo_group AS combo
+              WHERE combo.order_id = order_row.id
+                AND combo.delivery_outcome IN ('incomplete','declined')
+            ))
+      `);
+      const unusedDiscounts = new Map<string, number>();
+      for (const row of partial.rows as Record<string, unknown>[]) {
+        const discount = num(row.manual_discount_bdt);
+        const accepted = await calculateAcceptedAmounts(
+          transaction,
+          String(row.id),
+          String(row.fulfillment_status),
+          num(row.merchandise_gross_bdt),
+          num(row.delivery_amount_bdt),
+          discount,
+        );
+        const date = String(row.date);
+        unusedDiscounts.set(
+          date,
+          (unusedDiscounts.get(date) ?? 0) + discount - accepted.discountBdt,
+        );
+      }
       const days = (result.rows as Record<string, unknown>[]).map((row) => {
         const total = num(row.total_orders ?? 0);
         const gross = num(row.gross_value ?? 0);
-        const everConfirmed = num(row.ever_confirmed ?? 0);
+        const includedOrders = num(row.included_orders ?? 0);
+        const customerOrders = num(row.customer_orders ?? 0);
         return {
           date: String(row.date),
           totalOrders: total,
@@ -142,9 +165,17 @@ export class ReportingService {
           deliveredValueBdt: num(row.delivered_value ?? 0),
           cancelledValueBdt: num(row.cancelled_value ?? 0),
           deliveryChargeTotalBdt: num(row.delivery_total ?? 0),
-          discountTotalBdt: num(row.discount_total ?? 0),
-          averageOrderValueBdt: total > 0 ? gross / total : null,
-          confirmationRate: total > 0 ? everConfirmed / total : null,
+          discountTotalBdt:
+            num(row.discount_total ?? 0) -
+            (unusedDiscounts.get(String(row.date)) ?? 0),
+          // Cancelled and returned Orders are in neither the value nor the count.
+          averageOrderValueBdt:
+            includedOrders > 0 ? gross / includedOrders : null,
+          // Staff Orders start confirmed, so only customer Orders are measured.
+          confirmationRate:
+            customerOrders > 0
+              ? num(row.customer_confirmed ?? 0) / customerOrders
+              : null,
         };
       });
       const parsed = ReportingDailySummarySchema.safeParse({
@@ -176,6 +207,7 @@ export class ReportingService {
                  ((${query.to}::date) + 1)::timestamp AT TIME ZONE 'Asia/Dhaka' AS end_at
         ), page AS (
           SELECT order_row.*, ${PROGRESS} AS progress,
+                 GREATEST(order_row.updated_at, booking.updated_at) AS changed_at,
                  booking.tracking_progress AS pathao_status,
                  booking.consignment_id AS pathao_consignment_id,
                  count(*) OVER ()::text AS total_count
@@ -185,7 +217,8 @@ export class ReportingService {
           WHERE order_row.created_at >= bounds.start_at
             AND order_row.created_at < bounds.end_at
             ${statusFilter} ${channelFilter}
-          ORDER BY order_row.created_at DESC, order_row.id DESC
+          -- Oldest first, so an Order arriving between pages only adds to the end.
+          ORDER BY order_row.created_at, order_row.id
           LIMIT ${query.limit} OFFSET ${query.offset}
         )
         SELECT page.*,
@@ -206,7 +239,7 @@ export class ReportingService {
             WHERE line.order_id = page.id
           ), '[]'::jsonb) AS items
         FROM page
-        ORDER BY page.created_at DESC, page.id DESC
+        ORDER BY page.created_at, page.id
       `);
       const rows = result.rows as Record<string, unknown>[];
       const total = rows.length > 0 ? num(rows[0]!.total_count) : 0;
@@ -216,7 +249,7 @@ export class ReportingService {
         rows: rows.map((row) => ({
           reference: row.reference,
           createdAt: new Date(row.created_at as string).toISOString(),
-          updatedAt: new Date(row.updated_at as string).toISOString(),
+          updatedAt: new Date(row.changed_at as string).toISOString(),
           confirmedAt: row.confirmed_at
             ? new Date(row.confirmed_at as string).toISOString()
             : null,

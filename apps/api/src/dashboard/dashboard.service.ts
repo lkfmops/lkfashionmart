@@ -9,6 +9,13 @@ import {
   type DashboardRange,
 } from "@lkfashionmart/contracts";
 import { sql, type SQLWrapper } from "drizzle-orm";
+import {
+  BOOKING,
+  hasCodDiscrepancy,
+  INCLUDED,
+  ORDER_VALUE,
+  PROGRESS,
+} from "../orders/order-progress.js";
 import { DatabaseService } from "../platform/database/database.service.js";
 
 const RANGE_DAYS: Record<DashboardRange, number> = {
@@ -19,31 +26,6 @@ const RANGE_DAYS: Record<DashboardRange, number> = {
 
 const READ_ONLY_SNAPSHOT = sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY`;
 const DHAKA_TODAY = sql`date_trunc('day', now() AT TIME ZONE 'Asia/Dhaka')::date`;
-
-// One active booking per order. Preserve staff outcomes and inventory history.
-const BOOKING = sql`LEFT JOIN delivery.pathao_booking AS booking
-  ON booking.order_id = order_row.id AND booking.status = 'booked'`;
-const PROGRESS = sql`CASE
-  WHEN order_row.fulfillment_status IN ('awaiting_dispatch','dispatched') THEN
-    CASE
-      WHEN booking.tracking_progress IN ('pickup','in_transit','out_for_delivery') THEN 'dispatched'
-      WHEN booking.tracking_progress = 'partial_delivery' THEN 'partially_delivered'
-      WHEN booking.tracking_progress IN ('delivered','returning','returned','delivery_failed')
-        THEN booking.tracking_progress
-      ELSE order_row.fulfillment_status
-    END
-  ELSE order_row.fulfillment_status
-END`;
-const INCLUDED = sql`order_row.status <> 'cancelled'
-  AND ${PROGRESS} NOT IN ('returned','returning','delivery_failed')`;
-
-const ORDER_VALUE = sql`(
-  order_row.cod_amount_due_bdt + order_row.advance_paid_bdt - COALESCE((
-    SELECT sum(payment.amount_bdt)
-    FROM orders.order_payment AS payment
-    WHERE payment.order_id = order_row.id AND payment.kind = 'return_refund'
-  ), 0)
-)`;
 
 export type DailyBriefing = {
   reportDate: string;
@@ -135,9 +117,9 @@ export class DashboardService {
               count(*) FILTER (WHERE fulfillment_status = 'delivered') AS delivered,
               count(*) FILTER (WHERE fulfillment_status = 'returned') AS returned,
               count(*) FILTER (WHERE fulfillment_status IN ('partially_delivered', 'delivery_failed', 'returning')) AS delivery_outcome_orders,
-              count(*) FILTER (WHERE collection_status = 'discrepancy') AS collection_discrepancies
+              count(*) FILTER (WHERE cod_discrepancy) AS collection_discrepancies
             FROM (
-              SELECT order_row.status, order_row.collection_status, ${PROGRESS} AS fulfillment_status,
+              SELECT order_row.status, ${hasCodDiscrepancy(sql`order_row`)} AS cod_discrepancy, ${PROGRESS} AS fulfillment_status,
                 reservation.status = 'held' AS stock_held
               FROM orders.order_header AS order_row
               LEFT JOIN inventory.stock_reservation AS reservation ON reservation.id = order_row.reservation_id

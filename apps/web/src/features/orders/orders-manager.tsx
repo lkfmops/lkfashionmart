@@ -313,6 +313,13 @@ export function OrdersManager({
                 { label: "Cancelled", value: "cancelled" },
               ],
             },
+            {
+              name: "collectionStatus",
+              label: "COD",
+              value: query.collectionStatus ?? "",
+              allLabel: "All COD states",
+              options: [{ label: "COD discrepancy", value: "discrepancy" }],
+            },
           ]}
           additionalFilters={(onChange) => (
             <OrdersCreatedRangeFilter

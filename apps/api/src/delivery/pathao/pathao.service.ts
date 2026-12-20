@@ -32,6 +32,7 @@ import {
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
+import { customerOrder } from "../../orders/orders-schema.js";
 import { DatabaseService } from "../../platform/database/database.service.js";
 import { AuditService } from "../../platform/audit/audit.service.js";
 import type { AuditTransaction } from "../../platform/audit/audit.types.js";
@@ -567,6 +568,34 @@ export class PathaoService {
             ),
           );
         return toBooking(result.booking);
+      }
+
+      // "Paid" does not say whether the parcel was delivered, partly delivered
+      // or returned, and Order Info has no amount, so staff must check.
+      if (
+        providerEvent === "order.paid" &&
+        [
+          "booked",
+          "pickup",
+          "in_transit",
+          "out_for_delivery",
+          "on_hold",
+        ].includes(current.trackingProgress)
+      ) {
+        const [order] = await transaction
+          .select({ fulfillmentStatus: customerOrder.fulfillmentStatus })
+          .from(customerOrder)
+          .where(eq(customerOrder.id, orderId));
+        if (
+          ["awaiting_dispatch", "dispatched"].includes(
+            order?.fulfillmentStatus ?? "",
+          )
+        ) {
+          throw new ConflictException(
+            "Pathao has settled this parcel, but its delivery update never arrived. Check the result in Pathao, then record the delivery outcome and COD here.",
+            { errorCode: "PATHAO_DELIVERY_UPDATE_MISSING" },
+          );
+        }
       }
 
       const [updated] = await transaction
@@ -1809,9 +1838,16 @@ export class PathaoService {
 
     const eventProgress = progressFromEvent(payload.event);
     const providerEvent = pathaoEventFromStatus(info.orderStatus);
-    const providerProgress = providerEvent
-      ? progressFromEvent(providerEvent)
-      : null;
+    // Pathao moves a delivered parcel on to "paid", which names no stage of its
+    // own, so the delivery event it confirms supplies the stage.
+    const paidAfterDelivery =
+      providerEvent === "order.paid" &&
+      (eventProgress === "delivered" || eventProgress === "partial_delivery");
+    const providerProgress = paidAfterDelivery
+      ? eventProgress
+      : providerEvent
+        ? progressFromEvent(providerEvent)
+        : null;
     if (
       !providerEvent ||
       (eventProgress !== null && providerProgress === null)
