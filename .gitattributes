@@ -1,0 +1,2 @@
+# Migrations compare stored function text exactly, so a CRLF checkout breaks them.
+apps/api/drizzle/*.sql text eol=lf

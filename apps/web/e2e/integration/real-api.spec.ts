@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import type { Locator, Page, Request } from "@playwright/test";
+import type {
+  StorefrontBannerPage,
+  StorefrontSettings,
+} from "@lkfashionmart/contracts";
 import { chooseSelectOption } from "../select";
 
 async function openRowActions(page: Page, row: Locator) {
@@ -78,6 +82,68 @@ const brandIconPng = Buffer.from(
   "base64",
 );
 
+// A retry runs against the same database, so clear what a failed attempt left.
+async function unpublishBanners(page: Page) {
+  const path = "/api/v1/storefront/manage/banners";
+  const response = await page.request.get(path);
+  expect(response.status()).toBe(200);
+  const { banners } = (await response.json()) as StorefrontBannerPage;
+  for (const banner of banners.filter(({ active }) => active)) {
+    const updated = await page.request.put(`${path}/${banner.id}`, {
+      headers: { Origin: new URL(page.url()).origin },
+      data: {
+        name: banner.name,
+        placement: banner.placement,
+        active: false,
+        desktopAssetId: banner.desktop?.id ?? null,
+        mobileAssetId: banner.mobile?.id ?? null,
+        altText: banner.altText,
+        href: banner.href,
+        expectedVersion: banner.version,
+      },
+    });
+    expect(updated.status()).toBe(200);
+  }
+}
+
+async function resetFeaturedCategories(page: Page) {
+  const path = "/api/v1/storefront/manage/settings";
+  const response = await page.request.get(path);
+  expect(response.status()).toBe(200);
+  const settings = (await response.json()) as StorefrontSettings;
+  if (
+    !settings.homepageCategoriesEnabled &&
+    settings.homepageCategoryIds.length === 0
+  ) {
+    return;
+  }
+  const updated = await page.request.put(path, {
+    headers: { Origin: new URL(page.url()).origin },
+    data: {
+      siteName: settings.siteName,
+      brandColor: settings.brandColor,
+      backgroundColor: settings.backgroundColor,
+      seoTitle: settings.seoTitle,
+      seoDescription: settings.seoDescription,
+      announcementEnabled: settings.announcementEnabled,
+      announcementText: settings.announcementText,
+      supportPhone: settings.supportPhone,
+      supportEmail: settings.supportEmail,
+      businessAddress: settings.businessAddress,
+      socialImageAlt: settings.socialImageAlt,
+      socialLinks: settings.socialLinks,
+      headerNavigation: settings.headerNavigation,
+      footerDescription: settings.footerDescription,
+      footerLinkGroups: settings.footerLinkGroups,
+      footerCategoryIds: settings.footerCategoryIds,
+      homepageCategoriesEnabled: false,
+      homepageCategoryIds: [],
+      expectedVersion: settings.version,
+    },
+  });
+  expect(updated.status()).toBe(200);
+}
+
 test("real browser session reaches the API through Next and respects roles", async ({
   page,
 }) => {
@@ -142,7 +208,7 @@ test("superadmin manages user access and repeatedly saves delivery tariffs", asy
   page,
   browser,
 }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(240_000);
   const targetEmail = `user-admin-e2e-${randomUUID()}@example.test`;
   const targetPassword = "UserManagementE2E-Only-Password-2026!";
   const origin = "http://127.0.0.1:3180";
@@ -333,7 +399,7 @@ test("superadmin manages user access and repeatedly saves delivery tariffs", asy
 test("admin updates public storefront settings through to the rendered header", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
 
   await page.goto("/account");
   await page
@@ -737,7 +803,10 @@ test("admin updates public storefront settings through to the rendered header", 
 test("admin uploads and publishes a catalog banner through to the storefront", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
+  const bannerName = `Seasonal banner ${randomUUID().slice(0, 8)}`;
+  const revisedBannerName = `${bannerName} revised`;
+  const secondBannerName = `Second ${bannerName}`;
 
   await page.goto("/account");
   await page
@@ -751,6 +820,7 @@ test("admin uploads and publishes a catalog banner through to the storefront", a
     .getByRole("button", { name: "Sign in", exact: true })
     .click();
   await expect(page).toHaveURL(/\/admin$/);
+  await unpublishBanners(page);
 
   await page.goto("/admin/storefront/banners");
   await expect(
@@ -760,7 +830,7 @@ test("admin uploads and publishes a catalog banner through to the storefront", a
   await expect(
     page.getByRole("heading", { name: "Create banner", level: 1 }),
   ).toBeVisible();
-  await page.getByLabel("Internal name").fill("Seasonal banner");
+  await page.getByLabel("Internal name").fill(bannerName);
   await page.locator("#banner-desktop-file").setInputFiles({
     name: "catalog-banner.png",
     mimeType: "image/png",
@@ -793,29 +863,31 @@ test("admin uploads and publishes a catalog banner through to the storefront", a
   await page.getByRole("button", { name: "Create banner" }).click();
   await expect(page).toHaveURL(/\/admin\/storefront\/banners$/);
   await expect(
-    page.getByRole("row", { name: /Seasonal banner.*Published/ }),
+    page.getByRole("row", { name: new RegExp(`${bannerName}.*Published`) }),
   ).toBeVisible();
   await openRowActions(
     page,
-    page.getByRole("row", { name: /Seasonal banner.*Published/ }),
+    page.getByRole("row", { name: new RegExp(`${bannerName}.*Published`) }),
   );
   await page.getByRole("menuitem", { name: "Edit banner" }).click();
   await expect(
     page.getByRole("heading", { name: "Edit banner", level: 1 }),
   ).toBeVisible();
-  await expect(page.getByLabel("Internal name")).toHaveValue("Seasonal banner");
+  await expect(page.getByLabel("Internal name")).toHaveValue(bannerName);
   await expect(
     page.getByRole("checkbox", { name: "Publish this banner" }),
   ).toBeChecked();
-  await page.getByLabel("Internal name").fill("Seasonal banner revised");
+  await page.getByLabel("Internal name").fill(revisedBannerName);
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page).toHaveURL(/\/admin\/storefront\/banners$/);
   await expect(
-    page.getByRole("row", { name: /Seasonal banner revised.*Published/ }),
+    page.getByRole("row", {
+      name: new RegExp(`${revisedBannerName}.*Published`),
+    }),
   ).toBeVisible();
 
   await page.getByRole("link", { name: "New banner" }).click();
-  await page.getByLabel("Internal name").fill("Second seasonal banner");
+  await page.getByLabel("Internal name").fill(secondBannerName);
   await page.locator("#banner-desktop-file").setInputFiles({
     name: "catalog-banner-second.png",
     mimeType: "image/png",
@@ -833,7 +905,9 @@ test("admin uploads and publishes a catalog banner through to the storefront", a
   await page.getByRole("button", { name: "Create banner" }).click();
   await expect(page).toHaveURL(/\/admin\/storefront\/banners$/);
   await expect(
-    page.getByRole("row", { name: /Second seasonal banner.*Published/ }),
+    page.getByRole("row", {
+      name: new RegExp(`${secondBannerName}.*Published`),
+    }),
   ).toBeVisible();
 
   const publicBannerResponse = await page.request.get(
@@ -884,24 +958,25 @@ test("admin uploads and publishes a catalog banner through to the storefront", a
 
   await page.goto("/admin/storefront/banners");
   const secondBannerHandle = page.getByRole("button", {
-    name: "Reorder Second seasonal banner",
+    name: `Reorder ${secondBannerName}`,
   });
   const reorderResponsePromise = page.waitForResponse(
     (response) =>
       response.url().endsWith("/storefront/manage/banners/order") &&
       response.request().method() === "PATCH",
   );
+  // The drag handle takes keys only once the page has hydrated.
+  await expect(secondBannerHandle).toHaveAttribute(
+    "aria-roledescription",
+    /.+/,
+  );
   await secondBannerHandle.focus();
   await page.keyboard.press("Space");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Space");
   expect((await reorderResponsePromise).status()).toBe(200);
-  await expect(page.getByRole("row").nth(1)).toContainText(
-    "Seasonal banner revised",
-  );
-  await expect(page.getByRole("row").nth(2)).toContainText(
-    "Second seasonal banner",
-  );
+  await expect(page.getByRole("row").nth(1)).toContainText(revisedBannerName);
+  await expect(page.getByRole("row").nth(2)).toContainText(secondBannerName);
 
   const reorderedPublicBannerResponse = await page.request.get(
     "/api/v1/storefront/banners/home_hero",
@@ -923,7 +998,7 @@ test("catalog operator configures a product through to storefront visibility", a
   browser,
 }) => {
   // A long admin-to-storefront journey; CI's cold dev server needs the headroom.
-  test.setTimeout(240_000);
+  test.setTimeout(480_000);
   await page.addInitScript(() => {
     const testWindow = window as Window & {
       dataLayer?: unknown[];
@@ -975,6 +1050,7 @@ test("catalog operator configures a product through to storefront visibility", a
   await page.goto("/account");
   await expect(page).toHaveURL(/\/admin$/);
 
+  await resetFeaturedCategories(page);
   await page.goto("/admin/catalog/categories/create");
   await expect(
     page.getByRole("heading", { name: "Create category", level: 1 }),
@@ -2039,6 +2115,8 @@ test("catalog operator configures a product through to storefront visibility", a
   });
   await expect(cancelOrderButton).toBeDisabled();
   await cancellationReason.fill("Customer changed their mind");
+  await expect(cancelOrderButton).toBeDisabled();
+  await page.getByLabel("Reason code").selectOption("C2");
   await expect(cancelOrderButton).toBeEnabled();
   await page.getByRole("button", { name: "Keep order" }).click();
   await orderDetailsSheet
@@ -2052,6 +2130,10 @@ test("catalog operator configures a product through to storefront visibility", a
   });
   await reviewStatusButton.click();
   await page.getByRole("menuitem", { name: "Hold" }).click();
+  const putOnHoldButton = page.getByRole("button", { name: "Put on hold" });
+  await expect(putOnHoldButton).toBeDisabled();
+  await page.getByLabel("Reason code").selectOption("H1");
+  await putOnHoldButton.click();
   await expect(
     page.getByRole("heading", { name: "Order on hold" }),
   ).toBeVisible();
