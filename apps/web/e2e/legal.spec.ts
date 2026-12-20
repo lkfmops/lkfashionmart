@@ -38,3 +38,20 @@ test("privacy policy discloses Clarity and links Microsoft's privacy statement",
     page.getByRole("link", { name: "Microsoft Privacy Statement" }),
   ).toHaveAttribute("href", "https://privacy.microsoft.com/privacystatement");
 });
+
+test("refund policy explains defective-item delivery costs and refund timing", async ({
+  page,
+}) => {
+  await page.goto("/refund-policy");
+
+  await expect(
+    page.getByText(
+      /For a defective item, we cover the return delivery charge and, if you exchange it, the replacement delivery charge\./,
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      /issued within 3 business days after we receive and check them\./,
+    ),
+  ).toBeVisible();
+});

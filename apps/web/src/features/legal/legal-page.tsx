@@ -13,10 +13,12 @@ export const legalPages = [
 export function LegalPage({
   title,
   intro,
+  lastUpdated = LEGAL_LAST_UPDATED,
   children,
 }: Readonly<{
   title: string;
   intro: React.ReactNode;
+  lastUpdated?: string;
   children: React.ReactNode;
 }>) {
   return (
@@ -25,7 +27,7 @@ export function LegalPage({
         <header className="border-b border-border pb-6">
           <h1 className="text-3xl font-medium tracking-tight">{title}</h1>
           <p className="mt-2 text-muted-foreground">
-            Last updated: {LEGAL_LAST_UPDATED}
+            Last updated: {lastUpdated}
           </p>
           <div className="mt-4 grid gap-3">{intro}</div>
         </header>

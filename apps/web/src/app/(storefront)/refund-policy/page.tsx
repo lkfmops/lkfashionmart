@@ -27,6 +27,7 @@ export default async function RefundPolicyPage() {
           less any advance you have already paid us.
         </p>
       }
+      lastUpdated="20 December 2026"
       title="Refund Policy"
     >
       <LegalSection title="Returns and exchanges">
@@ -49,7 +50,9 @@ export default async function RefundPolicyPage() {
       <LegalSection title="Delivery charges">
         <p>
           You pay the delivery charge for sending a return and for delivering an
-          exchanged item. The original delivery charge isn&apos;t refunded.
+          exchanged item. For a defective item, we cover the return delivery
+          charge and, if you exchange it, the replacement delivery charge. The
+          original delivery charge isn&apos;t refunded.
         </p>
       </LegalSection>
 
@@ -57,7 +60,7 @@ export default async function RefundPolicyPage() {
         <ul>
           <li>
             Refunds cover the price you paid for the returned items, and are
-            issued after we receive and check them.
+            issued within 3 business days after we receive and check them.
           </li>
           <li>
             We pay refunds by bKash, Nagad or bank transfer, whichever you
