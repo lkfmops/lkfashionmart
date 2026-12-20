@@ -1809,9 +1809,16 @@ export class PathaoService {
 
     const eventProgress = progressFromEvent(payload.event);
     const providerEvent = pathaoEventFromStatus(info.orderStatus);
-    const providerProgress = providerEvent
-      ? progressFromEvent(providerEvent)
-      : null;
+    // Pathao moves a delivered parcel on to "paid", which names no stage of its
+    // own, so the delivery event it confirms supplies the stage.
+    const paidAfterDelivery =
+      providerEvent === "order.paid" &&
+      (eventProgress === "delivered" || eventProgress === "partial_delivery");
+    const providerProgress = paidAfterDelivery
+      ? eventProgress
+      : providerEvent
+        ? progressFromEvent(providerEvent)
+        : null;
     if (
       !providerEvent ||
       (eventProgress !== null && providerProgress === null)

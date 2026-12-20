@@ -116,6 +116,7 @@ import type {
   PathaoBookingClaimSnapshot,
   PathaoOrderBookingSnapshot,
 } from "./orders-pathao.port.js";
+import { orderProgress } from "./order-progress.js";
 import { formatOrderReference } from "./order-reference-audit.js";
 import {
   customerOrder,
@@ -1894,6 +1895,7 @@ export class OrdersService implements OrdersPathaoPort {
         reference: customerOrder.reference,
         status: customerOrder.status,
         fulfillmentStatus: customerOrder.fulfillmentStatus,
+        progress: orderProgress(customerOrder),
       })
       .from(customerOrder)
       .where(
@@ -1905,11 +1907,10 @@ export class OrdersService implements OrdersPathaoPort {
       .orderBy(desc(customerOrder.createdAt))
       .limit(200);
     const countWith = (...statuses: string[]) =>
-      orders.filter((order) => statuses.includes(order.fulfillmentStatus))
-        .length;
+      orders.filter((order) => statuses.includes(order.progress)).length;
     return {
       deliveredCount: countWith("delivered", "partially_delivered"),
-      returnedCount: countWith("returned", "delivery_failed"),
+      returnedCount: countWith("returned", "returning", "delivery_failed"),
       cancelledCount: countWith("cancelled"),
       openOrders: orders
         .filter(isOpenOrder)
@@ -1952,14 +1953,7 @@ export class OrdersService implements OrdersPathaoPort {
                 select prior_orders.id,
                   count(*) filter (
                     where prior_orders.status = 'confirmed'
-                      and prior_orders.fulfillment_status = 'delivered'
-                      and (
-                        prior_orders.collection_status = 'collected'
-                        or (
-                          prior_orders.cod_amount_due_bdt = 0
-                          and prior_orders.advance_paid_bdt > 0
-                        )
-                      )
+                      and ${orderProgress(sql`prior_orders`)} = 'delivered'
                   ) over (
                     partition by prior_orders.customer_id
                     order by prior_orders.created_at, prior_orders.id
@@ -2000,14 +1994,7 @@ export class OrdersService implements OrdersPathaoPort {
                 select prior_orders.id,
                   count(*) filter (
                     where prior_orders.status = 'confirmed'
-                      and prior_orders.fulfillment_status = 'delivered'
-                      and (
-                        prior_orders.collection_status = 'collected'
-                        or (
-                          prior_orders.cod_amount_due_bdt = 0
-                          and prior_orders.advance_paid_bdt > 0
-                        )
-                      )
+                      and ${orderProgress(sql`prior_orders`)} = 'delivered'
                   ) over (
                     partition by requested_tokens.phone_token
                     order by prior_orders.created_at, prior_orders.id
@@ -4383,11 +4370,10 @@ export class OrdersService implements OrdersPathaoPort {
           { errorCode: "ORDER_COLLECTION_LOCKED" },
         );
       }
-      if (
+      const sameOutcome =
         row.fulfillmentStatus === input.outcome &&
-        row.fulfillmentOutcomeReason === input.reason &&
-        !acceptedItemsChanged
-      ) {
+        row.fulfillmentOutcomeReason === input.reason;
+      if (sameOutcome && !acceptedItemsChanged) {
         return;
       }
 
@@ -4417,6 +4403,16 @@ export class OrdersService implements OrdersPathaoPort {
         );
       }
 
+      assertNotRestocked(
+        orderLines,
+        await this.loadRestockedQuantities(transaction, row.id),
+        standaloneLines.flatMap((line) => {
+          const quantity = submittedAcceptedItems.get(line.variantId)!;
+          return quantity > (line.acceptedQuantity ?? 0)
+            ? [{ variantId: line.variantId, quantity }]
+            : [];
+        }),
+      );
       for (const line of standaloneLines) {
         const acceptedQuantity = submittedAcceptedItems.get(line.variantId)!;
         if (line.acceptedQuantity === acceptedQuantity) continue;
@@ -4426,22 +4422,25 @@ export class OrdersService implements OrdersPathaoPort {
           .where(eq(customerOrderLine.id, line.id));
       }
 
-      const [updated] = await transaction
-        .update(customerOrder)
-        .set({
-          fulfillmentStatus: input.outcome,
-          fulfillmentOutcomeReason: input.reason,
-          updatedAt: sql`clock_timestamp()`,
-        })
-        .where(
-          and(
-            eq(customerOrder.id, row.id),
-            eq(customerOrder.status, "confirmed"),
-            eq(customerOrder.fulfillmentStatus, row.fulfillmentStatus),
-          ),
-        )
-        .returning({ occurredAt: customerOrder.updatedAt });
-      if (!updated?.occurredAt) {
+      // A count-only correction leaves the outcome itself unchanged.
+      const [updated] = sameOutcome
+        ? []
+        : await transaction
+            .update(customerOrder)
+            .set({
+              fulfillmentStatus: input.outcome,
+              fulfillmentOutcomeReason: input.reason,
+              updatedAt: sql`clock_timestamp()`,
+            })
+            .where(
+              and(
+                eq(customerOrder.id, row.id),
+                eq(customerOrder.status, "confirmed"),
+                eq(customerOrder.fulfillmentStatus, row.fulfillmentStatus),
+              ),
+            )
+            .returning({ occurredAt: customerOrder.updatedAt });
+      if (!sameOutcome && !updated?.occurredAt) {
         throw new ConflictException(
           "The Order changed before its delivery outcome could be recorded.",
           { errorCode: "ORDER_FULFILLMENT_OUTCOME_CONFLICT" },
@@ -4461,7 +4460,10 @@ export class OrdersService implements OrdersPathaoPort {
       if (codAmountDueBdt !== row.codAmountDueBdt) {
         await transaction
           .update(customerOrder)
-          .set({ codAmountDueBdt, updatedAt: updated.occurredAt })
+          .set({
+            codAmountDueBdt,
+            updatedAt: updated?.occurredAt ?? sql`clock_timestamp()`,
+          })
           .where(eq(customerOrder.id, row.id));
       }
       await this.audit.append(transaction, {
@@ -4470,7 +4472,7 @@ export class OrdersService implements OrdersPathaoPort {
         eventType: "commerce.cod_order_fulfillment_outcome_recorded",
         subjectType: "order",
         subjectId: row.id,
-        occurredAt: updated.occurredAt,
+        occurredAt: updated?.occurredAt ?? undefined,
         reason: input.reason,
         metadata: {
           from: row.fulfillmentStatus,
@@ -4661,6 +4663,36 @@ export class OrdersService implements OrdersPathaoPort {
       ) {
         return;
       }
+      const keptAll =
+        input.outcome === "complete" ||
+        input.outcome === "redelivered_complete";
+      const keptQuantity = (
+        components: typeof group.acceptedComponents,
+        selection: (typeof comboSelections)[number],
+      ) =>
+        components.find(
+          (component) =>
+            component.componentId === selection.componentId &&
+            component.selectionIndex === selection.selectionIndex,
+        )?.quantity ?? 0;
+      assertNotRestocked(
+        await transaction
+          .select({
+            variantId: customerOrderLine.variantId,
+            quantity: customerOrderLine.quantity,
+          })
+          .from(customerOrderLine)
+          .where(eq(customerOrderLine.orderId, order.id)),
+        await this.loadRestockedQuantities(transaction, order.id),
+        comboSelections.flatMap((selection) => {
+          const quantity = keptAll
+            ? group.quantity
+            : keptQuantity(acceptedComponents, selection);
+          return quantity > keptQuantity(group.acceptedComponents, selection)
+            ? [{ variantId: selection.variantId, quantity }]
+            : [];
+        }),
+      );
       const [updatedGroup] = await transaction
         .update(orderComboGroup)
         .set({
@@ -5478,7 +5510,10 @@ function managedOrderFilters(query: OrderListQuery) {
   return [
     query.status ? eq(customerOrder.status, query.status) : undefined,
     query.fulfillmentStatus
-      ? eq(customerOrder.fulfillmentStatus, query.fulfillmentStatus)
+      ? or(
+          eq(customerOrder.fulfillmentStatus, query.fulfillmentStatus),
+          sql`${orderProgress(customerOrder)} = ${query.fulfillmentStatus}`,
+        )
       : undefined,
     query.createdFrom
       ? gte(customerOrder.createdAt, new Date(query.createdFrom))
@@ -5625,6 +5660,26 @@ function totalQuantity(quantities: ReadonlyMap<string, number>): number {
   return [...quantities.values()].reduce((total, value) => total + value, 0);
 }
 
+/** Items already put back in stock cannot also be kept by the customer. */
+function assertNotRestocked(
+  orderLines: readonly { variantId: string; quantity: number }[],
+  restocked: ReadonlyMap<string, number>,
+  kept: readonly { variantId: string; quantity: number }[],
+): void {
+  for (const { variantId } of kept) {
+    const total = (lines: typeof kept) =>
+      lines
+        .filter((line) => line.variantId === variantId)
+        .reduce((sum, line) => sum + line.quantity, 0);
+    if (total(kept) > total(orderLines) - (restocked.get(variantId) ?? 0)) {
+      throw new ConflictException(
+        "Some of these items were already put back in stock. Create a new Order for items the customer takes now.",
+        { errorCode: "ORDER_ITEMS_RESTOCKED" },
+      );
+    }
+  }
+}
+
 function restockableItems(
   order: Order,
   restocked: ReadonlyMap<string, number>,
@@ -5711,13 +5766,20 @@ function canRecordAdvance(order: OrderRow, hasPathaoClaim: boolean): boolean {
 }
 
 async function calculateFulfillmentAmountPayable(
+  ...args: Parameters<typeof calculateAcceptedAmounts>
+): Promise<number> {
+  return (await calculateAcceptedAmounts(...args)).payableBdt;
+}
+
+/** What the customer owes for the items they kept, and the discount on them. */
+export async function calculateAcceptedAmounts(
   transaction: Pick<AuditTransaction, "select">,
   orderId: string,
   fulfillmentStatus: string,
   merchandiseGrossBdt: number,
   deliveryAmountBdt: number,
   manualDiscountBdt: number,
-): Promise<number> {
+): Promise<{ payableBdt: number; discountBdt: number }> {
   const [standaloneRows, comboRows] = await Promise.all([
     transaction
       .select({
@@ -5804,7 +5866,7 @@ async function calculateFulfillmentAmountPayable(
     return sum + comboAmount + individuallyPricedRemainder;
   }, 0n);
   const acceptedMerchandise = standaloneAccepted + acceptedCombos;
-  if (acceptedMerchandise === 0n) return 0;
+  if (acceptedMerchandise === 0n) return { payableBdt: 0, discountBdt: 0 };
   const originalMerchandise = BigInt(merchandiseGrossBdt);
   // Keep migrated orders on their saved discount rule until regular-item
   // acceptance is explicit. Combo acceptance is always explicit, and the
@@ -5831,7 +5893,7 @@ async function calculateFulfillmentAmountPayable(
       { errorCode: "ORDER_COLLECTION_AMOUNT_INVALID" },
     );
   }
-  return amount;
+  return { payableBdt: amount, discountBdt: Number(acceptedDiscount) };
 }
 
 function isSameOrderCombo(

@@ -13,13 +13,27 @@ values are `7d`, `30d`, and `90d`. Responses are not cached.
 ## Counting rules
 
 - Orders placed include cancellations and staff entries. The staff count can overlap cancellations. Storefront purchase events use merchandise value, with shipping separate, and omit staff orders.
-- For orders awaiting dispatch or dispatched, the active Pathao booking supplies pickup, transit, delivery and return progress. Staff outcomes take priority. A booking alone does not establish pickup. The stock review count includes held reservations on full and partial deliveries and returns.
-- Order value uses current COD due plus advances less return refunds, dated by order creation. It excludes cancellations, failed deliveries, returns and parcels returning to the merchant. Top products use the same filter and saved line quantities, grouped by variant ID and labeled using the latest eligible order snapshot in the period. Two different variants can have the same displayed name and options. Partial deliveries use the saved order amounts until staff confirm accepted items; their ordered quantities do not necessarily equal delivered quantities.
-- Pathao collections sum the latest available amount from verified full or partial delivery updates per active booking, dated by provider time with receipt time as fallback. Deduplication precedes date filtering. A verified update's booking and status are checked; its amount is not independently reconciled against settlement. Missing amounts, pending/unverified updates, paid notifications and return fees are excluded. A zero total can therefore mean that no usable amounts were reported, not that Pathao collected nothing. Courier totals can be incomplete.
+- For orders awaiting dispatch or dispatched, the active Pathao booking supplies pickup, transit, delivery and return progress. Staff outcomes take priority. A booking alone does not establish pickup. A courier hold after pickup stays in delivery; a pickup hold stays awaiting dispatch. The stock review count includes held reservations on full and partial deliveries and returns.
+- Order value uses current COD due plus advances less return refunds, dated by order creation. It excludes cancellations, failed deliveries, returns and parcels returning to the merchant. A returned order counts once COD is recorded, because the customer kept and paid for something. Top products use the same filter and saved line quantities, grouped by variant ID and labeled using the latest eligible order snapshot in the period. Two different variants can have the same displayed name and options. Partial deliveries use the saved order amounts until staff confirm accepted items; their ordered quantities do not necessarily equal delivered quantities.
+- Pathao collections sum the latest available amount from verified full or partial delivery updates per active booking, dated by provider time with receipt time as fallback. Deduplication precedes date filtering. A verified update's booking and status are checked; its amount is not independently reconciled against settlement. A delivery update still counts when Pathao has already moved the parcel on to paid. COD discrepancies include orders whose verified courier amount differs from the amount staff recorded. Missing amounts, pending/unverified updates, paid notifications and return fees are excluded. A zero total can therefore mean that no usable amounts were reported, not that Pathao collected nothing. Courier totals can be incomplete.
 - Net recorded payments use COD reconciliation changes dated by audit event plus currently retained advance records less currently retained refund records, dated by payment creation, excluding exchange credits. Removing an advance or refund record changes its original reporting period; it is not counted as a payment or refund on the removal date. Corrections can make totals negative. Courier reports can overlap recorded payments. Neither proves merchant settlement or independently establishes when money moved.
 - If a COD reconciliation record in the selected period has an invalid current or previous amount, the overview is unavailable and the API logs an aggregate integrity error rather than silently treating the record as zero. Investigate the source record; do not edit append-only audit events to make the dashboard load.
 - Decimal Pathao totals are returned only when the exact PostgreSQL decimal survives conversion to the API's JSON number and can be displayed without rounding. Otherwise the overview is unavailable. Whole-taka order and payment amounts remain unchanged.
 - The overview never changes stock, fulfillment, payments or staff attribution.
+
+## Reporting API
+
+`/api/v1/reporting/*` is read-only and needs no login. Clients send
+`Authorization: Bearer <token>`, where the token has at least 32 characters.
+Save only its lowercase SHA-256 hash, as the GitHub Environment secret
+`REPORTING_SERVICE_TOKEN_SHA256`; leave it unset to keep the API closed.
+
+- Average order value divides order value by the orders counted in it, so
+  cancelled and returned orders are in neither.
+- Confirmation rate covers customer orders only. Staff orders start confirmed.
+- The discount total for partly accepted orders is the discount on the items the
+  customer kept.
+- Orders are listed oldest first. `updatedAt` includes courier updates.
 
 ## Daily briefing
 

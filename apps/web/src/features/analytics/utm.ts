@@ -7,8 +7,15 @@ export type UtmAttribution = {
 };
 
 function clean(value: string | null): string | null {
-  const trimmed = value?.trim().slice(0, 120) ?? "";
-  return /^[A-Za-z0-9._~%+\- ]+$/.test(trimmed) ? trimmed : null;
+  // Campaign names may use any script or punctuation, but no control characters.
+  // The last replace drops half an emoji left by the length limit.
+  const trimmed =
+    value
+      ?.trim()
+      .slice(0, 120)
+      .replace(/\p{Cs}$/u, "")
+      .trim() ?? "";
+  return /^\P{Cc}+$/u.test(trimmed) ? trimmed : null;
 }
 
 /** First-touch UTM capture: landing parameters win for the session. */

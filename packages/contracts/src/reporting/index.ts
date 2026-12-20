@@ -81,7 +81,7 @@ export const ReportingDailySummarySchema = z.strictObject({
       cancelledValueBdt: SafeAmount,
       deliveryChargeTotalBdt: Nonnegative,
       discountTotalBdt: Nonnegative,
-      averageOrderValueBdt: z.number().nonnegative().nullable(),
+      averageOrderValueBdt: z.number().nullable(),
       confirmationRate: z.number().min(0).max(1).nullable(),
     }),
   ),

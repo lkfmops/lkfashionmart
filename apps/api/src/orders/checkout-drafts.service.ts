@@ -272,7 +272,7 @@ export class CheckoutDraftsService {
         existing.cartRevision !== context.cart.revision ||
         JSON.stringify(readDraftForm(existing)) !== JSON.stringify(form) ||
         JSON.stringify(readDraftItems(existing)) !== JSON.stringify(items) ||
-        JSON.stringify(existing.destination) !== JSON.stringify(destination) ||
+        !isSameDestination(existing.destination, destination) ||
         existing.estimatedTotalBdt !== (quote?.totalBdt ?? null) ||
         existing.deliveryZone !== (quote?.delivery.zone ?? null);
       if (!changed)
@@ -282,6 +282,11 @@ export class CheckoutDraftsService {
         });
       const now = new Date();
       if (existing) {
+        // First visit wins as a whole; never combine two campaigns.
+        const utm =
+          existing.utmSource || existing.utmMedium || existing.utmCampaign
+            ? existing
+            : input.utm;
         const [updated] = await tx
           .update(checkoutDraft)
           .set({
@@ -293,9 +298,9 @@ export class CheckoutDraftsService {
             estimatedTotalBdt: quote?.totalBdt ?? null,
             deliveryZone: quote?.delivery.zone ?? null,
             destination,
-            utmSource: existing.utmSource ?? input.utm?.utmSource ?? null,
-            utmMedium: existing.utmMedium ?? input.utm?.utmMedium ?? null,
-            utmCampaign: existing.utmCampaign ?? input.utm?.utmCampaign ?? null,
+            utmSource: utm?.utmSource ?? null,
+            utmMedium: utm?.utmMedium ?? null,
+            utmCampaign: utm?.utmCampaign ?? null,
             lastCustomerActivityAt: now,
           })
           .where(eq(checkoutDraft.id, id))
@@ -613,4 +618,19 @@ export class CheckoutDraftsService {
     `);
     return deleted.rowCount ?? 0;
   }
+}
+
+// Compared by field: the database does not keep the order of JSON keys.
+function isSameDestination(saved: unknown, next: unknown): boolean {
+  const fields = (value: unknown) => {
+    const { geographyVersion, divisionId, districtId, upazilaId } = (value ??
+      {}) as Record<string, unknown>;
+    return JSON.stringify([
+      geographyVersion,
+      divisionId,
+      districtId,
+      upazilaId,
+    ]);
+  };
+  return fields(saved) === fields(next);
 }

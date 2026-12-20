@@ -35,7 +35,7 @@ const UtmValueSchema = z
   .trim()
   .min(1)
   .max(120)
-  .regex(/^[A-Za-z0-9._~%+\- ]+$/)
+  .regex(/^\P{Cc}+$/u)
   .nullable()
   .default(null);
 

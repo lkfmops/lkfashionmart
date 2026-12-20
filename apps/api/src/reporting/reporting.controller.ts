@@ -9,6 +9,7 @@ import {
 } from "@nestjs/common";
 import { ApiBearerAuth } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
+import { AllowAnonymous } from "@thallesp/nestjs-better-auth";
 import {
   ReportingDailySummaryQuerySchema,
   ReportingOrdersQuerySchema,
@@ -18,7 +19,9 @@ import {
 import { ReportingService } from "./reporting.service.js";
 import { ReportingTokenGuard } from "./reporting-token.guard.js";
 
+// Machine clients have no login session; ReportingTokenGuard protects these.
 @Controller("reporting")
+@AllowAnonymous()
 @UsePipes(StandardSchemaValidationPipe)
 @UseGuards(ReportingTokenGuard)
 @ApiBearerAuth()
