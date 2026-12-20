@@ -64,6 +64,8 @@ test.describe("combo product cards", () => {
 test("product purchase area states payment, delivery and returns from the published policies", async ({
   page,
 }) => {
+  // The Refund Policy page may compile on its first visit, which takes a while on CI.
+  test.setTimeout(90_000);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/shop/products/e2e-combo");
   const facts = page.getByRole("list", {

@@ -320,6 +320,7 @@ test("manual order confirms the server total before creating a COD order", async
     .fill("House 12, Road 5");
   await page.getByRole("searchbox", { name: "Add an item" }).fill("Manual E2E");
   await page.getByRole("button", { name: "Manual E2E Jacket" }).click();
+  await chooseOrderChannel(page);
   await expect(
     page.getByText("Choose a size or color for every item."),
   ).toBeVisible();
@@ -363,10 +364,12 @@ test("manual order confirms the server total before creating a COD order", async
   await expect(page).toHaveURL(new RegExp(`/admin/orders/${createdOrderId}$`));
   expect(previewRequest).toMatchObject({
     customerId: null,
+    channel: "whatsapp",
     lines: [{ variantId: replacementVariantId, quantity: 1 }],
     manualDiscountBdt: 200,
   });
   expect(createRequest).toMatchObject({
+    channel: "whatsapp",
     acceptedTotalBdt: 2920,
     manualDiscountBdt: 200,
     customerAgreed: true,
@@ -469,6 +472,12 @@ async function mockManualComboProduct(
   });
 }
 
+async function chooseOrderChannel(page: Page) {
+  const channel = page.getByLabel("Order channel");
+  await channel.selectOption("whatsapp");
+  await expect(channel).toHaveValue("whatsapp");
+}
+
 async function openManualComboPicker(page: Page) {
   await page.goto("/admin/orders/create");
   await page.getByLabel("Recipient name").fill("Manual Combo Recipient");
@@ -480,6 +489,7 @@ async function openManualComboPicker(page: Page) {
     .fill("House 12, Road 5");
   await page.getByRole("searchbox", { name: "Add an item" }).fill("Manual E2E");
   await page.getByRole("button", { name: "Manual E2E Combo" }).click();
+  await chooseOrderChannel(page);
 }
 
 test("manual order edits a combo's items across sizes before previewing", async ({
