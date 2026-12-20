@@ -116,7 +116,7 @@ import type {
   PathaoBookingClaimSnapshot,
   PathaoOrderBookingSnapshot,
 } from "./orders-pathao.port.js";
-import { orderProgress } from "./order-progress.js";
+import { hasCodDiscrepancy, orderProgress } from "./order-progress.js";
 import { formatOrderReference } from "./order-reference-audit.js";
 import {
   customerOrder,
@@ -5515,6 +5515,7 @@ function managedOrderFilters(query: OrderListQuery) {
           sql`${orderProgress(customerOrder)} = ${query.fulfillmentStatus}`,
         )
       : undefined,
+    query.collectionStatus ? hasCodDiscrepancy(customerOrder) : undefined,
     query.createdFrom
       ? gte(customerOrder.createdAt, new Date(query.createdFrom))
       : undefined,

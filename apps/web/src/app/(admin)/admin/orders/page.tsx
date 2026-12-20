@@ -76,6 +76,7 @@ function ordersPageHref(query: {
   search?: string;
   status?: string;
   fulfillmentStatus?: string;
+  collectionStatus?: string;
   createdFrom?: string;
   createdBefore?: string;
 }): string {
@@ -88,6 +89,9 @@ function ordersPageHref(query: {
   if (query.status) params.set("status", query.status);
   if (query.fulfillmentStatus) {
     params.set("fulfillmentStatus", query.fulfillmentStatus);
+  }
+  if (query.collectionStatus) {
+    params.set("collectionStatus", query.collectionStatus);
   }
   if (query.createdFrom) params.set("createdFrom", query.createdFrom);
   if (query.createdBefore) params.set("createdBefore", query.createdBefore);

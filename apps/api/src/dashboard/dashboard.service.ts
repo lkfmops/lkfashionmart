@@ -11,6 +11,7 @@ import {
 import { sql, type SQLWrapper } from "drizzle-orm";
 import {
   BOOKING,
+  hasCodDiscrepancy,
   INCLUDED,
   ORDER_VALUE,
   PROGRESS,
@@ -98,7 +99,6 @@ export class DashboardService {
               AND payment.created_at < bounds.end_at
           ), courier_collections AS (
             SELECT DISTINCT ON (event.booking_id)
-              event.booking_id,
               event.provider_collected_amount_bdt AS amount,
               COALESCE(event.provider_timestamp, event.received_at) AS collected_at
             FROM delivery.pathao_webhook_inbox AS event
@@ -117,15 +117,13 @@ export class DashboardService {
               count(*) FILTER (WHERE fulfillment_status = 'delivered') AS delivered,
               count(*) FILTER (WHERE fulfillment_status = 'returned') AS returned,
               count(*) FILTER (WHERE fulfillment_status IN ('partially_delivered', 'delivery_failed', 'returning')) AS delivery_outcome_orders,
-              count(*) FILTER (WHERE collection_status = 'discrepancy' OR collected_amount_bdt <> courier_amount) AS collection_discrepancies
+              count(*) FILTER (WHERE cod_discrepancy) AS collection_discrepancies
             FROM (
-              SELECT order_row.status, order_row.collection_status, order_row.collected_amount_bdt,
-                courier_collections.amount AS courier_amount, ${PROGRESS} AS fulfillment_status,
+              SELECT order_row.status, ${hasCodDiscrepancy(sql`order_row`)} AS cod_discrepancy, ${PROGRESS} AS fulfillment_status,
                 reservation.status = 'held' AS stock_held
               FROM orders.order_header AS order_row
               LEFT JOIN inventory.stock_reservation AS reservation ON reservation.id = order_row.reservation_id
               ${BOOKING}
-              LEFT JOIN courier_collections ON courier_collections.booking_id = booking.id
             ) AS live_orders
           )
           SELECT

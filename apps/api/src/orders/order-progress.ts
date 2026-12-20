@@ -40,6 +40,27 @@ export const ORDER_VALUE = sql`(
   ), 0)
 )`;
 
+/**
+ * Staff recorded an amount that differs from the COD due, or from the latest
+ * amount in a verified Pathao delivery update.
+ */
+export function hasCodDiscrepancy(order: SQLWrapper): SQL<boolean> {
+  return sql<boolean>`(${order}.collection_status = 'discrepancy'
+    OR ${order}.collected_amount_bdt <> (
+      SELECT event.provider_collected_amount_bdt
+      FROM delivery.pathao_webhook_inbox AS event
+      JOIN delivery.pathao_booking AS booking ON booking.id = event.booking_id
+      WHERE booking.order_id = ${order}.id
+        AND booking.status = 'booked'
+        AND event.processing_state = 'verified'
+        AND event.event_name IN ('order.delivered', 'order.partial-delivery')
+        AND event.provider_collected_amount_bdt IS NOT NULL
+      ORDER BY COALESCE(event.provider_timestamp, event.received_at) DESC,
+        event.received_at DESC, event.id DESC
+      LIMIT 1
+    ))`;
+}
+
 /** The same progress for one Order table or alias, without joining bookings. */
 export function orderProgress(order: SQLWrapper): SQL<string> {
   return sql<string>`CASE

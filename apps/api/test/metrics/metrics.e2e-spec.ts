@@ -249,6 +249,17 @@ describe("Pathao delivery amounts", () => {
   });
 });
 
+describe("Pathao Sync when the delivery update never arrived", () => {
+  it("asks staff to check, and leaves recorded outcomes alone", async () => {
+    const { id, courier } = await pickedUpParcel();
+    expect(await resultOf(shop.syncCourier(id, courier, "paid"))).toBe(409);
+    await shop.handOver(id, "pathao");
+    expect(await resultOf(shop.syncCourier(id, courier, "paid"))).toBe(409);
+    await shop.recordOutcome(id, "delivered");
+    expect(await resultOf(shop.syncCourier(id, courier, "paid"))).toBe("ok");
+  });
+});
+
 describe("COD discrepancies", () => {
   it("include a courier amount that differs from the staff amount", async () => {
     const { id, totalBdt, courier } = await pickedUpParcel();
@@ -273,7 +284,14 @@ describe("COD discrepancies", () => {
     expect(
       after.operations.collectionDiscrepancies -
         before.operations.collectionDiscrepancies,
-    ).toEqual(1);
+    ).toBe(1);
+    const flagged = await shop.orders.listForManagement({
+      limit: 50,
+      offset: 0,
+      collectionStatus: "discrepancy",
+    });
+    expect(flagged.rows.map((row) => row.id)).toContain(id);
+    expect(flagged.rows).toHaveLength(after.operations.collectionDiscrepancies);
   });
   it("include a staff amount that differs from the amount due", async () => {
     const { id, totalBdt } = await deliveredOrder();

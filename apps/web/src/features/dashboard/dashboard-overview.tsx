@@ -192,6 +192,7 @@ export function DashboardOverviewView({
                 />
                 <OperationRow
                   label="COD discrepancies"
+                  href="/admin/orders?collectionStatus=discrepancy"
                   value={overview.operations.collectionDiscrepancies}
                 />
               </TableBody>
@@ -254,10 +255,26 @@ function CurrencyValue({ value }: { value: number }) {
   return formatBdtPrice({ amountBdt: value });
 }
 
-function OperationRow({ label, value }: { label: string; value: number }) {
+function OperationRow({
+  label,
+  value,
+  href,
+}: {
+  label: string;
+  value: number;
+  href?: string;
+}) {
   return (
     <TableRow>
-      <TableCell>{label}</TableCell>
+      <TableCell>
+        {href ? (
+          <Link className="underline underline-offset-4" href={href}>
+            {label}
+          </Link>
+        ) : (
+          label
+        )}
+      </TableCell>
       <TableCell className="text-right tabular-nums">
         {count.format(value)}
       </TableCell>

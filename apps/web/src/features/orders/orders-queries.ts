@@ -18,6 +18,7 @@ export type OrdersPageSearchParams = {
   search?: string | string[];
   status?: string | string[];
   fulfillmentStatus?: string | string[];
+  collectionStatus?: string | string[];
   createdFrom?: string | string[];
   createdBefore?: string | string[];
 };
@@ -33,6 +34,7 @@ export function parseOrdersPageQuery(
     Array.isArray(searchParams.search) ||
     Array.isArray(searchParams.status) ||
     Array.isArray(searchParams.fulfillmentStatus) ||
+    Array.isArray(searchParams.collectionStatus) ||
     Array.isArray(searchParams.createdFrom) ||
     Array.isArray(searchParams.createdBefore)
   ) {
@@ -64,6 +66,9 @@ export async function getManagedOrders(
     if (query.status) search.set("status", query.status);
     if (query.fulfillmentStatus) {
       search.set("fulfillmentStatus", query.fulfillmentStatus);
+    }
+    if (query.collectionStatus) {
+      search.set("collectionStatus", query.collectionStatus);
     }
     if (query.createdFrom) search.set("createdFrom", query.createdFrom);
     if (query.createdBefore) search.set("createdBefore", query.createdBefore);
