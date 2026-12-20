@@ -603,38 +603,6 @@ comboFixtureProduct.compareAtPrice = getComboRegularPrice(
   comboFixtureProduct.combo,
 );
 
-let heroBannerAssetsPromise = null;
-
-/** Real WebP images in common banner shapes, made once on first use. */
-function heroBannerAssets() {
-  heroBannerAssetsPromise ??= (async () => {
-    const { default: sharp } = await import("sharp");
-    const make = async (id, width, height) => {
-      const bytes = await sharp({
-        create: { width, height, channels: 3, background: "#7b2220" },
-      })
-        .webp()
-        .toBuffer();
-      const sha256 = createHash("sha256").update(bytes).digest("hex");
-      return {
-        bytes,
-        public: {
-          id,
-          src: `/api/v1/storefront/banner-assets/${id}/${sha256}.webp`,
-          width,
-          height,
-          createdAt: "2026-11-01T00:00:00.000Z",
-        },
-      };
-    };
-    return {
-      desktop: await make("00000000-0000-4000-b000-000000000001", 1600, 900),
-      mobile: await make("00000000-0000-4000-b000-000000000002", 864, 1080),
-    };
-  })();
-  return heroBannerAssetsPromise;
-}
-
 /** Three similarly named combos that differ only in their configuration. */
 function gridComboFixtures() {
   let nextId = 0;
@@ -909,43 +877,6 @@ const server = createServer(async (request, response) => {
     return;
   }
   await holdApiResponse(url.pathname);
-  // Like a live store, the homepage has a full-width hero: 16:9 on desktop and
-  // 4:5 on phones. It is always published, because the web app caches banners.
-  if (
-    url.pathname === "/api/v1/storefront/banners/home_hero" &&
-    method === "GET"
-  ) {
-    const assets = await heroBannerAssets();
-    send(response, 200, {
-      placement: "home_hero",
-      banners: [
-        {
-          desktop: assets.desktop.public,
-          mobile: assets.mobile.public,
-          altText: "Seasonal collection",
-          href: null,
-        },
-      ],
-    });
-    return;
-  }
-  if (
-    url.pathname.startsWith("/api/v1/storefront/banner-assets/") &&
-    method === "GET"
-  ) {
-    const assets = await heroBannerAssets();
-    const asset = [assets.desktop, assets.mobile].find(
-      ({ public: { src } }) => src === url.pathname,
-    );
-    if (asset) {
-      response.writeHead(200, {
-        "Content-Type": "image/webp",
-        "Content-Length": asset.bytes.length,
-      });
-      response.end(asset.bytes);
-      return;
-    }
-  }
   if (url.pathname === "/api/health/ready") {
     send(response, 200, { status: "ok", database: "ok", redis: "ok" });
     return;

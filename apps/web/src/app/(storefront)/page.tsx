@@ -22,7 +22,6 @@ import {
 import { getPublicStorefrontBanners } from "@/features/storefront/storefront-banners";
 import { StorefrontBanner } from "@/features/storefront/storefront-banner";
 import { HomepageSnowfall } from "@/features/storefront/homepage-snowfall";
-import { HeroShopCta } from "@/features/storefront/hero-shop-cta";
 import { getStorefrontMetadataDefaults } from "@/features/storefront/storefront-metadata";
 import { getPublicStorefrontSettings } from "@/features/storefront/storefront-settings";
 
@@ -86,7 +85,6 @@ export default async function Home({
       {/* The hero is a managed image, so the page heading is given here. */}
       <h1 className="sr-only">{settings.siteName}</h1>
       <div className="relative isolate overflow-hidden">
-        <HeroShopCta siteName={settings.siteName} />
         <Suspense fallback={null}>
           <StorefrontHero />
         </Suspense>
