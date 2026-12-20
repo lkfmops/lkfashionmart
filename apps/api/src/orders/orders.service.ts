@@ -276,6 +276,10 @@ type PersistOrderSnapshotInput = {
   createdByStaffId?: string;
   manualDiscountBdt?: number;
   freeDelivery?: boolean;
+  channel: "website" | "whatsapp" | "messenger" | "phone" | "other";
+  utmSource?: string | null;
+  utmMedium?: string | null;
+  utmCampaign?: string | null;
 };
 
 async function persistOrderSnapshot(
@@ -304,6 +308,11 @@ async function persistOrderSnapshot(
         : null,
       sourceDraftId: input.sourceDraftId ?? null,
       createdByStaffId: input.createdByStaffId ?? null,
+      channel: input.channel,
+      utmSource: input.utmSource ?? null,
+      utmMedium: input.utmMedium ?? null,
+      utmCampaign: input.utmCampaign ?? null,
+      confirmedAt: input.status === "confirmed" ? sql`clock_timestamp()` : null,
       quoteId: input.quote.id,
       cartRevision: input.cartRevision,
       reservationId: input.reservationId,
@@ -550,6 +559,7 @@ export class OrdersService implements OrdersPathaoPort {
       JSON.stringify({
         version: 1,
         customerId: input.customerId,
+        channel: input.channel,
         address: addressInput,
         lines: input.lines,
         combos: input.combos,
@@ -665,6 +675,7 @@ export class OrdersService implements OrdersPathaoPort {
         status: "confirmed",
         fulfillmentStatus: "awaiting_dispatch",
         createdByStaffId: staffId,
+        channel: input.channel,
         manualDiscountBdt: input.manualDiscountBdt,
         freeDelivery: input.freeDelivery,
       });
@@ -841,6 +852,10 @@ export class OrdersService implements OrdersPathaoPort {
           fulfillmentStatus: "awaiting_dispatch",
           sourceDraftId: id,
           createdByStaffId: staffId,
+          channel: "website",
+          utmSource: current.utmSource,
+          utmMedium: current.utmMedium,
+          utmCampaign: current.utmCampaign,
         });
         if (owner.kind === "customer") {
           const cleared = await this.cart.clearCustomerCartForCheckout(
@@ -1081,6 +1096,10 @@ export class OrdersService implements OrdersPathaoPort {
           addressSnapshot: address,
           status: "pending",
           fulfillmentStatus: "not_started",
+          channel: "website",
+          utmSource: input.utm?.utmSource ?? null,
+          utmMedium: input.utm?.utmMedium ?? null,
+          utmCampaign: input.utm?.utmCampaign ?? null,
         });
         await transaction.insert(orderIdempotency).values({
           ownerHash,
@@ -3627,7 +3646,12 @@ export class OrdersService implements OrdersPathaoPort {
       return this.getManagementDetail(orderId);
     }
     if (input.status === "cancelled") {
-      await this.cancelBeforeDispatch(orderId, staffId, input.reason);
+      await this.cancelBeforeDispatch(
+        orderId,
+        staffId,
+        input.reason,
+        input.reasonCode,
+      );
       return this.getManagementDetail(orderId);
     }
     if (input.status === "no_answer") {
@@ -3668,6 +3692,8 @@ export class OrdersService implements OrdersPathaoPort {
           .set({
             status: "confirmed",
             fulfillmentStatus: "awaiting_dispatch",
+            holdReasonCode: null,
+            confirmedAt: sql`COALESCE(${customerOrder.confirmedAt}, clock_timestamp())`,
             updatedAt: sql`clock_timestamp()`,
           })
           .where(eq(customerOrder.id, row.id))
@@ -3719,7 +3745,11 @@ export class OrdersService implements OrdersPathaoPort {
 
       const [updated] = await transaction
         .update(customerOrder)
-        .set({ status: "on_hold", updatedAt: sql`clock_timestamp()` })
+        .set({
+          status: "on_hold",
+          holdReasonCode: input.status === "on_hold" ? input.reasonCode : null,
+          updatedAt: sql`clock_timestamp()`,
+        })
         .where(eq(customerOrder.id, row.id))
         .returning({ updatedAt: customerOrder.updatedAt });
       if (!updated?.updatedAt) {
@@ -3737,7 +3767,11 @@ export class OrdersService implements OrdersPathaoPort {
         subjectId: row.id,
         occurredAt: updated.updatedAt,
         reason: input.reason ?? "Customer requested the order be put on hold.",
-        metadata: { previousStatus: row.status, status: "on_hold" },
+        metadata: {
+          previousStatus: row.status,
+          status: "on_hold",
+          reasonCode: input.status === "on_hold" ? input.reasonCode : null,
+        },
       });
     });
     return this.getManagementDetail(orderId);
@@ -3806,6 +3840,7 @@ export class OrdersService implements OrdersPathaoPort {
           .set({
             status: "pending",
             fulfillmentStatus: "not_started",
+            holdReasonCode: null,
             updatedAt: sql`clock_timestamp()`,
           })
           .where(
@@ -3887,6 +3922,7 @@ export class OrdersService implements OrdersPathaoPort {
           reservationId: reservation.id,
           cancellationReason: null,
           cancelledAt: null,
+          holdReasonCode: null,
           updatedAt: sql`clock_timestamp()`,
         })
         .where(
@@ -4138,6 +4174,7 @@ export class OrdersService implements OrdersPathaoPort {
     orderId: string,
     staffId: string,
     reason: string,
+    reasonCode: "C1" | "C2" | "C3" | "C4" | "C5" = "C2",
   ): Promise<Order> {
     await this.database.db.transaction(async (transaction) => {
       const [row] = await transaction
@@ -4183,7 +4220,8 @@ export class OrdersService implements OrdersPathaoPort {
         .set({
           status: "cancelled",
           fulfillmentStatus: "cancelled",
-          cancellationReason: "staff_cancelled",
+          cancellationReason: reasonCode,
+          holdReasonCode: null,
           cancelledAt: sql`clock_timestamp()`,
           updatedAt: sql`clock_timestamp()`,
         })
@@ -4211,7 +4249,7 @@ export class OrdersService implements OrdersPathaoPort {
         occurredAt: cancelled.cancelledAt,
         reason,
         metadata: {
-          cancellationReason: "staff_cancelled",
+          cancellationReason: reasonCode,
           reservationId: row.reservationId,
         },
       });
@@ -4963,7 +5001,13 @@ export class OrdersService implements OrdersPathaoPort {
         row.advancePaidBdt === 0
           ? row.codAmountDueBdt
           : await this.loadAmountPayable(database, row),
+      channel: row.channel,
+      utmSource: row.utmSource,
+      utmMedium: row.utmMedium,
+      utmCampaign: row.utmCampaign,
       cancellationReason: row.cancellationReason ?? null,
+      holdReasonCode: row.holdReasonCode,
+      confirmedAt: row.confirmedAt?.toISOString() ?? null,
       cancelledAt: row.cancelledAt?.toISOString() ?? null,
       address,
       createdAt: row.createdAt.toISOString(),
@@ -5175,7 +5219,12 @@ function fingerprintDraftPreview(
 function fingerprintManualOrder(
   input: Pick<
     ManualOrderInput,
-    "customerId" | "lines" | "combos" | "manualDiscountBdt" | "freeDelivery"
+    | "customerId"
+    | "channel"
+    | "lines"
+    | "combos"
+    | "manualDiscountBdt"
+    | "freeDelivery"
   >,
   address: CheckoutAddressInput,
   priced: {
@@ -5195,6 +5244,7 @@ function fingerprintManualOrder(
     JSON.stringify({
       version: 1,
       customerId: input.customerId,
+      channel: input.channel,
       address,
       variants: input.lines,
       combos: input.combos,

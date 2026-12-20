@@ -6,6 +6,7 @@ import {
 import { CatalogComboSelectionsSchema } from "../catalog/combos.js";
 import { AuthoritativeQuoteSchema } from "../quote/index.js";
 import { CheckoutAddressInputSchema } from "./checkout-address.js";
+import { OrderChannelSchema } from "./capture.js";
 import { OrderCustomerHistorySchema } from "./order-edits.js";
 import {
   OrderAdvanceInputSchema,
@@ -69,6 +70,7 @@ function checkOrderItems({
 export const ManualOrderInputSchema = z
   .strictObject({
     customerId: z.string().trim().min(1).max(128).nullable(),
+    channel: OrderChannelSchema,
     address: CheckoutAddressInputSchema,
     ...orderItemsShape,
     manualDiscountBdt: z
