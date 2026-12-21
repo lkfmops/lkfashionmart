@@ -136,6 +136,20 @@ export function DeliveryIssuesManager({
           title="Delivery issues"
           description="Review Pathao delivery exceptions."
         />
+        <p className="mt-4 text-sm text-muted-foreground">
+          Last Pathao webhook received:{" "}
+          {initialPage.health.lastWebhookReceivedAt
+            ? formatDateTime(initialPage.health.lastWebhookReceivedAt)
+            : "never"}
+          {" · "}
+          {initialPage.health.staleBookingCount} stale shipment
+          {initialPage.health.staleBookingCount === 1 ? "" : "s"} awaiting
+          reconciliation
+          {initialPage.health.oldestStaleBookingUpdatedAt
+            ? ` (oldest update ${formatDateTime(initialPage.health.oldestStaleBookingUpdatedAt)})`
+            : ""}
+          .
+        </p>
         <section aria-label="Webhook exceptions" className="mt-6">
           <AdminDataTable
             ariaLabel="Webhook exceptions"
