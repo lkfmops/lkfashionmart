@@ -1529,37 +1529,34 @@ async function validatePublishability(
       "Set a BDT price for every active variant before publishing.",
     );
   }
-  if (!product.sizeGuideId) {
-    throw new BadRequestException(
-      "Assign a matching size guide before publishing this apparel product.",
-    );
-  }
-
-  const guide = await requireSizeGuide(transaction, product.sizeGuideId, true);
-  const categoryMatches =
-    product.categoryId === guide.categoryId ||
-    isCategoryOrDescendant(
-      product.categoryId,
-      guide.categoryId,
-      await loadCategoryParentMap(transaction),
-    );
-  if (
-    !categoryMatches ||
-    normalizeOptional(product.fit) !== normalizeOptional(guide.fit)
-  ) {
-    throw new BadRequestException(
-      "Select a size guide that matches the product category and fit.",
-    );
-  }
-  const rows = await transaction
-    .select({ sizeLabel: catalogSizeGuideRow.sizeLabel })
-    .from(catalogSizeGuideRow)
-    .where(eq(catalogSizeGuideRow.guideId, guide.id));
-  const guideSizes = new Set(rows.map(({ sizeLabel }) => normalize(sizeLabel)));
-  if (variants.some(({ sizeLabel }) => !guideSizes.has(normalize(sizeLabel)))) {
-    throw new BadRequestException(
-      "Every active variant size must appear in the assigned size guide.",
-    );
+  // Size guide is optional: only validate it when one is assigned.
+  if (product.sizeGuideId) {
+    const guide = await requireSizeGuide(transaction, product.sizeGuideId, true);
+    const categoryMatches =
+      product.categoryId === guide.categoryId ||
+      isCategoryOrDescendant(
+        product.categoryId,
+        guide.categoryId,
+        await loadCategoryParentMap(transaction),
+      );
+    if (
+      !categoryMatches ||
+      normalizeOptional(product.fit) !== normalizeOptional(guide.fit)
+    ) {
+      throw new BadRequestException(
+        "Select a size guide that matches the product category and fit.",
+      );
+    }
+    const rows = await transaction
+      .select({ sizeLabel: catalogSizeGuideRow.sizeLabel })
+      .from(catalogSizeGuideRow)
+      .where(eq(catalogSizeGuideRow.guideId, guide.id));
+    const guideSizes = new Set(rows.map(({ sizeLabel }) => normalize(sizeLabel)));
+    if (variants.some(({ sizeLabel }) => !guideSizes.has(normalize(sizeLabel)))) {
+      throw new BadRequestException(
+        "Every active variant size must appear in the assigned size guide.",
+      );
+    }
   }
 
   if (!product.description?.trim()) {
