@@ -453,13 +453,6 @@ export const productFormSchema = z
           message: "Choose a category before publishing.",
         });
       }
-      if (!form.sizeGuideId) {
-        context.addIssue({
-          code: "custom",
-          path: ["sizeGuideId"],
-          message: "Assign a matching size guide before publishing.",
-        });
-      }
       if (!submission.input.variants?.length) {
         context.addIssue({
           code: "custom",
