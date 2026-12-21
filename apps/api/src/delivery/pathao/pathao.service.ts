@@ -840,13 +840,17 @@ export class PathaoService {
     const [lastWebhook, staleBookings] = await Promise.all([
       this.database.db
         .select({
-          receivedAt: sql<string | null>`max(${pathaoWebhookInbox.receivedAt})::text`,
+          receivedAt: sql<
+            string | null
+          >`max(${pathaoWebhookInbox.receivedAt})::text`,
         })
         .from(pathaoWebhookInbox),
       this.database.db
         .select({
           count: sql<number>`count(*)::int`,
-          oldestUpdatedAt: sql<string | null>`min(${pathaoBooking.updatedAt})::text`,
+          oldestUpdatedAt: sql<
+            string | null
+          >`min(${pathaoBooking.updatedAt})::text`,
         })
         .from(pathaoBooking)
         .where(
