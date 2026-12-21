@@ -2,6 +2,7 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  Logger,
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from "@nestjs/common";
@@ -30,7 +31,19 @@ import {
   type PathaoWebhookObservation,
 } from "@lkfashionmart/contracts";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
-import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import { z } from "zod";
 import { DatabaseService } from "../../platform/database/database.service.js";
 import { AuditService } from "../../platform/audit/audit.service.js";
@@ -58,6 +71,22 @@ import {
   type PathaoConfiguration,
 } from "./pathao-config.js";
 import { PathaoTokenService } from "./pathao-token.service.js";
+import {
+  normalizePathaoStatus,
+  pathaoEventFromStatus,
+  progressFromEvent,
+  progressFromStatus,
+  PATHAO_EVENT_PROGRESS,
+  PATHAO_NON_TERMINAL_PROGRESS,
+  PATHAO_RECONCILIATION_BATCH_SIZE,
+  PATHAO_RECONCILIATION_STALE_MS,
+} from "./pathao-status.js";
+
+export {
+  pathaoEventFromStatus,
+  progressFromEvent,
+  progressFromStatus,
+} from "./pathao-status.js";
 
 const PATHAO_NORMAL_DELIVERY_TYPE = 48 satisfies PathaoDeliveryType;
 const PATHAO_PARCEL_ITEM_TYPE = 2;
@@ -102,62 +131,6 @@ type WebhookBookingSnapshot = Pick<
   | "providerOrderStatus"
 >;
 
-const PATHAO_EVENT_PROGRESS: Readonly<Record<string, Progress | null>> = {
-  "order.created": "booked",
-  "order.updated": null,
-  "order.pickup-requested": "booked",
-  "order.assigned-for-pickup": "booked",
-  "order.picked": "pickup",
-  "order.pickup-failed": "pickup_failed",
-  "order.pickup-cancelled": "cancelled",
-  "order.at-the-sorting-hub": "in_transit",
-  "order.in-transit": "in_transit",
-  "order.received-at-last-mile-hub": "in_transit",
-  "order.assigned-for-delivery": "out_for_delivery",
-  "order.on-hold": "on_hold",
-  "order.delivered": "delivered",
-  "order.partial-delivery": "partial_delivery",
-  "order.delivery-failed": "delivery_failed",
-  "order.returned": "returning",
-  "order.return-id-created": "returning",
-  "order.return-in-transit": "returning",
-  "order.returned-to-merchant": "returned",
-  "order.paid-return": "returned",
-  "order.exchanged": null,
-  "order.paid": null,
-};
-
-const PATHAO_STATUS_EVENTS: Readonly<Record<string, string>> = {
-  pending: "order.created",
-  created: "order.created",
-  ordercreated: "order.created",
-  updated: "order.updated",
-  pickuprequested: "order.pickup-requested",
-  assignedforpickup: "order.assigned-for-pickup",
-  picked: "order.picked",
-  pickupfailed: "order.pickup-failed",
-  pickupcancelled: "order.pickup-cancelled",
-  atthesortinghub: "order.at-the-sorting-hub",
-  intransit: "order.in-transit",
-  receivedatlastmilehub: "order.received-at-last-mile-hub",
-  assignedfordelivery: "order.assigned-for-delivery",
-  delivered: "order.delivered",
-  partialdelivery: "order.partial-delivery",
-  deliveryfailed: "order.delivery-failed",
-  onhold: "order.on-hold",
-  pickuponhold: "order.on-hold",
-  return: "order.returned",
-  returned: "order.returned",
-  returnidcreated: "order.return-id-created",
-  returnintransit: "order.return-in-transit",
-  returnedtomerchant: "order.returned-to-merchant",
-  paidreturn: "order.paid-return",
-  exchange: "order.exchanged",
-  exchanged: "order.exchanged",
-  paid: "order.paid",
-  paymentinvoice: "order.paid",
-};
-
 type InboxRow = typeof pathaoWebhookInbox.$inferSelect;
 type ClaimedWebhookRow = Pick<
   InboxRow,
@@ -190,6 +163,8 @@ type PathaoObservationRow = Pick<
 
 @Injectable()
 export class PathaoService {
+  private readonly logger = new Logger(PathaoService.name);
+
   constructor(
     private readonly database: DatabaseService,
     private readonly audit: AuditService,
@@ -467,6 +442,10 @@ export class PathaoService {
     }
     const providerEvent = pathaoEventFromStatus(info.orderStatus);
     if (!providerEvent) {
+      // Keep the last known progress, but never freeze silently: store the
+      // raw provider status on the booking and open a deduplicated review
+      // issue so the unknown spelling is visible in Delivery Issues.
+      await this.recordUnknownStatusReview(booking, info.orderStatus);
       const receivedStatus =
         info.orderStatus === null
           ? "no status"
@@ -580,6 +559,103 @@ export class PathaoService {
         .returning();
       if (!updated) throw new Error("Pathao booking disappeared during sync.");
       return toBooking(updated);
+    });
+  }
+
+  /**
+   * Background reconciliation: re-check stale non-terminal bookings against
+   * Pathao Order Info through the same verified sync path staff use, so a
+   * missed or misrouted webhook cannot freeze tracking. Sequential and
+   * batch-capped to bound provider calls; sync is idempotent, and each
+   * attempt refreshes updatedAt so a booking is retried at most once per
+   * stale window.
+   */
+  async reconcileStaleBookings(now: Date = new Date()): Promise<number> {
+    const config = readPathaoConfiguration();
+    if (!config) return 0;
+    const staleBefore = new Date(
+      now.getTime() - PATHAO_RECONCILIATION_STALE_MS,
+    );
+    const candidates = await this.database.db
+      .select({ orderId: pathaoBooking.orderId })
+      .from(pathaoBooking)
+      .where(
+        and(
+          eq(pathaoBooking.environment, config.mode),
+          eq(pathaoBooking.status, "booked"),
+          isNotNull(pathaoBooking.consignmentId),
+          inArray(pathaoBooking.trackingProgress, [
+            ...PATHAO_NON_TERMINAL_PROGRESS,
+          ]),
+          lt(pathaoBooking.updatedAt, staleBefore),
+        ),
+      )
+      .orderBy(asc(pathaoBooking.updatedAt), asc(pathaoBooking.id))
+      .limit(PATHAO_RECONCILIATION_BATCH_SIZE);
+    let synced = 0;
+    for (const candidate of candidates) {
+      try {
+        await this.syncManagementBookingStatus(candidate.orderId);
+        synced += 1;
+      } catch (error) {
+        const code =
+          error instanceof PathaoRequestError
+            ? error.code
+            : ((error as { errorCode?: string })?.errorCode ??
+              "PATHAO_RECONCILIATION_FAILED");
+        this.logger.warn(
+          `Pathao reconciliation for order ${candidate.orderId} needs review: ${code}`,
+        );
+      }
+    }
+    return synced;
+  }
+
+  private async recordUnknownStatusReview(
+    booking: typeof pathaoBooking.$inferSelect,
+    rawStatus: string | null,
+  ): Promise<void> {
+    const fingerprint = sha256(
+      `status-sync-review:${booking.id}:${normalizePathaoStatus(rawStatus ?? "")}`,
+    );
+    await this.database.db.transaction(async (transaction) => {
+      await transaction
+        .update(pathaoBooking)
+        .set({
+          providerOrderStatus: rawStatus,
+          updatedAt: sql`clock_timestamp()`,
+        })
+        .where(eq(pathaoBooking.id, booking.id));
+      await transaction
+        .insert(pathaoWebhookInbox)
+        .values({
+          environment: booking.environment,
+          eventName: "order.updated",
+          consignmentId: booking.consignmentId,
+          merchantOrderId: booking.merchantOrderId,
+          storeId: booking.storeId,
+          bookingId: booking.id,
+          eventFingerprint: fingerprint,
+          normalizedPayload: {
+            event: "order.updated",
+            source: "status_sync",
+            ...(booking.consignmentId
+              ? { consignmentId: booking.consignmentId }
+              : {}),
+            merchantOrderId: booking.merchantOrderId,
+            ...(rawStatus ? { orderStatus: rawStatus } : {}),
+          },
+          processingState: "reconciliation_required",
+          providerOrderStatus: rawStatus,
+          lastErrorCode: "PATHAO_STATUS_REQUIRES_REVIEW",
+          processedAt: sql`clock_timestamp()`,
+        })
+        .onConflictDoNothing({
+          target: [
+            pathaoWebhookInbox.environment,
+            pathaoWebhookInbox.eventFingerprint,
+          ],
+        });
     });
   }
 
@@ -731,7 +807,38 @@ export class PathaoService {
         : null,
     }));
     const candidateNextOffset = query.offset + candidates.length;
+    const staleBefore = new Date(Date.now() - PATHAO_RECONCILIATION_STALE_MS);
+    const [lastWebhook, staleBookings] = await Promise.all([
+      this.database.db
+        .select({
+          receivedAt: sql<Date | null>`max(${pathaoWebhookInbox.receivedAt})`,
+        })
+        .from(pathaoWebhookInbox),
+      this.database.db
+        .select({
+          count: sql<number>`count(*)::int`,
+          oldestUpdatedAt: sql<Date | null>`min(${pathaoBooking.updatedAt})`,
+        })
+        .from(pathaoBooking)
+        .where(
+          and(
+            eq(pathaoBooking.status, "booked"),
+            isNotNull(pathaoBooking.consignmentId),
+            inArray(pathaoBooking.trackingProgress, [
+              ...PATHAO_NON_TERMINAL_PROGRESS,
+            ]),
+            lt(pathaoBooking.updatedAt, staleBefore),
+          ),
+        ),
+    ]);
     return PathaoManagementIssuesSchema.parse({
+      health: {
+        lastWebhookReceivedAt:
+          lastWebhook[0]?.receivedAt?.toISOString() ?? null,
+        staleBookingCount: staleBookings[0]?.count ?? 0,
+        oldestStaleBookingUpdatedAt:
+          staleBookings[0]?.oldestUpdatedAt?.toISOString() ?? null,
+      },
       issues,
       limit: query.limit,
       offset: query.offset,
@@ -2466,16 +2573,6 @@ function isBookingClaimStatus(
   ].includes(status);
 }
 
-function normalizeStatus(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]/g, "");
-}
-
-export function progressFromEvent(event: string): Progress | null {
-  return Object.hasOwn(PATHAO_EVENT_PROGRESS, event)
-    ? (PATHAO_EVENT_PROGRESS[event] ?? null)
-    : null;
-}
-
 /**
  * A cancelled consignment can release its Order only while the parcel is still
  * with the merchant. Pathao's plain On_Hold can occur after pickup, so only the
@@ -2496,7 +2593,7 @@ export function isBeforePickup(
   return (
     booking.trackingProgress === "on_hold" &&
     booking.providerOrderStatus !== null &&
-    normalizeStatus(booking.providerOrderStatus).replace(/^order/, "") ===
+    normalizePathaoStatus(booking.providerOrderStatus).replace(/^order/, "") ===
       "pickuponhold"
   );
 }
@@ -2511,18 +2608,4 @@ function hasTerminalProgressRegression(
     return !["delivered", "returning", "returned"].includes(incoming);
   }
   return false;
-}
-
-export function progressFromStatus(status: string | null): Progress | null {
-  const event = pathaoEventFromStatus(status);
-  return event ? progressFromEvent(event) : null;
-}
-
-export function pathaoEventFromStatus(status: string | null): string | null {
-  if (!status) return null;
-  const normalizedStatus = normalizeStatus(status);
-  const statusName = normalizedStatus.startsWith("order")
-    ? normalizedStatus.slice("order".length)
-    : normalizedStatus;
-  return PATHAO_STATUS_EVENTS[statusName] ?? null;
 }

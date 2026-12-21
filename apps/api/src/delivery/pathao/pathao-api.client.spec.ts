@@ -53,7 +53,29 @@ describe("PathaoApiClient response handling", () => {
     ).rejects.toMatchObject({ code: "PATHAO_RESPONSE_TOO_LARGE" });
   });
 
-  it("reports the HTTP status without reading an unneeded error body", async () => {
+  it("reports the HTTP status and sanitized provider error detail", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          new Response(
+            JSON.stringify({ code: 422, message: "Store is not active" }),
+            { status: 422 },
+          ),
+        ),
+    );
+
+    await expect(
+      new PathaoApiClient().issueToken(config, { type: "password" }),
+    ).rejects.toMatchObject({
+      code: "PATHAO_HTTP_422",
+      httpStatus: 422,
+      providerDetail: "422: Store is not active",
+    });
+  });
+
+  it("tolerates an oversized error body", async () => {
     vi.stubGlobal(
       "fetch",
       vi
