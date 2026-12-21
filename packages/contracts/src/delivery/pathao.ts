@@ -198,7 +198,23 @@ export const PathaoManagementIssueSchema = z.strictObject({
 });
 export type PathaoManagementIssue = z.infer<typeof PathaoManagementIssueSchema>;
 
+export const PathaoManagementHealthSchema = z.strictObject({
+  /** Most recent webhook delivery of any kind; null if none ever arrived. */
+  lastWebhookReceivedAt: z.iso.datetime().nullable(),
+  /** Non-terminal bookings untouched past the reconciliation threshold. */
+  staleBookingCount: z.number().int().nonnegative(),
+  oldestStaleBookingUpdatedAt: z.iso.datetime().nullable(),
+});
+export type PathaoManagementHealth = z.infer<
+  typeof PathaoManagementHealthSchema
+>;
+
 export const PathaoManagementIssuesSchema = z.strictObject({
+  health: PathaoManagementHealthSchema.default({
+    lastWebhookReceivedAt: null,
+    staleBookingCount: 0,
+    oldestStaleBookingUpdatedAt: null,
+  }),
   issues: z.array(PathaoManagementIssueSchema),
   ...OffsetPaginationMetadataSchema.shape,
 });

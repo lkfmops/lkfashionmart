@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import type { PathaoConfiguration } from "./pathao-config.js";
 
 const PATHAO_REQUEST_TIMEOUT_MS = 8_000;
@@ -50,6 +50,8 @@ export class PathaoRequestError extends Error {
   constructor(
     readonly code: string,
     readonly httpStatus: number | null = null,
+    /** Sanitized provider error code/message from the response body. */
+    readonly providerDetail: string | null = null,
   ) {
     super("The Pathao request could not be completed.");
     this.name = "PathaoRequestError";
@@ -65,6 +67,8 @@ class PathaoResponseBodyError extends Error {
 
 @Injectable()
 export class PathaoApiClient {
+  private readonly logger = new Logger(PathaoApiClient.name);
+
   async issueToken(
     config: PathaoConfiguration,
     grant:
@@ -241,6 +245,9 @@ export class PathaoApiClient {
         data.order_status_slug === undefined ||
         typeof data.order_status_slug === "string"
       ) ||
+      !(
+        data.order_status === undefined || typeof data.order_status === "string"
+      ) ||
       !(data.updated_at === undefined || typeof data.updated_at === "string") ||
       !(
         data.invoice_id === undefined ||
@@ -256,10 +263,15 @@ export class PathaoApiClient {
         typeof data.merchant_order_id === "string"
           ? data.merchant_order_id
           : null,
+      // Prefer the slug; fall back to the label so a missing slug cannot
+      // freeze tracking when Pathao still reports a status.
       orderStatus:
-        typeof data.order_status_slug === "string"
+        typeof data.order_status_slug === "string" &&
+        data.order_status_slug.trim() !== ""
           ? data.order_status_slug
-          : null,
+          : typeof data.order_status === "string"
+            ? data.order_status
+            : null,
       updatedAt: typeof data.updated_at === "string" ? data.updated_at : null,
       invoiceId: typeof data.invoice_id === "string" ? data.invoice_id : null,
     };
@@ -298,10 +310,15 @@ export class PathaoApiClient {
     }
 
     if (!response.ok) {
-      await response.body?.cancel().catch(() => undefined);
+      const providerDetail = await readProviderErrorDetail(response);
+      this.logger.warn(
+        `Pathao request failed: HTTP ${response.status}` +
+          (providerDetail ? ` (${providerDetail})` : ""),
+      );
       throw new PathaoRequestError(
         `PATHAO_HTTP_${response.status}`,
         response.status,
+        providerDetail,
       );
     }
 
@@ -350,4 +367,42 @@ async function readResponseText(response: Response): Promise<string> {
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Extract only the provider error code/message from an error body, bounded
+ * and sanitized for logs: no payloads, credentials, or recipient data.
+ */
+async function readProviderErrorDetail(
+  response: Response,
+): Promise<string | null> {
+  let text: string;
+  try {
+    text = await readResponseText(response);
+  } catch {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    if (!isObject(parsed)) return null;
+    const parts = [parsed.code, parsed.message, parsed.error]
+      .filter(
+        (value): value is string | number =>
+          typeof value === "string" || typeof value === "number",
+      )
+      .map((value) => sanitizeProviderDetail(String(value)))
+      .filter((value) => value !== "");
+    return parts.length > 0 ? parts.join(": ").slice(0, 200) : null;
+  } catch {
+    return null;
+  }
+}
+
+function sanitizeProviderDetail(value: string): string {
+  return value
+    .replace(/[^\x20-\x7e]/g, " ")
+    .replace(/\b\d{7,}\b/g, "[number]")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 120);
 }

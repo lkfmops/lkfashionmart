@@ -7,6 +7,9 @@ import {
 import { PathaoService } from "./pathao.service.js";
 
 const PATHAO_WEBHOOK_WORKER_INTERVAL_MS = 30_000;
+// Background reconciliation cadence: stale non-terminal bookings are
+// re-checked against Pathao Order Info so a missed webhook self-heals.
+const PATHAO_RECONCILIATION_INTERVAL_MS = 15 * 60 * 1000;
 
 @Injectable()
 export class PathaoWebhookWorker
@@ -15,6 +18,7 @@ export class PathaoWebhookWorker
   private readonly logger = new Logger(PathaoWebhookWorker.name);
   private timer: NodeJS.Timeout | undefined;
   private running = false;
+  private lastReconciliationAt = 0;
 
   constructor(private readonly pathao: PathaoService) {}
 
@@ -38,6 +42,13 @@ export class PathaoWebhookWorker
     try {
       await this.pathao.expireInterruptedBookings();
       await this.pathao.processPendingWebhooks();
+      if (
+        Date.now() - this.lastReconciliationAt >=
+        PATHAO_RECONCILIATION_INTERVAL_MS
+      ) {
+        this.lastReconciliationAt = Date.now();
+        await this.pathao.reconcileStaleBookings();
+      }
     } catch {
       this.logger.warn("Pathao webhook observations will be retried.");
     } finally {

@@ -268,8 +268,12 @@ Use a separate bucket and token for local development.
 
 ### Pathao (courier)
 
-> **Current state:** no credentials yet, so Pathao stays disabled. Nothing else needs
-> configuring; when they arrive, follow the steps below.
+> **Current state:** live and verified on 2026-12-21 — real bookings, pickup,
+> and out-for-delivery movement confirmed in the Merchant Panel, webhook
+> registered at `https://lkfashionmart.com/api/v1/delivery/pathao/webhook`.
+> A background reconciliation poll re-checks stale non-terminal bookings
+> against Pathao Order Info every 15 minutes, so a missed webhook self-heals;
+> the Delivery Issues page shows the last webhook received and stale count.
 
 Pathao uses its **live** API (`https://api-hermes.pathao.com`); there is no
 sandbox switch, so bookings made with real credentials are real.
@@ -281,8 +285,9 @@ sandbox switch, so bookings made with real credentials are real.
    `PATHAO_*` secrets to the GitHub environment and run the Release workflow (see
    [Everyday operations](#everyday-operations)). Set all five or none: a partial
    set is rejected.
-4. Verify a real booking, webhook delivery, and **Sync status** before relying on
-   it. See [production readiness](docs/integrations/pathao-production-readiness.md).
+4. After any credential or webhook change, verify a real booking, webhook
+   delivery (Delivery Issues shows last-received time), and **Sync status**.
+   See [production readiness](docs/integrations/pathao-production-readiness.md).
 
 ### Google Tag Manager (optional)
 
