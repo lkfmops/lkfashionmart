@@ -17,7 +17,7 @@ import { parseBdtPrice, formatBdtInput } from "@/features/catalog/price";
 import { z } from "zod";
 
 export type SizeGuideOption = CatalogSizeGuideSummary;
-type Audience = "" | "men" | "women" | "unisex";
+type Audience = "" | "men" | "women" | "unisex" | "kids";
 type VariantDraft = {
   sku: string;
   color: string;

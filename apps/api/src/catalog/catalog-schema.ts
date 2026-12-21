@@ -148,7 +148,7 @@ export const catalogSizeGuideMeasurement = catalogSchema.table(
     uniqueIndex("size_guide_measurement_key_uidx").on(table.rowId, table.key),
     check(
       "size_guide_measurement_key_check",
-      sql`${table.key} in ('chest_width', 'body_length', 'shoulder_width', 'sleeve_length', 'waist', 'hip', 'inseam', 'outseam', 'rise', 'thigh', 'hem')`,
+      sql`${table.key} in ('height', 'chest_width', 'body_length', 'shoulder_width', 'sleeve_length', 'waist', 'hip', 'inseam', 'outseam', 'rise', 'thigh', 'hem')`,
     ),
     check("size_guide_measurement_value_check", sql`${table.valueIn} > 0`),
   ],
@@ -170,7 +170,7 @@ export const catalogProduct = catalogSchema.table(
     descriptionDocument: jsonb("description_document").$type<
       Record<string, unknown>
     >(),
-    audience: text("audience").$type<"men" | "women" | "unisex">(),
+    audience: text("audience").$type<"men" | "women" | "unisex" | "kids">(),
     categoryId: uuid("category_id").references(() => catalogCategory.id, {
       onDelete: "restrict",
     }),
@@ -216,7 +216,7 @@ export const catalogProduct = catalogSchema.table(
     ),
     check(
       "product_audience_check",
-      sql`${table.audience} is null or ${table.audience} in ('men', 'women', 'unisex')`,
+      sql`${table.audience} is null or ${table.audience} in ('men', 'women', 'unisex', 'kids')`,
     ),
     check(
       "product_type_check",

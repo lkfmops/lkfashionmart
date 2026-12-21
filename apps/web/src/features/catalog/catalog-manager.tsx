@@ -1380,6 +1380,7 @@ export function CatalogManager({
                               { label: "Men", value: "men" },
                               { label: "Women", value: "women" },
                               { label: "Unisex", value: "unisex" },
+                              { label: "Kids", value: "kids" },
                             ]}
                             name={field.name}
                             required={!editingId || isPublished}
@@ -1411,6 +1412,7 @@ export function CatalogManager({
                               <SelectItem value="men">Men</SelectItem>
                               <SelectItem value="women">Women</SelectItem>
                               <SelectItem value="unisex">Unisex</SelectItem>
+                              <SelectItem value="kids">Kids</SelectItem>
                             </SelectContent>
                           </Select>
                           {fieldState.error && (

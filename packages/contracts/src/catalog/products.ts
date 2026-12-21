@@ -21,7 +21,7 @@ import { CatalogSearchQuerySchema } from "./search.js";
 import { ProductDescriptionDocumentSchema } from "./product-description.js";
 export { MAX_CATALOG_SEARCH_LENGTH } from "./search.js";
 
-export const CatalogAudienceSchema = z.enum(["men", "women", "unisex"]);
+export const CatalogAudienceSchema = z.enum(["men", "women", "unisex", "kids"]);
 export type CatalogAudience = z.infer<typeof CatalogAudienceSchema>;
 
 export const CatalogPublishedProductSortSchema = z.enum([

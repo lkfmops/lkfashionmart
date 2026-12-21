@@ -29,6 +29,7 @@ import { CatalogCategorySelect } from "@/features/catalog/catalog-category-selec
 import { catalogMeasurementLabels } from "@/features/catalog/size-guide-labels";
 import {
   blankGuideForm,
+  kidsYearGuideTemplate,
   formatMeasurementInput,
   guideFormSchema,
   toSizeGuideFormState,
@@ -120,6 +121,7 @@ export function SizeGuideManager({
     handleSubmit,
     getValues,
     setValue,
+    reset,
     formState: { errors, isSubmitting, dirtyFields },
   } = useForm<GuideForm, unknown, GuideSubmission>({
     resolver: zodResolver(guideFormSchema),
@@ -249,6 +251,21 @@ export function SizeGuideManager({
                   <p className="mt-1 text-sm text-muted-foreground">
                     Choose the unit used by your source size chart.
                   </p>
+                  {view === "create" && (
+                    <Button
+                      className="mt-3 h-auto px-3 py-2"
+                      type="button"
+                      variant="outline"
+                      onClick={() =>
+                        reset({
+                          ...kidsYearGuideTemplate,
+                          categoryId: getValues("categoryId"),
+                        })
+                      }
+                    >
+                      Use kids year template (2-6 Years)
+                    </Button>
+                  )}
                 </div>
                 <Link
                   className="text-sm text-primary hover:text-primary/80"

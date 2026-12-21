@@ -36,6 +36,37 @@ export const blankGuideForm: GuideForm = {
   rows: [],
 };
 
+/**
+ * Editable starting point for year-based kids sizing (2-6 years).
+ * Body measurements: height is the upper end of each age band
+ * (98/104/110/116 cm), waist is a typical body circumference.
+ * Age is a guide only; verify against the actual garment before publishing.
+ */
+export const kidsYearGuideTemplate: GuideForm = {
+  ...blankGuideForm,
+  name: "Kids (2-6 Years)",
+  measurementBasis: "body",
+  keys: ["height", "waist"],
+  rows: [
+    {
+      sizeLabel: "2-3 Years",
+      values: { height: "38.6", waist: "20.1" },
+    },
+    {
+      sizeLabel: "3-4 Years",
+      values: { height: "40.9", waist: "20.5" },
+    },
+    {
+      sizeLabel: "4-5 Years",
+      values: { height: "43.3", waist: "20.9" },
+    },
+    {
+      sizeLabel: "5-6 Years",
+      values: { height: "45.7", waist: "21.3" },
+    },
+  ],
+};
+
 export type GuideSubmission =
   | { id: null; input: CatalogSizeGuideCreateInput }
   | {
