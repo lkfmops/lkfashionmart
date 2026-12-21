@@ -1531,7 +1531,11 @@ async function validatePublishability(
   }
   // Size guide is optional: only validate it when one is assigned.
   if (product.sizeGuideId) {
-    const guide = await requireSizeGuide(transaction, product.sizeGuideId, true);
+    const guide = await requireSizeGuide(
+      transaction,
+      product.sizeGuideId,
+      true,
+    );
     const categoryMatches =
       product.categoryId === guide.categoryId ||
       isCategoryOrDescendant(
@@ -1551,8 +1555,12 @@ async function validatePublishability(
       .select({ sizeLabel: catalogSizeGuideRow.sizeLabel })
       .from(catalogSizeGuideRow)
       .where(eq(catalogSizeGuideRow.guideId, guide.id));
-    const guideSizes = new Set(rows.map(({ sizeLabel }) => normalize(sizeLabel)));
-    if (variants.some(({ sizeLabel }) => !guideSizes.has(normalize(sizeLabel)))) {
+    const guideSizes = new Set(
+      rows.map(({ sizeLabel }) => normalize(sizeLabel)),
+    );
+    if (
+      variants.some(({ sizeLabel }) => !guideSizes.has(normalize(sizeLabel)))
+    ) {
       throw new BadRequestException(
         "Every active variant size must appear in the assigned size guide.",
       );
