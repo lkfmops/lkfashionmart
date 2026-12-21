@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { GoogleTagManager } from "@next/third-parties/google";
 import { SiteHeader } from "@/app/_components/site-header";
 import { StoreFooter } from "@/app/_components/store-footer";
+import { WhatsAppFloat } from "./_components/whatsapp-float";
 import { CartProvider } from "@/features/cart/cart-provider";
 import { StorefrontPageViews } from "@/features/analytics/storefront-page-views";
 import { getPublicStorefrontSettings } from "@/features/storefront/storefront-settings";
@@ -31,6 +32,7 @@ export default async function StorefrontLayout({
           <SiteHeader />
           {children}
           <StoreFooter />
+          <WhatsAppFloat />
         </div>
       </CartProvider>
     </>
