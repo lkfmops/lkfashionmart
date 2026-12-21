@@ -747,7 +747,7 @@ export function CatalogManager({
                   </h2>
                   <p className="mt-1 text-sm text-muted-foreground">
                     Drafts can be incomplete. Publishing requires a description,
-                    ready image, sellable variants, and a matching size guide.
+                    ready image, and sellable variants. Size guide is optional.
                   </p>
                 </div>
               </div>
@@ -1796,7 +1796,7 @@ export function CatalogManager({
                   >
                     {productType === "combo"
                       ? "Combo size guide (optional)"
-                      : "Reusable size guide"}
+                      : "Reusable size guide (optional)"}
                   </FieldLabel>
                   <Controller
                     control={control}
@@ -1904,7 +1904,7 @@ export function CatalogManager({
                       <span className="mt-1 block text-muted-foreground">
                         {productType === "combo"
                           ? "Add a description and ready image, then configure the combo before publishing."
-                          : "Add a description, ready image, sellable variants, and a matching size guide before publishing."}
+                          : "Add a description, ready image, and sellable variants before publishing. Size guide is optional."}
                       </span>
                     </span>
                   </label>
