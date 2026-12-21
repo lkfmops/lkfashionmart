@@ -811,13 +811,13 @@ export class PathaoService {
     const [lastWebhook, staleBookings] = await Promise.all([
       this.database.db
         .select({
-          receivedAt: sql<Date | null>`max(${pathaoWebhookInbox.receivedAt})`,
+          receivedAt: sql<string | null>`max(${pathaoWebhookInbox.receivedAt})::text`,
         })
         .from(pathaoWebhookInbox),
       this.database.db
         .select({
           count: sql<number>`count(*)::int`,
-          oldestUpdatedAt: sql<Date | null>`min(${pathaoBooking.updatedAt})`,
+          oldestUpdatedAt: sql<string | null>`min(${pathaoBooking.updatedAt})::text`,
         })
         .from(pathaoBooking)
         .where(
@@ -833,11 +833,13 @@ export class PathaoService {
     ]);
     return PathaoManagementIssuesSchema.parse({
       health: {
-        lastWebhookReceivedAt:
-          lastWebhook[0]?.receivedAt?.toISOString() ?? null,
+        lastWebhookReceivedAt: lastWebhook[0]?.receivedAt
+          ? new Date(lastWebhook[0].receivedAt).toISOString()
+          : null,
         staleBookingCount: staleBookings[0]?.count ?? 0,
-        oldestStaleBookingUpdatedAt:
-          staleBookings[0]?.oldestUpdatedAt?.toISOString() ?? null,
+        oldestStaleBookingUpdatedAt: staleBookings[0]?.oldestUpdatedAt
+          ? new Date(staleBookings[0].oldestUpdatedAt).toISOString()
+          : null,
       },
       issues,
       limit: query.limit,
