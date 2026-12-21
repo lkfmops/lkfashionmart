@@ -1502,7 +1502,7 @@ async function validatePublishability(
   product: {
     id?: string;
     description: string | null;
-    audience: "men" | "women" | "unisex" | null;
+    audience: "men" | "women" | "unisex" | "kids" | null;
     categoryId: string | null;
     fit: string | null;
     sizeGuideId: string | null;
@@ -1627,7 +1627,7 @@ async function validateComboPublishability(
   product: {
     id: string;
     description: string | null;
-    audience: "men" | "women" | "unisex" | null;
+    audience: "men" | "women" | "unisex" | "kids" | null;
     categoryId: string | null;
     fit: string | null;
     sizeGuideId: string | null;
@@ -2440,7 +2440,7 @@ function toProductPersistenceValues(input: CatalogProductCreateInput): {
   name: string;
   description: string | null;
   descriptionDocument: ProductDescriptionDocument | null;
-  audience: "men" | "women" | "unisex";
+  audience: "men" | "women" | "unisex" | "kids";
   categoryId: string | null;
   fit: string | null;
   fabricComposition: string | null;

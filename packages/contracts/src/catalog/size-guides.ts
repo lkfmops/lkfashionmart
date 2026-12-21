@@ -11,6 +11,7 @@ export type CatalogMeasurementBasis = z.infer<
 >;
 
 export const CatalogMeasurementKeySchema = z.enum([
+  "height",
   "chest_width",
   "body_length",
   "shoulder_width",
