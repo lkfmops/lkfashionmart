@@ -5,7 +5,7 @@ name: CI
 on:
   pull_request:
     branches: [main]
-    paths-ignore: ['**.md', 'docs/**']
+    paths-ignore: ["**.md", "docs/**"]
   workflow_call:
     inputs:
       full:
@@ -38,14 +38,19 @@ jobs:
     services:
       postgres:
         image: postgres:16-alpine
-        env: { POSTGRES_DB: lkfashionmart_test, POSTGRES_USER: lkfashionmart_test, POSTGRES_PASSWORD: lkfashionmart_test }
-        ports: ['5432:5432']
+        env:
+          {
+            POSTGRES_DB: lkfashionmart_test,
+            POSTGRES_USER: lkfashionmart_test,
+            POSTGRES_PASSWORD: lkfashionmart_test,
+          }
+        ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U lkfashionmart_test -d lkfashionmart_test"
           --health-interval 5s --health-timeout 3s --health-retries 20
       redis:
         image: redis:7.4-alpine
-        ports: ['6379:6379']
+        ports: ["6379:6379"]
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 3s --health-retries 20
@@ -82,14 +87,19 @@ jobs:
     services:
       postgres:
         image: postgres:16-alpine
-        env: { POSTGRES_DB: lkfashionmart_test, POSTGRES_USER: lkfashionmart_test, POSTGRES_PASSWORD: lkfashionmart_test }
-        ports: ['5432:5432']
+        env:
+          {
+            POSTGRES_DB: lkfashionmart_test,
+            POSTGRES_USER: lkfashionmart_test,
+            POSTGRES_PASSWORD: lkfashionmart_test,
+          }
+        ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U lkfashionmart_test -d lkfashionmart_test"
           --health-interval 5s --health-timeout 3s --health-retries 20
       redis:
         image: redis:7.4-alpine
-        ports: ['6379:6379']
+        ports: ["6379:6379"]
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 3s --health-retries 20
@@ -126,7 +136,11 @@ jobs:
           E2E_POSTGRES_ADMIN_PASSWORD: lkfashionmart_test
       - name: Production Build
         run: pnpm run build
-        env: { API_INTERNAL_URL: 'http://127.0.0.1:3191', CLIENT_URL: 'https://lkfashionmart.invalid' }
+        env:
+          {
+            API_INTERNAL_URL: "http://127.0.0.1:3191",
+            CLIENT_URL: "https://lkfashionmart.invalid",
+          }
       - name: E2E Test (Production Storefront)
         run: pnpm --filter @lkfashionmart/web test:e2e:production
-        env: { API_INTERNAL_URL: 'http://127.0.0.1:3191' }
+        env: { API_INTERNAL_URL: "http://127.0.0.1:3191" }

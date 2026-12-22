@@ -3,7 +3,7 @@ name: Nightly full checks
 # production build, and full smoke (redeploy idempotency, backup/restore,
 # restart). Runs 03:00 Asia/Dhaka; never publishes or deploys.
 on:
-  schedule: [{ cron: '0 21 * * *' }]
+  schedule: [{ cron: "0 21 * * *" }]
   workflow_dispatch:
 permissions: { contents: read }
 jobs:
