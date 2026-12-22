@@ -1,0 +1,31 @@
+name: Nightly full checks
+# Heavy checks removed from every PR/release: all Playwright suites,
+# production build, and full smoke (redeploy idempotency, backup/restore,
+# restart). Runs 03:00 Asia/Dhaka; never publishes or deploys.
+on:
+  schedule: [{ cron: "0 21 * * *" }]
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+    with: { full: true }
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: docker/setup-buildx-action@v3
+      - name: Build images (cached) and run FULL smoke
+        run: |
+          set -euo pipefail
+          for target in api web; do
+            docker buildx build --load \
+              --cache-from "type=gha,scope=lkfashionmart-$target" \
+              --cache-to "type=gha,mode=max,scope=lkfashionmart-$target" \
+              --file infrastructure/docker/Dockerfile --target "$target" \
+              --build-arg COMMIT_SHA="$GITHUB_SHA" \
+              --tag "lkfashionmart-$target:nightly" .
+          done
+          infrastructure/docker/smoke-test.sh lkfashionmart-api:nightly lkfashionmart-web:nightly

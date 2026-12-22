@@ -84,6 +84,9 @@ user_id="$(dc exec -T postgres psql -U lkfashionmart_admin -d lkfashionmart_prod
 dc run --rm -T migrate bootstrap-admin "$user_id" --reason "smoke test" | grep -q superadmin || fail "bootstrap-admin failed"
 pass "first superadmin bootstrap works"
 
+# SMOKE_LITE=1 (Release): skip 7-9, they run nightly in full.
+if [[ "${SMOKE_LITE:-}" == 1 ]]; then echo "ALL SMOKE TESTS PASSED (lite)"; exit 0; fi
+
 # 7. Rendering again and redeploying the same release is a safe no-op.
 render
 "$OPS/deploy.sh" "$(printf '0%.0s' {1..40})" >/dev/null
