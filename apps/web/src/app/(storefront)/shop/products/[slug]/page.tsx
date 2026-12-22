@@ -476,10 +476,7 @@ function createProductGroupJsonLd(
  * alt text as the caption instead of only a hash-named URL. Deduplicated
  * by URL, keeping the first caption.
  */
-function imageJsonLd(
-  images: CatalogProductDetail["images"],
-  origin: string,
-) {
+function imageJsonLd(images: CatalogProductDetail["images"], origin: string) {
   return [
     ...new Map(images.map((image) => [image.detail.src, image])).values(),
   ].map((image) => ({

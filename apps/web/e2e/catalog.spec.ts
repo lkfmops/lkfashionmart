@@ -36,9 +36,7 @@ async function uploadProductImage(page: Page, altText: string): Promise<void> {
     buffer: productImageFixture,
   });
   // Alt text is prefilled from the descriptive file name, then replaced.
-  await expect(page.getByLabel("Alt text for front.png")).toHaveValue(
-    "Front",
-  );
+  await expect(page.getByLabel("Alt text for front.png")).toHaveValue("Front");
   await page.getByLabel("Alt text for front.png").fill(altText);
   await page.getByRole("button", { name: "Upload images" }).click();
   await expect(
