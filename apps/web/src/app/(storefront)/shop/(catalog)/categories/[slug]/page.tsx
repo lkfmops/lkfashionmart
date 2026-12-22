@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CatalogCategorySlugSchema } from "@lkfashionmart/contracts";
 import { PublishedProductListing } from "@/app/(storefront)/_components/published-product-listing";
@@ -9,7 +10,9 @@ import {
 } from "@/features/catalog/catalog-queries";
 import {
   breadcrumbJsonLd,
+  categoryFaqs,
   categorySeo,
+  faqJsonLd,
 } from "@/features/storefront/brand-info";
 import {
   getStorefrontMetadataDefaults,
@@ -98,6 +101,12 @@ export default async function StorefrontCategoryPage({
     category.kind === "found"
       ? category.category.name
       : slug.replaceAll("-", " ");
+  // Visible copy and FAQ schema only for a real, stocked category: an
+  // empty category is noindex, and an unavailable catalog must not gain
+  // marketing copy or structured data it cannot back up.
+  const showCategoryCopy =
+    category.kind === "found" && category.publishedProductCount > 0;
+  const faqs = categoryFaqs(name);
 
   return (
     <>
@@ -108,6 +117,7 @@ export default async function StorefrontCategoryPage({
           { name, path: `/shop/categories/${parsedSlug.data}` },
         ])}
       />
+      {showCategoryCopy && <JsonLd data={faqJsonLd(faqs)} />}
       <PublishedProductListing
         categorySlug={parsedSlug.data}
         pathname={`/shop/categories/${parsedSlug.data}`}
@@ -115,6 +125,63 @@ export default async function StorefrontCategoryPage({
         searchParams={searchParams}
         title={name}
       />
+      {showCategoryCopy && (
+        <section
+          aria-labelledby="category-guide-heading"
+          className="mt-12 max-w-3xl border-t border-border pt-8"
+        >
+          <h2
+            className="text-lg font-semibold tracking-tight"
+            id="category-guide-heading"
+          >
+            {name} at LK Fashion Mart
+          </h2>
+          <p className="mt-3 text-sm leading-6 text-muted-foreground">
+            Shop {name} online in Bangladesh at LK Fashion Mart. Open a product
+            to check its sizes, colours and price, order on this website with
+            cash on delivery, or visit our showroom in Bhuighar, Narayanganj.
+          </p>
+          <div className="mt-6 space-y-5">
+            {faqs.map(({ question, answer }) => (
+              <div key={question}>
+                <h3 className="text-sm font-medium">{question}</h3>
+                <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                  {answer}
+                </p>
+              </div>
+            ))}
+          </div>
+          <nav
+            aria-label="More from LK Fashion Mart"
+            className="mt-6 flex flex-wrap gap-x-4 gap-y-2 text-sm font-medium"
+          >
+            <Link className="text-primary hover:text-primary/80" href="/shop">
+              All products
+            </Link>
+            <Link
+              className="text-primary hover:text-primary/80"
+              href="/shop/new"
+            >
+              New arrivals
+            </Link>
+            <Link
+              className="text-primary hover:text-primary/80"
+              href="/refund-policy"
+            >
+              Refund policy
+            </Link>
+            <Link className="text-primary hover:text-primary/80" href="/about">
+              About us
+            </Link>
+            <Link
+              className="text-primary hover:text-primary/80"
+              href="/contact"
+            >
+              Contact us
+            </Link>
+          </nav>
+        </section>
+      )}
     </>
   );
 }

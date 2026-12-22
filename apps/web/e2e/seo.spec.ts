@@ -113,4 +113,79 @@ test("sitemap lists the shop, about and contact pages", async ({ page }) => {
   expect(body).toContain("/shop</loc>");
   expect(body).toContain("/about</loc>");
   expect(body).toContain("/contact</loc>");
+  // Product entries carry image sitemap entries for Google Images.
+  expect(body).toContain("<image:image>");
+  expect(body).toContain("<image:loc>");
+});
+
+test("category pages publish visible copy, FAQ schema and internal links", async ({
+  page,
+}) => {
+  await page.goto("/shop/categories/t-shirts");
+
+  await expect(
+    page.getByRole("heading", { name: "T-shirts at LK Fashion Mart" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Do you offer cash on delivery?" }),
+  ).toBeVisible();
+  await expect(page.getByText(/within 3 days of receiving/)).toBeVisible();
+
+  const faq = (await jsonLdBlocks(page)).find(
+    (block) => block["@type"] === "FAQPage",
+  );
+  expect(faq?.mainEntity?.length).toBeGreaterThanOrEqual(3);
+  const answers = faq.mainEntity.map(
+    (entry: { acceptedAnswer: { text: string } }) => entry.acceptedAnswer.text,
+  );
+  expect(answers.join(" ")).toContain("cash on delivery");
+  expect(answers.join(" ")).toContain("3 days");
+  // No unconfirmed delivery charge or timeframe is claimed.
+  expect(answers.join(" ")).not.toMatch(/৳|BDT \d|\d+-\d+ days/);
+
+  const guide = page.getByRole("navigation", {
+    name: "More from LK Fashion Mart",
+  });
+  await expect(
+    guide.getByRole("link", { name: "All products" }),
+  ).toHaveAttribute("href", "/shop");
+  await expect(
+    guide.getByRole("link", { name: "Refund policy" }),
+  ).toHaveAttribute("href", "/refund-policy");
+  await expect(guide.getByRole("link", { name: "Contact us" })).toHaveAttribute(
+    "href",
+    "/contact",
+  );
+});
+
+test("product schema carries brand, seller and the published return window", async ({
+  page,
+}) => {
+  await page.goto("/shop/products/media-e2e-fixture");
+
+  const blocks = await jsonLdBlocks(page);
+  const product = blocks.find((block) =>
+    ["Product", "ProductGroup"].includes(block["@type"]),
+  );
+  expect(product?.brand).toEqual({
+    "@type": "Brand",
+    name: "LK Fashion Mart",
+  });
+
+  const offers = [
+    product?.offers,
+    ...(product?.hasVariant ?? []).map(
+      (variant: { offers?: unknown }) => variant.offers,
+    ),
+  ].filter(Boolean);
+  expect(offers.length).toBeGreaterThan(0);
+  for (const offer of offers) {
+    expect(offer.seller?.name).toBe("LK Fashion Mart");
+    expect(offer.acceptedPaymentMethod).toBe("Cash on delivery");
+    expect(offer.hasMerchantReturnPolicy?.merchantReturnDays).toBe(3);
+    expect(offer.hasMerchantReturnPolicy?.applicableCountry).toBe("BD");
+    expect(offer.hasMerchantReturnPolicy?.url).toContain("/refund-policy");
+    // No invented delivery rate or timeframe.
+    expect(offer.shippingDetails).toBeUndefined();
+  }
 });
