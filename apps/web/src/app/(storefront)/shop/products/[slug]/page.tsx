@@ -54,18 +54,25 @@ export async function generateMetadata({
   }
 
   const description = plainDescription(result.product) || defaults.description;
-  const productImage = result.product.images[0];
-  const images = productImage
-    ? [
-        {
-          url: productImage.detail.src,
-          width: productImage.detail.width,
-          height: productImage.detail.height,
-          alt: productImage.altText,
-        },
-        ...(defaults.settings.socialImage ? [defaults.image] : []),
-      ]
-    : [getStorefrontShareImage(defaults.settings)];
+  // Every gallery image, not just the lead, so image search and social
+  // crawlers can discover the full set from the product page itself.
+  const productImages = [
+    ...new Map(
+      result.product.images.map((image) => [image.detail.src, image]),
+    ).values(),
+  ];
+  const images =
+    productImages.length > 0
+      ? [
+          ...productImages.map((image) => ({
+            url: image.detail.src,
+            width: image.detail.width,
+            height: image.detail.height,
+            alt: image.altText,
+          })),
+          ...(defaults.settings.socialImage ? [defaults.image] : []),
+        ]
+      : [getStorefrontShareImage(defaults.settings)];
   const canonical = `/shop/products/${result.product.slug}`;
 
   return {
@@ -354,9 +361,7 @@ function createProductGroupJsonLd(
     ...(sizes.size > 1 ? ["https://schema.org/size"] : []),
   ];
 
-  const productImages = product.images.map(({ detail }) =>
-    new URL(detail.src, origin).toString(),
-  );
+  const productImages = imageJsonLd(product.images, origin);
   // Brand, seller, cash-on-delivery payment and the published 3-day
   // return window. No shippingDetails: no delivery charge or timeframe
   // is confirmed, so none is claimed in structured data.
@@ -449,9 +454,7 @@ function createProductGroupJsonLd(
         description: plainDescription(product),
         brand,
         ...(category ? { category } : {}),
-        image: images.map(({ detail }) =>
-          new URL(detail.src, origin).toString(),
-        ),
+        image: imageJsonLd(images, origin),
         sku: variant.sku,
         color: variant.color,
         size: variant.sizeLabel,
@@ -466,6 +469,26 @@ function createProductGroupJsonLd(
       };
     }),
   };
+}
+
+/**
+ * Product images as ImageObjects, so Google Images gets the admin-written
+ * alt text as the caption instead of only a hash-named URL. Deduplicated
+ * by URL, keeping the first caption.
+ */
+function imageJsonLd(
+  images: CatalogProductDetail["images"],
+  origin: string,
+) {
+  return [
+    ...new Map(images.map((image) => [image.detail.src, image])).values(),
+  ].map((image) => ({
+    "@type": "ImageObject",
+    contentUrl: new URL(image.detail.src, origin).toString(),
+    caption: image.altText,
+    width: image.detail.width,
+    height: image.detail.height,
+  }));
 }
 
 function normalizeVariantValue(value: string): string {

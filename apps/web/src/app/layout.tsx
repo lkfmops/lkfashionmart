@@ -28,6 +28,14 @@ export async function generateMetadata(): Promise<Metadata> {
     },
     description,
     keywords,
+    robots: {
+      index: true,
+      follow: true,
+      // Allow large image previews in Google Images / Discover instead of
+      // the default thumbnail size. Pages that set their own robots
+      // (admin, cart, checkout, filtered listings) still override this.
+      googleBot: { "max-image-preview": "large" },
+    },
     openGraph: {
       type: "website",
       siteName: settings.siteName,

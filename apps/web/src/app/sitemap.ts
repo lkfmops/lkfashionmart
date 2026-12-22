@@ -46,6 +46,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         seenCategorySlugs.add(category.slug);
         entries.push({
           url: new URL(`/shop/categories/${category.slug}`, origin).toString(),
+          // The category image is otherwise only an Open Graph / homepage
+          // grid image, so list it here for Google Images discovery.
+          ...(category.image
+            ? {
+                images: [new URL(category.image.src, origin).toString()],
+              }
+            : {}),
         });
       }
     }

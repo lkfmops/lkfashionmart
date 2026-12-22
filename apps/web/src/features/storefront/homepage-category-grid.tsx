@@ -17,7 +17,7 @@ function CategoryImage({
     <span className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-muted-foreground sm:size-24">
       {category.image && !imageFailed ? (
         <Image
-          alt=""
+          alt={`${category.name} category`}
           className="h-full w-full object-contain p-2 transition-transform duration-200 motion-reduce:transition-none motion-safe:group-hover:scale-105"
           height={category.image.height}
           onError={() => setImageFailed(true)}
