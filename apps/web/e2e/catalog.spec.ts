@@ -813,6 +813,9 @@ test("staff manages reusable size guides and apparel products safely", async ({
   await page
     .getByLabel("Alt text for image 1", { exact: true })
     .fill("Renamed LK Fashion Mart E2E Tee");
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, {
+    timeout: 15_000,
+  });
   await page.getByRole("button", { name: "Save alt text for image 1" }).click();
   await expect(page.getByText("Alt text saved")).toBeVisible();
   await expect(
