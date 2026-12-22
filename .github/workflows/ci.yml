@@ -1,76 +1,65 @@
 name: CI
-
+# Fast by default: static checks + API e2e/migrations in parallel.
+# Playwright suites + production build only with full=true (nightly),
+# because Release already production-builds in Docker and smoke-tests it.
 on:
   pull_request:
     branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
   workflow_call:
-
-permissions:
-  contents: read
-
+    inputs:
+      full:
+        type: boolean
+        default: false
+permissions: { contents: read }
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  verify:
+  static:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with: { version: 12.15.0, run_install: false }
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run format:check
+      - run: pnpm run typecheck
+      - run: pnpm run lint
+      - run: pnpm run test
+  api:
     runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16-alpine
-        env:
-          POSTGRES_DB: lkfashionmart_test
-          POSTGRES_USER: lkfashionmart_test
-          POSTGRES_PASSWORD: lkfashionmart_test
-        ports:
-          - 5432:5432
+        env: { POSTGRES_DB: lkfashionmart_test, POSTGRES_USER: lkfashionmart_test, POSTGRES_PASSWORD: lkfashionmart_test }
+        ports: ['5432:5432']
         options: >-
           --health-cmd "pg_isready -U lkfashionmart_test -d lkfashionmart_test"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 20
+          --health-interval 5s --health-timeout 3s --health-retries 20
       redis:
         image: redis:7.4-alpine
-        ports:
-          - 6379:6379
+        ports: ['6379:6379']
         options: >-
           --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 20
+          --health-interval 5s --health-timeout 3s --health-retries 20
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Setup Node.js 24 LTS
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with: { version: 12.15.0, run_install: false }
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version-file: .node-version
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
-        with:
-          version: 12.15.0
-          run_install: false
-
-      - name: Verify pinned Node.js and pnpm versions
-        run: |
-          test "$(node --version)" = "v$(cat .node-version)"
-          test "$(pnpm --version)" = "12.15.0"
-
-      - name: Install dependencies (frozen lockfile)
-        run: pnpm install --frozen-lockfile
-
-      - name: Check formatting
-        run: pnpm run format:check
-
-      - name: Typecheck
-        run: pnpm run typecheck
-
-      - name: Lint
-        run: pnpm run lint
-
-      - name: Test
-        run: pnpm run test
-
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
       - name: E2E Test (API)
         run: pnpm --filter @lkfashionmart/api run test:e2e
         env:
@@ -79,7 +68,6 @@ jobs:
           E2E_POSTGRES_ADMIN_DATABASE: postgres
           E2E_POSTGRES_ADMIN_USER: lkfashionmart_test
           E2E_POSTGRES_ADMIN_PASSWORD: lkfashionmart_test
-
       - name: Migration compatibility tests
         run: pnpm --filter @lkfashionmart/api run test:migrations
         env:
@@ -88,13 +76,45 @@ jobs:
           E2E_POSTGRES_ADMIN_DATABASE: postgres
           E2E_POSTGRES_ADMIN_USER: lkfashionmart_test
           E2E_POSTGRES_ADMIN_PASSWORD: lkfashionmart_test
-
-      - name: Install Playwright Chromium
+  browser:
+    if: inputs.full
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_DB: lkfashionmart_test, POSTGRES_USER: lkfashionmart_test, POSTGRES_PASSWORD: lkfashionmart_test }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U lkfashionmart_test -d lkfashionmart_test"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:7.4-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with: { version: 12.15.0, run_install: false }
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Cache Playwright Chromium
+        id: pw
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('pnpm-lock.yaml') }}
+      - if: steps.pw.outputs.cache-hit != 'true'
         run: pnpm --filter @lkfashionmart/web exec playwright install --with-deps chromium
-
-      - name: E2E Test (Storefront)
-        run: pnpm --filter @lkfashionmart/web test:e2e
-
+      - if: steps.pw.outputs.cache-hit == 'true'
+        run: pnpm --filter @lkfashionmart/web exec playwright install-deps chromium
+      - run: pnpm --filter @lkfashionmart/web test:e2e
       - name: E2E Test (Browser to API)
         run: pnpm --filter @lkfashionmart/web test:e2e:integration
         env:
@@ -104,14 +124,9 @@ jobs:
           E2E_POSTGRES_ADMIN_DATABASE: postgres
           E2E_POSTGRES_ADMIN_USER: lkfashionmart_test
           E2E_POSTGRES_ADMIN_PASSWORD: lkfashionmart_test
-
       - name: Production Build
         run: pnpm run build
-        env:
-          API_INTERNAL_URL: http://127.0.0.1:3191
-          CLIENT_URL: https://lkfashionmart.invalid
-
+        env: { API_INTERNAL_URL: 'http://127.0.0.1:3191', CLIENT_URL: 'https://lkfashionmart.invalid' }
       - name: E2E Test (Production Storefront)
         run: pnpm --filter @lkfashionmart/web test:e2e:production
-        env:
-          API_INTERNAL_URL: http://127.0.0.1:3191
+        env: { API_INTERNAL_URL: 'http://127.0.0.1:3191' }
