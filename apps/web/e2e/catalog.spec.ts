@@ -37,7 +37,7 @@ async function uploadProductImage(page: Page, altText: string): Promise<void> {
   });
   await page.getByLabel("Alt text for front.png").fill(altText);
   await page.getByRole("button", { name: "Upload images" }).click();
-  await expect(page.getByText(altText, { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Alt text for image 1")).toHaveValue(altText);
 }
 
 test("admin sidebar follows permissions and closes after mobile navigation", async ({
@@ -737,6 +737,12 @@ test("staff manages reusable size guides and apparel products safely", async ({
         await route.fulfill({ status: 201, json: mediaRows[0] });
         return;
       }
+      if (method === "PATCH") {
+        const body = route.request().postDataJSON() as { altText: string };
+        mediaRows = mediaRows.map((row) => ({ ...row, altText: body.altText }));
+        await route.fulfill({ status: 200, json: mediaRows[0] });
+        return;
+      }
       if (method === "DELETE") {
         expect(route.request().postDataJSON()).toEqual({});
         deleteAttempts += 1;
@@ -802,6 +808,17 @@ test("staff manages reusable size guides and apparel products safely", async ({
       ),
     )
     .toBeGreaterThan(0);
+  await page
+    .getByLabel("Alt text for image 1")
+    .fill("Renamed LK Fashion Mart E2E Tee");
+  await page.getByRole("button", { name: "Save alt text for image 1" }).click();
+  await expect(page.getByText("Alt text saved")).toBeVisible();
+  await expect(page.getByLabel("Alt text for image 1")).toHaveValue(
+    "Renamed LK Fashion Mart E2E Tee",
+  );
+  await expect(
+    page.getByRole("button", { name: "Save alt text for image 1" }),
+  ).toBeDisabled();
   await page.getByRole("button", { name: "Delete image 1" }).click();
   await expect(
     page.getByText("Deletion incomplete", { exact: true }),

@@ -30,6 +30,7 @@ import {
   CatalogProductCreateSchema,
   CatalogProductIdSchema,
   CatalogProductListQuerySchema,
+  CatalogMediaAltTextUpdateInputSchema,
   CatalogMediaDeleteInputSchema,
   CatalogProductMediaOrderInputSchema,
   CatalogMediaUploadInputSchema,
@@ -38,6 +39,7 @@ import {
   CatalogProductSlugSuggestionQuerySchema,
   CatalogProductUpdateSchema,
   MAX_CATALOG_MEDIA_UPLOAD_BYTES,
+  type CatalogMediaAltTextUpdateInput,
   type CatalogMediaDeleteInput,
   type CatalogProductMediaOrderInput,
   type CatalogMediaUploadInput,
@@ -183,6 +185,24 @@ export class CatalogController {
     input: CatalogProductMediaOrderInput,
   ) {
     return this.catalogMedia.reorder(session.user, productId, input);
+  }
+
+  @Patch("manage/:productId/media/:mediaId")
+  @ApiCookieAuth()
+  @Header("Cache-Control", "no-store")
+  updateMediaAltText(
+    @Session() session: UserSession,
+    @Param("productId", { schema: CatalogProductIdSchema }) productId: string,
+    @Param("mediaId", { schema: CatalogProductIdSchema }) mediaId: string,
+    @Body({ schema: CatalogMediaAltTextUpdateInputSchema })
+    input: CatalogMediaAltTextUpdateInput,
+  ) {
+    return this.catalogMedia.updateAltText(
+      session.user,
+      productId,
+      mediaId,
+      input,
+    );
   }
 
   @Delete("manage/:productId/media/:mediaId")

@@ -16,6 +16,7 @@ import {
   type CatalogMediaDerivatives,
   type CatalogMediaRendition,
   type CatalogMedia,
+  type CatalogMediaAltTextUpdateInput,
   type CatalogMediaDeleteInput,
   type CatalogProductMediaOrderInput,
   type CatalogMediaUploadInput,
@@ -213,6 +214,77 @@ export class CatalogMediaService {
     });
 
     return { media: media.map(toCatalogMedia) };
+  }
+
+  async updateAltText(
+    actor: AccessPrincipal,
+    productId: string,
+    mediaId: string,
+    input: CatalogMediaAltTextUpdateInput,
+  ): Promise<CatalogMedia> {
+    const record = await this.database.db.transaction(async (transaction) => {
+      await this.authorization.authorize(
+        CatalogPolicy,
+        "manage",
+        actor,
+        transaction,
+      );
+
+      const [product] = await transaction
+        .select({ id: catalogProduct.id })
+        .from(catalogProduct)
+        .where(eq(catalogProduct.id, productId))
+        .for("update")
+        .limit(1);
+      if (!product) throw new NotFoundException("Product not found.");
+
+      const [current] = await transaction
+        .select()
+        .from(catalogProductMedia)
+        .where(
+          and(
+            eq(catalogProductMedia.id, mediaId),
+            eq(catalogProductMedia.productId, productId),
+          ),
+        )
+        .for("update")
+        .limit(1);
+      if (!current || current.status === "deleted") {
+        throw new NotFoundException("Catalog media not found.");
+      }
+      // Pending uploads replay their original alt text to recover, so only
+      // processed images can be renamed in place.
+      if (current.status !== "ready") {
+        throw new ConflictException(
+          "Only processed images can have their alt text updated.",
+        );
+      }
+      if (current.altText === input.altText) return current;
+
+      const [updated] = await transaction
+        .update(catalogProductMedia)
+        .set({ altText: input.altText, updatedAt: new Date() })
+        .where(eq(catalogProductMedia.id, current.id))
+        .returning();
+      if (!updated) throw new Error("Catalog media update returned no row.");
+
+      await this.audit.append(transaction, {
+        actorType: "user",
+        actorId: actor.id,
+        eventType: "catalog.media_alt_text_updated",
+        subjectType: "catalog_product_media",
+        subjectId: updated.id,
+        metadata: {
+          productId,
+          variantId: updated.variantId,
+          previousAltText: current.altText,
+          altText: updated.altText,
+        },
+      });
+      return updated;
+    });
+
+    return toCatalogMedia(record);
   }
 
   async upload(

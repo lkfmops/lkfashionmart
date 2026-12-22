@@ -2,6 +2,7 @@ import "client-only";
 
 import { API_V1_BASE_PATH } from "@lkfashionmart/contracts";
 import type {
+  CatalogMediaAltTextUpdateInput,
   CatalogMediaDeleteInput,
   CatalogProductMediaOrderInput,
   CatalogMediaUploadInput,
@@ -227,6 +228,22 @@ export function reorderCatalogProductMedia(
 ): Promise<Response> {
   return fetch(
     `${API_V1_BASE_PATH}/catalog/products/manage/${encodeURIComponent(productId)}/media/order`,
+    {
+      method: "PATCH",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export function updateCatalogProductMediaAltText(
+  productId: string,
+  mediaId: string,
+  input: CatalogMediaAltTextUpdateInput,
+): Promise<Response> {
+  return fetch(
+    `${API_V1_BASE_PATH}/catalog/products/manage/${encodeURIComponent(productId)}/media/${encodeURIComponent(mediaId)}`,
     {
       method: "PATCH",
       credentials: "same-origin",
