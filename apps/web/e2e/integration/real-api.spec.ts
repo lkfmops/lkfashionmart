@@ -1362,20 +1362,27 @@ test("catalog operator configures a product through to storefront visibility", a
   );
 
   const productHtml = await productSeoResponse.text();
-  const jsonLdSource = productHtml.match(
-    /<script type="application\/ld\+json">([\s\S]*?)<\/script>/,
-  )?.[1];
-  expect(jsonLdSource).toBeTruthy();
-  const productJsonLd = JSON.parse(jsonLdSource!) as {
-    "@type": string;
-    hasVariant: Array<{
-      sku: string;
-      image: string[];
-      offers: { priceCurrency: string; price: number; url: string };
-    }>;
-  };
-  expect(productJsonLd["@type"]).toBe("ProductGroup");
-  expect(productJsonLd.hasVariant).toEqual(
+  const jsonLdEntries = [
+    ...productHtml.matchAll(
+      /<script type="application\/ld\+json">([\s\S]*?)<\/script>/g,
+    ),
+  ].map(
+    (match) =>
+      JSON.parse(match[1]!) as {
+        "@type": string;
+        hasVariant: Array<{
+          sku: string;
+          image: string[];
+          offers: { priceCurrency: string; price: number; url: string };
+        }>;
+      },
+  );
+  const productJsonLd = jsonLdEntries.find(
+    (entry) => entry["@type"] === "ProductGroup",
+  );
+  expect(productJsonLd).toBeTruthy();
+  expect(productJsonLd!["@type"]).toBe("ProductGroup");
+  expect(productJsonLd!.hasVariant).toEqual(
     expect.arrayContaining([
       expect.objectContaining({
         sku: skuSmall,
