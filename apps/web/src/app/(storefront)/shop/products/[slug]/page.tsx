@@ -91,12 +91,11 @@ export async function generateMetadata({
       card: "summary_large_image",
       title: result.product.name,
       description,
-      images: images.map(({ url, width, height, alt, ...image }) => ({
+      images: images.map(({ url, width, height, alt }) => ({
         url,
         width,
         height,
         alt,
-        ...("type" in image ? { type: image.type } : {}),
       })),
     },
   };
