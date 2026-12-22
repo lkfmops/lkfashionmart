@@ -31,7 +31,16 @@ export async function StoreFooter() {
         : [],
     )
     .sort(compareLabels);
-  const aboutLinks = [...settings.footerLinkGroups.about].sort(compareLabels);
+  // Until About links are configured in admin, point the footer at the
+  // built-in trust pages so customers and crawlers can always reach them.
+  const aboutLinks = (
+    settings.footerLinkGroups.about.length > 0
+      ? [...settings.footerLinkGroups.about]
+      : [
+          { href: "/about", label: "About Us" },
+          { href: "/contact", label: "Contact Us" },
+        ]
+  ).sort(compareLabels);
   const policyLinks = [...settings.footerLinkGroups.policies].sort(
     compareLabels,
   );

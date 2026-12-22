@@ -7,6 +7,7 @@ import {
   type CatalogPageSearchParams,
 } from "@/features/catalog/catalog-queries";
 import { PublishedProductListing } from "@/app/(storefront)/_components/published-product-listing";
+import { shopSeo } from "@/features/storefront/brand-info";
 import { getStorefrontMetadataDefaults } from "@/features/storefront/storefront-metadata";
 
 export async function generateMetadata({
@@ -19,12 +20,12 @@ export async function generateMetadata({
     searchParams,
   ]);
   const canonical = catalogCanonical("/shop", query);
-  const title = `${settings.siteName} | Products`;
-  const description = `Explore products in the ${settings.siteName} catalog.`;
+  const { title, description, keywords } = shopSeo(settings.siteName);
 
   return {
     title: { absolute: title },
     description,
+    keywords,
     ...(canonical
       ? { alternates: { canonical } }
       : { robots: { index: false, follow: true } }),

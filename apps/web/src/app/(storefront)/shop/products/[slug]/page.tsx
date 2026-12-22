@@ -15,6 +15,8 @@ import {
   productDescriptionText,
   type CatalogProductDetail,
 } from "@lkfashionmart/contracts";
+import { breadcrumbJsonLd } from "@/features/storefront/brand-info";
+import { JsonLd } from "@/features/storefront/structured-data";
 import { getStorefrontOrigin } from "@/lib/storefront-origin";
 import { ProductGallery } from "./product-gallery";
 import { ProductPurchase } from "./product-purchase";
@@ -142,6 +144,21 @@ export default async function ProductPage({
         dangerouslySetInnerHTML={{
           __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
         }}
+      />
+      <JsonLd
+        data={breadcrumbJsonLd(origin, [
+          { name: "Home", path: "/" },
+          { name: "Shop", path: "/shop" },
+          ...(product.category
+            ? [
+                {
+                  name: product.category.name,
+                  path: `/shop/categories/${product.category.slug}`,
+                },
+              ]
+            : []),
+          { name: product.name, path: `/shop/products/${product.slug}` },
+        ])}
       />
       <article className="space-y-3 sm:space-y-8 lg:space-y-10">
         <nav

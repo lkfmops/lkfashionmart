@@ -1,6 +1,11 @@
 import "server-only";
 
 import type { PublicStorefrontSettings } from "@lkfashionmart/contracts";
+import {
+  DEFAULT_SEO_DESCRIPTION,
+  DEFAULT_SEO_KEYWORDS,
+  DEFAULT_SEO_TITLE,
+} from "./brand-info";
 import { getPublicStorefrontSettings } from "./storefront-settings";
 
 export function getStorefrontShareImage(settings: PublicStorefrontSettings) {
@@ -36,10 +41,13 @@ export function getStorefrontShareImage(settings: PublicStorefrontSettings) {
 
 export async function getStorefrontMetadataDefaults() {
   const settings = await getPublicStorefrontSettings();
-  const title = settings.seoTitle ?? `${settings.siteName} | Products`;
-  const description =
-    settings.seoDescription ?? `Browse products from ${settings.siteName}.`;
+  // Admin SEO fields win when set; otherwise the keyword defaults carry
+  // the Bangladesh clothing + cash-on-delivery positioning instead of a
+  // generic "Products" title.
+  const title = settings.seoTitle ?? DEFAULT_SEO_TITLE;
+  const description = settings.seoDescription ?? DEFAULT_SEO_DESCRIPTION;
+  const keywords = DEFAULT_SEO_KEYWORDS;
   const image = getStorefrontShareImage(settings);
 
-  return { settings, title, description, image };
+  return { settings, title, description, keywords, image };
 }

@@ -12,6 +12,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const origin = getStorefrontOrigin();
   const entries: MetadataRoute.Sitemap = [
     { url: new URL("/", origin).toString() },
+    { url: new URL("/shop", origin).toString() },
+    { url: new URL("/shop/new", origin).toString() },
+    { url: new URL("/about", origin).toString() },
+    { url: new URL("/contact", origin).toString() },
     ...legalPages.map(({ href }) => ({
       url: new URL(href, origin).toString(),
     })),

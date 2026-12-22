@@ -18,7 +18,7 @@ const geistMono = Geist_Mono({
 });
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { settings, title, description, image } =
+  const { settings, title, description, keywords, image } =
     await getStorefrontMetadataDefaults();
   return {
     metadataBase: new URL(getStorefrontOrigin()),
@@ -27,6 +27,7 @@ export async function generateMetadata(): Promise<Metadata> {
       template: `${settings.siteName} | %s`,
     },
     description,
+    keywords,
     openGraph: {
       type: "website",
       siteName: settings.siteName,

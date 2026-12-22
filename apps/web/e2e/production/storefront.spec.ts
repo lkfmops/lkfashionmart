@@ -5,7 +5,9 @@ test("localhost E2E keeps the live GTM container disabled", async ({
 }) => {
   const homeResponse = await page.goto("/");
   expect(homeResponse?.status()).toBe(200);
-  expect(await page.title()).toBe("LK Fashion Mart | Products");
+  expect(await page.title()).toBe(
+    "LK Fashion Mart | Clothing Online in Bangladesh with Cash on Delivery",
+  );
 
   const headers = homeResponse!.headers();
   const contentSecurityPolicy = headers["content-security-policy"] ?? "";
@@ -72,9 +74,11 @@ test("localhost E2E keeps the live GTM container disabled", async ({
   const crawlerHead =
     (await crawlerResponse.text()).match(/<head>([\s\S]*?)<\/head>/)?.[1] ?? "";
   expect(crawlerHead).toBeTruthy();
-  expect(crawlerHead).toContain("<title>LK Fashion Mart | Products</title>");
   expect(crawlerHead).toContain(
-    '<meta name="description" content="Browse products from LK Fashion Mart."',
+    "<title>LK Fashion Mart | Clothing Online in Bangladesh with Cash on Delivery</title>",
+  );
+  expect(crawlerHead).toContain(
+    '<meta name="description" content="Shop clothing online in Bangladesh at LK Fashion Mart:',
   );
   expect(crawlerHead).toContain('href="https://lkfashionmart.invalid"');
   expect(crawlerHead).toContain(
