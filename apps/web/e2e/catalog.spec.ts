@@ -37,7 +37,7 @@ async function uploadProductImage(page: Page, altText: string): Promise<void> {
   });
   await page.getByLabel("Alt text for front.png").fill(altText);
   await page.getByRole("button", { name: "Upload images" }).click();
-  await expect(page.getByLabel("Alt text for image 1")).toHaveValue(altText);
+  await expect(page.getByLabel("Alt text for image 1", { exact: true })).toHaveValue(altText);
 }
 
 test("admin sidebar follows permissions and closes after mobile navigation", async ({
@@ -809,11 +809,11 @@ test("staff manages reusable size guides and apparel products safely", async ({
     )
     .toBeGreaterThan(0);
   await page
-    .getByLabel("Alt text for image 1")
+    .getByLabel("Alt text for image 1", { exact: true })
     .fill("Renamed LK Fashion Mart E2E Tee");
   await page.getByRole("button", { name: "Save alt text for image 1" }).click();
   await expect(page.getByText("Alt text saved")).toBeVisible();
-  await expect(page.getByLabel("Alt text for image 1")).toHaveValue(
+  await expect(page.getByLabel("Alt text for image 1", { exact: true })).toHaveValue(
     "Renamed LK Fashion Mart E2E Tee",
   );
   await expect(
