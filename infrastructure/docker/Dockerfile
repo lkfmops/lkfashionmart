@@ -17,7 +17,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY packages/contracts/package.json packages/contracts/
-RUN pnpm install --frozen-lockfile
+RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile
 
 COPY apps apps
 COPY packages packages
@@ -27,7 +27,9 @@ ARG COMMIT_SHA
 # address is fixed at build time by Next.js rewrites.
 ARG API_ORIGIN=http://api:3001
 RUN test -n "$COMMIT_SHA" || (echo "COMMIT_SHA build argument is required" >&2; exit 1)
-RUN pnpm --filter @lkfashionmart/contracts run build \
+RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
+    --mount=type=cache,id=next-cache,target=/repo/apps/web/.next/cache \
+    pnpm --filter @lkfashionmart/contracts run build \
  && pnpm --filter @lkfashionmart/api run build \
  && API_INTERNAL_URL="$API_ORIGIN" CLIENT_URL=https://lkfashionmart.invalid \
     RELEASE_COMMIT_SHA="$COMMIT_SHA" pnpm --filter @lkfashionmart/web run build \
