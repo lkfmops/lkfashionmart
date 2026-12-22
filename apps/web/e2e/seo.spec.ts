@@ -84,7 +84,7 @@ test("about and contact pages publish the public phone, address and hours", asyn
     page.getByRole("heading", { name: "Contact Us", level: 1 }),
   ).toBeVisible();
   await expect(page.getByText(/Rupayan Town 2nd Gate/)).toBeVisible();
-  await expect(page.getByText(/Saturday to Thursday/)).toBeVisible();
+  await expect(page.getByText(/Saturday to Thursday/).first()).toBeVisible();
   await expect(page.getByText(/Friday: Closed/)).toBeVisible();
   await expect(
     page.getByRole("link", { name: "01894948009" }).first(),
