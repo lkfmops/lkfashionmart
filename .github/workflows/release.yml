@@ -56,7 +56,7 @@ jobs:
       - name: Test the images end to end
         run: |
           owner="${GITHUB_REPOSITORY_OWNER,,}"
-          SMOKE_LITE=1 infrastructure/docker/smoke-test.sh \
+          SMOKE_LITE=1 bash infrastructure/docker/smoke-test.sh \
             "ghcr.io/$owner/lkfashionmart-api:$GITHUB_SHA" \
             "ghcr.io/$owner/lkfashionmart-web:$GITHUB_SHA"
 
