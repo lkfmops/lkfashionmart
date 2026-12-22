@@ -822,7 +822,7 @@ export function CatalogMediaManager({
                             <FieldLabel
                               htmlFor={`catalog-media-alt-text-${item.id}`}
                             >
-                              Alt text
+                              {`Alt text for image ${index + 1}`}
                             </FieldLabel>
                             <Input
                               className="h-9"
