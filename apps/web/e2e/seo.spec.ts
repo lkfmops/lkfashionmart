@@ -1,0 +1,116 @@
+import { expect, test, type Page } from "@playwright/test";
+
+async function jsonLdBlocks(page: Page) {
+  const blocks = await page
+    .locator('script[type="application/ld+json"]')
+    .allTextContents();
+  return blocks.map((block) => JSON.parse(block));
+}
+
+test("homepage carries keyword metadata and Organization/LocalBusiness schema", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  await expect(page).toHaveTitle(
+    "LK Fashion Mart | Clothing Online in Bangladesh with Cash on Delivery",
+  );
+  const description = await page
+    .locator('meta[name="description"]')
+    .getAttribute("content");
+  expect(description).toContain("clothing online in Bangladesh");
+  expect(description).toContain("cash on delivery");
+
+  const graph = (await jsonLdBlocks(page)).flatMap(
+    (block) => block["@graph"] ?? [block],
+  );
+  const organization = graph.find((node) => node["@type"] === "Organization");
+  expect(organization?.telephone).toBe("+8801894948009");
+  expect(organization?.sameAs).toContain(
+    "https://www.facebook.com/lkfashionmart.official",
+  );
+
+  const store = graph.find((node) => node["@type"] === "ClothingStore");
+  expect(store?.telephone).toBe("+8801894948009");
+  expect(store?.address?.streetAddress).toContain("Zamzam Tower");
+  expect(store?.address?.addressLocality).toBe("Narayanganj");
+  expect(store?.openingHoursSpecification?.[0]?.opens).toBe("10:00");
+  expect(store?.openingHoursSpecification?.[0]?.closes).toBe("21:00");
+  expect(store?.openingHoursSpecification?.[0]?.dayOfWeek).not.toContain(
+    "Friday",
+  );
+});
+
+test("shop and category pages carry Bangladesh cash-on-delivery metadata", async ({
+  page,
+}) => {
+  await page.goto("/shop");
+  await expect(page).toHaveTitle(
+    "Shop Clothing Online in Bangladesh | Cash on Delivery | LK Fashion Mart",
+  );
+
+  await page.goto("/shop/categories/t-shirts");
+  await expect(page).toHaveTitle(
+    "T-shirts | Buy Online in Bangladesh with Cash on Delivery | LK Fashion Mart",
+  );
+  const description = await page
+    .locator('meta[name="description"]')
+    .getAttribute("content");
+  expect(description).toContain("cash on delivery");
+
+  const breadcrumb = (await jsonLdBlocks(page)).find(
+    (block) => block["@type"] === "BreadcrumbList",
+  );
+  expect(
+    breadcrumb?.itemListElement?.map((item: { name: string }) => item.name),
+  ).toEqual(["Home", "Shop", "T-shirts"]);
+});
+
+test("about and contact pages publish the public phone, address and hours", async ({
+  page,
+}) => {
+  await page.goto("/about");
+  await expect(
+    page.getByRole("heading", { name: "About Us", level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByText(/Your Style, Our Passion/)).toBeVisible();
+  await expect(page.getByText(/Zamzam Tower/)).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "01894948009" }).first(),
+  ).toHaveAttribute("href", "tel:+8801894948009");
+
+  await page.goto("/contact");
+  await expect(
+    page.getByRole("heading", { name: "Contact Us", level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByText(/Rupayan Town 2nd Gate/)).toBeVisible();
+  await expect(page.getByText(/Saturday to Thursday/)).toBeVisible();
+  await expect(page.getByText(/Friday: Closed/)).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "01894948009" }).first(),
+  ).toHaveAttribute("href", "tel:+8801894948009");
+
+  const breadcrumb = (await jsonLdBlocks(page)).find(
+    (block) => block["@type"] === "BreadcrumbList",
+  );
+  expect(
+    breadcrumb?.itemListElement?.map((item: { name: string }) => item.name),
+  ).toEqual(["Home", "Contact Us"]);
+
+  const footer = page.getByRole("contentinfo");
+  await expect(
+    footer.getByRole("link", { name: "About Us", exact: true }),
+  ).toHaveAttribute("href", "/about");
+  await expect(
+    footer.getByRole("link", { name: "Contact Us", exact: true }),
+  ).toHaveAttribute("href", "/contact");
+});
+
+test("sitemap lists the shop, about and contact pages", async ({ page }) => {
+  const response = await page.request.get("/sitemap.xml");
+  expect(response.status()).toBe(200);
+  const body = await response.text();
+  expect(body).toContain("/shop</loc>");
+  expect(body).toContain("/about</loc>");
+  expect(body).toContain("/contact</loc>");
+});

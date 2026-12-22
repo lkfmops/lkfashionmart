@@ -14,6 +14,7 @@ export default defineConfig({
     "content-security-policy.spec.ts",
     "delivery-location-search.spec.ts",
     "legal.spec.ts",
+    "seo.spec.ts",
     "orders.spec.ts",
     "product-images.spec.ts",
     "storefront-merchandising.spec.ts",

@@ -4,6 +4,7 @@ import {
   catalogCanonical,
   type CatalogPageSearchParams,
 } from "@/features/catalog/catalog-queries";
+import { newArrivalsSeo } from "@/features/storefront/brand-info";
 import { getStorefrontMetadataDefaults } from "@/features/storefront/storefront-metadata";
 
 export async function generateMetadata({
@@ -16,12 +17,12 @@ export async function generateMetadata({
     searchParams,
   ]);
   const canonical = catalogCanonical("/shop/new", query);
-  const title = `${settings.siteName} | New arrivals`;
-  const description = `Discover the latest arrivals from ${settings.siteName}.`;
+  const { title, description, keywords } = newArrivalsSeo(settings.siteName);
 
   return {
     title: { absolute: title },
     description,
+    keywords,
     ...(canonical
       ? { alternates: { canonical } }
       : { robots: { index: false, follow: true } }),

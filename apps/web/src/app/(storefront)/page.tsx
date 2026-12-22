@@ -28,11 +28,12 @@ import { getPublicStorefrontSettings } from "@/features/storefront/storefront-se
 const HOMEPAGE_ARRIVALS = 10;
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { settings, title, description, image } =
+  const { settings, title, description, keywords, image } =
     await getStorefrontMetadataDefaults();
   return {
     title: { absolute: title },
     description,
+    keywords,
     alternates: { canonical: "/" },
     openGraph: {
       type: "website",

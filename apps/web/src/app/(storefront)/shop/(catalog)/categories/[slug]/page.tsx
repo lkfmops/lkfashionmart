@@ -8,9 +8,15 @@ import {
   type CatalogPageSearchParams,
 } from "@/features/catalog/catalog-queries";
 import {
+  breadcrumbJsonLd,
+  categorySeo,
+} from "@/features/storefront/brand-info";
+import {
   getStorefrontMetadataDefaults,
   getStorefrontShareImage,
 } from "@/features/storefront/storefront-metadata";
+import { JsonLd } from "@/features/storefront/structured-data";
+import { getStorefrontOrigin } from "@/lib/storefront-origin";
 
 type CategoryPageProps = {
   params: Promise<{ slug: string }>;
@@ -32,12 +38,13 @@ export async function generateMetadata({
   if (result.kind === "not-found") notFound();
 
   const category = result.kind === "found" ? result.category : null;
-  const title = category
-    ? `${category.name} | ${defaults.settings.siteName}`
-    : `${slug.replaceAll("-", " ")} | ${defaults.settings.siteName}`;
-  const description = category
-    ? `Browse ${category.name} products from ${defaults.settings.siteName}.`
-    : defaults.description;
+  const seo = categorySeo(
+    category?.name ?? slug.replaceAll("-", " "),
+    defaults.settings.siteName,
+  );
+  const title = seo.title;
+  const description = category ? seo.description : defaults.description;
+  const keywords = seo.keywords;
   const pathname = `/shop/categories/${parsedSlug.data}`;
   const canonical = catalogCanonical(pathname, query);
   const image = category?.image
@@ -56,6 +63,7 @@ export async function generateMetadata({
   return {
     title: { absolute: title },
     description,
+    keywords,
     ...(indexed
       ? { alternates: { canonical } }
       : { robots: { index: false, follow: true } }),
@@ -86,15 +94,27 @@ export default async function StorefrontCategoryPage({
   const category = await getStorefrontCategoryBySlug(parsedSlug.data);
   if (category.kind === "not-found") notFound();
 
-  const name = slug.replaceAll("-", " ");
+  const name =
+    category.kind === "found"
+      ? category.category.name
+      : slug.replaceAll("-", " ");
 
   return (
-    <PublishedProductListing
-      categorySlug={parsedSlug.data}
-      pathname={`/shop/categories/${parsedSlug.data}`}
-      resolvedCategory={category}
-      searchParams={searchParams}
-      title={name}
-    />
+    <>
+      <JsonLd
+        data={breadcrumbJsonLd(getStorefrontOrigin(), [
+          { name: "Home", path: "/" },
+          { name: "Shop", path: "/shop" },
+          { name, path: `/shop/categories/${parsedSlug.data}` },
+        ])}
+      />
+      <PublishedProductListing
+        categorySlug={parsedSlug.data}
+        pathname={`/shop/categories/${parsedSlug.data}`}
+        resolvedCategory={category}
+        searchParams={searchParams}
+        title={name}
+      />
+    </>
   );
 }
