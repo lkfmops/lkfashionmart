@@ -114,6 +114,13 @@ export type CatalogMediaUploadInput = z.input<
   typeof CatalogMediaUploadInputSchema
 >;
 
+export const CatalogMediaAltTextUpdateInputSchema = z.strictObject({
+  altText: z.string().trim().min(1).max(500),
+});
+export type CatalogMediaAltTextUpdateInput = z.infer<
+  typeof CatalogMediaAltTextUpdateInputSchema
+>;
+
 export const CatalogMediaDeleteInputSchema = z.strictObject({
   reason: z.string().trim().min(3).max(500).optional(),
 });

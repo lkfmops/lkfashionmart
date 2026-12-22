@@ -5,6 +5,7 @@ import {
   CatalogProductSlugSuggestionQuerySchema,
   CatalogPublishedProductListQuerySchema,
   CatalogProductUpdateSchema,
+  CatalogMediaAltTextUpdateInputSchema,
   CatalogMediaUploadInputSchema,
   MAX_CATALOG_MEDIA_UPLOAD_BYTES,
   CatalogSizeGuideCreateSchema,
@@ -1866,7 +1867,7 @@ const server = createServer(async (request, response) => {
   }
 
   const productMediaPath = url.pathname.match(
-    /^\/api\/v1\/catalog\/products\/manage\/([^/]+)\/media(?:\/([^/]+)\/preview)?$/,
+    /^\/api\/v1\/catalog\/products\/manage\/([^/]+)\/media(?:\/([^/]+)(\/preview)?)?$/,
   );
   if (productMediaPath) {
     if (!requireStaff(request, response)) return;
@@ -1877,7 +1878,7 @@ const server = createServer(async (request, response) => {
     }
     const media = productMedia.get(product.id) ?? [];
     const mediaId = productMediaPath[2];
-    const preview = Boolean(productMediaPath[2]);
+    const preview = Boolean(productMediaPath[3]);
 
     if (method === "GET" && !mediaId) {
       send(response, 200, {
@@ -1901,6 +1902,46 @@ const server = createServer(async (request, response) => {
         "X-Content-Type-Options": "nosniff",
       });
       response.end(mediaFixtureBytes);
+      return;
+    }
+    if (method === "PATCH" && mediaId && !preview) {
+      const parsed = CatalogMediaAltTextUpdateInputSchema.safeParse(
+        await readBody(request),
+      );
+      const item = media.find(({ id }) => id === mediaId);
+      if (!item || item.status === "deleted") {
+        send(response, 404, {
+          statusCode: 404,
+          message: "Catalog media not found.",
+        });
+        return;
+      }
+      if (!parsed.success) {
+        send(response, 400, {
+          statusCode: 400,
+          message: "Invalid alt text update.",
+        });
+        return;
+      }
+      if (item.status !== "ready") {
+        send(response, 409, {
+          statusCode: 409,
+          message: "Only processed images can have their alt text updated.",
+        });
+        return;
+      }
+      const updated = {
+        ...item,
+        altText: parsed.data.altText,
+        updatedAt: new Date().toISOString(),
+      };
+      productMedia.set(
+        product.id,
+        media.map((candidate) =>
+          candidate.id === mediaId ? updated : candidate,
+        ),
+      );
+      send(response, 200, updated);
       return;
     }
     if (method === "POST" && !mediaId) {

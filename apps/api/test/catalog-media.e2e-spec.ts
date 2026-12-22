@@ -262,6 +262,21 @@ describe("catalog media management", () => {
       .send({ mediaIds });
   }
 
+  function updateMediaAltText(
+    targetProductId: string,
+    mediaId: string,
+    altText: string,
+    account = operator,
+  ) {
+    return request(app.getHttpServer())
+      .patch(
+        `/api/v1/catalog/products/manage/${targetProductId}/media/${mediaId}`,
+      )
+      .set("Cookie", account.cookie)
+      .set("Origin", origin)
+      .send({ altText });
+  }
+
   function deleteMedia(id: string, reason: string, account = operator) {
     return request(app.getHttpServer())
       .delete(`/api/v1/catalog/products/manage/${productId}/media/${id}`)
@@ -427,6 +442,61 @@ describe("catalog media management", () => {
     expect(
       publicProduct.body.images.map(({ id }: { id: string }) => id),
     ).toEqual([secondId, firstId]);
+  });
+
+  it("updates alt text on a processed image without re-uploading it", async () => {
+    const targetProductId = await createProduct("media-alt-text-product");
+    const uploaded = await upload(targetProductId, {
+      commandId: randomUUID(),
+      altText: "Old product title",
+    }).expect(201);
+    const mediaId = uploaded.body.id as string;
+    const objectsBefore = storedObjectsFor(mediaId);
+
+    const updated = await updateMediaAltText(
+      targetProductId,
+      mediaId,
+      "  White Black Dot Baby Girls Set  ",
+    ).expect(200);
+    expect(updated.body).toMatchObject({
+      id: mediaId,
+      altText: "White Black Dot Baby Girls Set",
+      status: "ready",
+    });
+    expect(storedObjectsFor(mediaId)).toBe(objectsBefore);
+    expect((await listMedia(targetProductId)).body.media).toEqual([
+      expect.objectContaining({
+        id: mediaId,
+        altText: "White Black Dot Baby Girls Set",
+      }),
+    ]);
+
+    await updateMediaAltText(targetProductId, mediaId, "   ").expect(400);
+    await updateMediaAltText(targetProductId, mediaId, "a".repeat(501)).expect(
+      400,
+    );
+    await updateMediaAltText(
+      targetProductId,
+      mediaId,
+      "Customer edit",
+      customer,
+    ).expect(403);
+    await updateMediaAltText(productId, mediaId, "Wrong product").expect(404);
+    await updateMediaAltText(
+      targetProductId,
+      randomUUID(),
+      "Missing media",
+    ).expect(404);
+
+    const auditEvents = await database.db
+      .select()
+      .from(auditEvent)
+      .where(eq(auditEvent.subjectId, mediaId));
+    expect(
+      auditEvents.filter(
+        ({ eventType }) => eventType === "catalog.media_alt_text_updated",
+      ),
+    ).toHaveLength(1);
   });
 
   it("lets another authorized manager recover an upload after R2 failure", async () => {

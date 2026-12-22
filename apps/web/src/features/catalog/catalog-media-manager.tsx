@@ -33,6 +33,7 @@ import {
   managedProductMediaPreviewUrl,
   reorderCatalogProductMedia,
   retryCatalogProductMedia,
+  updateCatalogProductMediaAltText,
   uploadCatalogProductMedia,
 } from "@/features/catalog/catalog-client";
 import {
@@ -63,7 +64,12 @@ interface SelectedUpload {
 }
 
 type Operation =
-  `upload:${string}` | `delete:${string}` | "reorder" | "refresh" | null;
+  | `upload:${string}`
+  | `delete:${string}`
+  | `alt-text:${string}`
+  | "reorder"
+  | "refresh"
+  | null;
 
 const fileFieldClassName =
   "h-auto w-full rounded-md border border-input bg-background px-3 py-2.5 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-sm file:font-medium";
@@ -122,6 +128,9 @@ export function CatalogMediaManager({
   const [problem, setProblem] = useState<string | null>(null);
   const [selectedUploads, setSelectedUploads] = useState<SelectedUpload[]>([]);
   const [variantId, setVariantId] = useState("");
+  const [altTextDrafts, setAltTextDrafts] = useState<Record<string, string>>(
+    {},
+  );
   const mediaIsLoading = isLoading || loadedProductId !== productId;
   const mediaLimitReached = media.length >= MAX_CATALOG_PRODUCT_MEDIA;
   const remainingMediaSlots = Math.max(
@@ -404,6 +413,51 @@ export function CatalogMediaManager({
       await loadMedia();
       setProblem(
         "Could not reach the API. Retry this saved upload or choose the original file.",
+      );
+    } finally {
+      setOperation(null);
+    }
+  }
+
+  async function saveAltText(item: CatalogMedia) {
+    const altText = (altTextDrafts[item.id] ?? item.altText).trim();
+    if (!altText || altText === item.altText) return;
+    setOperation(`alt-text:${item.id}`);
+    setProblem(null);
+    try {
+      const response = await updateCatalogProductMediaAltText(
+        productId,
+        item.id,
+        { altText },
+      );
+      if (!response.ok) {
+        const apiError = await readApiErrorResponse(response);
+        setProblem(
+          getApiErrorMessage(apiError) ??
+            "The API could not save the alt text.",
+        );
+        return;
+      }
+      const parsed = CatalogMediaSchema.safeParse(await response.json());
+      if (!parsed.success) {
+        await loadMedia();
+        setProblem("The API returned an invalid media response.");
+        return;
+      }
+      setMedia((current) =>
+        current.map((candidate) =>
+          candidate.id === parsed.data.id ? parsed.data : candidate,
+        ),
+      );
+      setAltTextDrafts((current) => {
+        const rest = { ...current };
+        delete rest[item.id];
+        return rest;
+      });
+      toast.add({ title: "Alt text saved", type: "success" });
+    } catch {
+      setProblem(
+        "Could not reach the catalog API. Refresh and retry saving the alt text.",
       );
     } finally {
       setOperation(null);
@@ -762,7 +816,61 @@ export function CatalogMediaManager({
                     )}
 
                     <div className="min-w-0">
-                      <p className="break-words text-sm">{item.altText}</p>
+                      {item.status === "ready" ? (
+                        <div className="grid gap-2">
+                          <Field>
+                            <FieldLabel
+                              htmlFor={`catalog-media-alt-text-${item.id}`}
+                            >
+                              Alt text
+                            </FieldLabel>
+                            <Input
+                              className="h-9"
+                              disabled={operation !== null}
+                              id={`catalog-media-alt-text-${item.id}`}
+                              maxLength={500}
+                              onChange={(event) => {
+                                const value = event.currentTarget.value;
+                                setAltTextDrafts((current) => ({
+                                  ...current,
+                                  [item.id]: value,
+                                }));
+                              }}
+                              onKeyDown={(event) => {
+                                if (event.key === "Enter") {
+                                  event.preventDefault();
+                                  void saveAltText(item);
+                                }
+                              }}
+                              placeholder="Describe this image"
+                              value={altTextDrafts[item.id] ?? item.altText}
+                            />
+                          </Field>
+                          <Button
+                            aria-label={`Save alt text for image ${index + 1}`}
+                            className="justify-self-start"
+                            disabled={
+                              operation !== null ||
+                              !(
+                                altTextDrafts[item.id] ?? item.altText
+                              ).trim() ||
+                              (
+                                altTextDrafts[item.id] ?? item.altText
+                              ).trim() === item.altText
+                            }
+                            onClick={() => void saveAltText(item)}
+                            size="sm"
+                            type="button"
+                            variant="outline"
+                          >
+                            {operation === `alt-text:${item.id}`
+                              ? "Saving alt text…"
+                              : "Save alt text"}
+                          </Button>
+                        </div>
+                      ) : (
+                        <p className="break-words text-sm">{item.altText}</p>
+                      )}
                       {item.variantId && (
                         <p className="mt-1 text-xs text-muted-foreground">
                           {variantLabel(variants, item.variantId)}
