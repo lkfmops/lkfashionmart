@@ -66,7 +66,7 @@ export function CatalogProductGrid({
         page={page}
         query={query}
         pathname={pathname}
-        className={`mt-5 grid gap-x-3 gap-y-8 sm:gap-x-4 lg:gap-x-5 ${columnClasses[columns]}`}
+        className={`mt-5 grid gap-x-2 gap-y-5 sm:gap-x-3 sm:gap-y-6 lg:gap-x-4 ${columnClasses[columns]}`}
       />
     </>
   );

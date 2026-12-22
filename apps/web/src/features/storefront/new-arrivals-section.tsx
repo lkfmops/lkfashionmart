@@ -19,7 +19,7 @@ const audiences: { value: CatalogAudience | undefined; label: string }[] = [
 ];
 
 const gridClassName =
-  "grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-8 lg:grid-cols-4 xl:grid-cols-5";
+  "grid grid-cols-2 gap-x-2 gap-y-5 sm:grid-cols-3 sm:gap-x-3 sm:gap-y-6 lg:grid-cols-4 lg:gap-x-4 xl:grid-cols-5";
 
 /** Holds the section's place while the homepage streams its products. */
 export function NewArrivalsSkeleton({ count }: { count: number }) {
