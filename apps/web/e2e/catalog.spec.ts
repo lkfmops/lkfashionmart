@@ -37,7 +37,9 @@ async function uploadProductImage(page: Page, altText: string): Promise<void> {
   });
   await page.getByLabel("Alt text for front.png").fill(altText);
   await page.getByRole("button", { name: "Upload images" }).click();
-  await expect(page.getByLabel("Alt text for image 1", { exact: true })).toHaveValue(altText);
+  await expect(
+    page.getByLabel("Alt text for image 1", { exact: true }),
+  ).toHaveValue(altText);
 }
 
 test("admin sidebar follows permissions and closes after mobile navigation", async ({
