@@ -15,7 +15,12 @@ import {
   productDescriptionText,
   type CatalogProductDetail,
 } from "@lkfashionmart/contracts";
-import { breadcrumbJsonLd } from "@/features/storefront/brand-info";
+import {
+  breadcrumbJsonLd,
+  merchantReturnPolicyJsonLd,
+  offerSellerJsonLd,
+  productBrandJsonLd,
+} from "@/features/storefront/brand-info";
 import { JsonLd } from "@/features/storefront/structured-data";
 import { getStorefrontOrigin } from "@/lib/storefront-origin";
 import { ProductGallery } from "./product-gallery";
@@ -352,12 +357,24 @@ function createProductGroupJsonLd(
   const productImages = product.images.map(({ detail }) =>
     new URL(detail.src, origin).toString(),
   );
+  // Brand, seller, cash-on-delivery payment and the published 3-day
+  // return window. No shippingDetails: no delivery charge or timeframe
+  // is confirmed, so none is claimed in structured data.
+  const brand = productBrandJsonLd();
+  const category = product.category?.name;
+  const offerExtras = {
+    seller: offerSellerJsonLd(origin),
+    acceptedPaymentMethod: "Cash on delivery",
+    hasMerchantReturnPolicy: merchantReturnPolicyJsonLd(origin),
+  };
   if (product.productType === "combo" && product.combo) {
     return {
       "@context": "https://schema.org",
       "@type": "Product",
       name: product.name,
       description: plainDescription(product),
+      brand,
+      ...(category ? { category } : {}),
       image: productImages,
       url: canonicalUrl,
       productID: product.id,
@@ -367,6 +384,7 @@ function createProductGroupJsonLd(
         priceCurrency: "BDT",
         price: product.combo.price.amountBdt,
         availability: `https://schema.org/${product.inStock ? "InStock" : "OutOfStock"}`,
+        ...offerExtras,
       },
     };
   }
@@ -378,6 +396,8 @@ function createProductGroupJsonLd(
       "@type": "Product",
       name: product.name,
       description: plainDescription(product),
+      brand,
+      ...(category ? { category } : {}),
       image: productImages,
       url: canonicalUrl,
       ...(variant
@@ -391,6 +411,7 @@ function createProductGroupJsonLd(
               priceCurrency: "BDT",
               price: variant.price.amountBdt,
               availability: `https://schema.org/${variant.inStock ? "InStock" : "OutOfStock"}`,
+              ...offerExtras,
             },
           }
         : {}),
@@ -402,6 +423,8 @@ function createProductGroupJsonLd(
     "@type": "ProductGroup",
     name: product.name,
     description: plainDescription(product),
+    brand,
+    ...(category ? { category } : {}),
     image: productImages,
     url: canonicalUrl,
     productGroupID: product.id,
@@ -424,6 +447,8 @@ function createProductGroupJsonLd(
         "@type": "Product",
         name: `${product.name} — ${variant.color} — ${variant.sizeLabel}`,
         description: plainDescription(product),
+        brand,
+        ...(category ? { category } : {}),
         image: images.map(({ detail }) =>
           new URL(detail.src, origin).toString(),
         ),
@@ -436,6 +461,7 @@ function createProductGroupJsonLd(
           priceCurrency: "BDT",
           price: variant.price.amountBdt,
           availability: `https://schema.org/${variant.inStock ? "InStock" : "OutOfStock"}`,
+          ...offerExtras,
         },
       };
     }),

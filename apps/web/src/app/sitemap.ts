@@ -61,11 +61,18 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       entries.push({
         url: new URL(`/shop/products/${product.slug}`, origin).toString(),
         lastModified: new Date(product.updatedAt),
-        ...(product.images[0]
+        // List every product image (deduplicated), not just the lead
+        // image, so Google Images can discover the full gallery.
+        // Google accepts at most 1,000 images per sitemap URL.
+        ...(product.images.length > 0
           ? {
               images: [
-                new URL(product.images[0].detail.src, origin).toString(),
-              ],
+                ...new Set(
+                  product.images.map(({ detail }) =>
+                    new URL(detail.src, origin).toString(),
+                  ),
+                ),
+              ].slice(0, 1000),
             }
           : {}),
       });

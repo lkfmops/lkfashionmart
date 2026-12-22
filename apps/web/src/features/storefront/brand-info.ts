@@ -198,3 +198,84 @@ export function storefrontJsonLd({
     ],
   };
 }
+
+export type CategoryFaq = { question: string; answer: string };
+
+/**
+ * Category-page FAQs. Every answer restates only what the published Terms
+ * and Refund Policy already say: cash on delivery across Bangladesh, the
+ * delivery charge depends on the area and is shown at checkout, phone
+ * confirmation before courier dispatch, and a 3-day return/exchange window
+ * for unused items with tags. No delivery charge amount, delivery timeframe
+ * or fabric claim is stated, because none is confirmed. The same strings
+ * render visibly on the category page and in FAQPage structured data, so
+ * the schema can never promise more than the page itself says.
+ */
+export function categoryFaqs(categoryName: string): CategoryFaq[] {
+  return [
+    {
+      question: `How do I order ${categoryName} from LK Fashion Mart?`,
+      answer:
+        "Choose a product above, check its sizes, colours and price on the product page, and place your order on this website. We contact you by phone to confirm your order and delivery details before handing it to the courier.",
+    },
+    {
+      question: "Do you offer cash on delivery?",
+      answer:
+        "Yes. All orders are paid by cash on delivery within Bangladesh: you pay the courier the amount due when your parcel is delivered. The delivery charge depends on your delivery area and is shown at checkout before you place your order.",
+    },
+    {
+      question: "Can I return or exchange an item?",
+      answer:
+        "Contact us within 3 days of receiving your parcel to request a return or exchange. Items must be unused and unwashed, with their original tags and packaging. You can choose a refund or an exchange, subject to the size, colour or item you want being in stock.",
+    },
+    {
+      question: "Can I visit the LK Fashion Mart showroom?",
+      answer: `Yes. Our showroom is at ${SHOWROOM_ADDRESS_LINES.join(", ")}. Opening hours are ${SHOWROOM_HOURS_LINES[0].toLowerCase()}, and ${SHOWROOM_HOURS_LINES[1].toLowerCase()}. Call ${PUBLIC_PHONE_DISPLAY} if you need help before visiting.`,
+    },
+  ];
+}
+
+export function faqJsonLd(faqs: CategoryFaq[]) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: faqs.map(({ question, answer }) => ({
+      "@type": "Question",
+      name: question,
+      acceptedAnswer: { "@type": "Answer", text: answer },
+    })),
+  };
+}
+
+export function productBrandJsonLd() {
+  return { "@type": "Brand", name: BRAND_NAME };
+}
+
+/**
+ * Return policy for product offers, taken from the published Refund Policy
+ * (3-day window, refund or exchange). Return method and return fees are
+ * deliberately omitted: the policy asks customers to contact us for how to
+ * send items back, and return delivery is paid by the customer except for
+ * defective items, which schema.org cannot express exactly. The policy URL
+ * carries the full terms. Shipping details are likewise omitted from
+ * offers until a delivery charge and timeframe are confirmed, rather than
+ * inventing a rate or delivery window for structured data.
+ */
+export function merchantReturnPolicyJsonLd(origin: string) {
+  return {
+    "@type": "MerchantReturnPolicy",
+    applicableCountry: "BD",
+    returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
+    merchantReturnDays: 3,
+    url: new URL("/refund-policy", origin).toString(),
+  };
+}
+
+export function offerSellerJsonLd(origin: string) {
+  return {
+    "@type": "Organization",
+    "@id": `${origin}/#organization`,
+    name: BRAND_NAME,
+    url: `${origin}/`,
+  };
+}
