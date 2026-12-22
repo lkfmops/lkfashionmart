@@ -21,6 +21,12 @@ test("homepage carries keyword metadata and Organization/LocalBusiness schema", 
   expect(description).toContain("clothing online in Bangladesh");
   expect(description).toContain("cash on delivery");
 
+  // Large image previews for Google Images / Discover.
+  const googlebot = await page
+    .locator('meta[name="googlebot"]')
+    .getAttribute("content");
+  expect(googlebot).toMatch(/max-image-preview:\s*large/);
+
   const graph = (await jsonLdBlocks(page)).flatMap(
     (block) => block["@graph"] ?? [block],
   );
@@ -171,6 +177,20 @@ test("product schema carries brand, seller and the published return window", asy
     "@type": "Brand",
     name: "LK Fashion Mart",
   });
+
+  // Gallery images carry their alt text as ImageObject captions, and the
+  // lead image is the Open Graph image.
+  expect(product?.image?.length).toBeGreaterThan(0);
+  for (const image of product.image) {
+    expect(image["@type"]).toBe("ImageObject");
+    expect(image.contentUrl).toContain("/catalog/media/");
+    expect(image.caption?.length).toBeGreaterThan(0);
+  }
+  const ogImage = await page
+    .locator('meta[property="og:image"]')
+    .first()
+    .getAttribute("content");
+  expect(ogImage).toContain("/catalog/media/");
 
   const offers = [
     product?.offers,

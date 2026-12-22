@@ -586,7 +586,7 @@ export function CatalogMediaManager({
                     ...acceptedFiles.map((file) => ({
                       id: crypto.randomUUID(),
                       file,
-                      altText: "",
+                      altText: altTextFromFileName(file.name),
                     })),
                   ]);
                   if (acceptedFiles.length < files.length) {
@@ -971,4 +971,29 @@ function variantLabel(variants: VariantOption[], variantId: string): string {
   return variant
     ? `${variant.color} · ${variant.sizeLabel}`
     : "Archived variant";
+}
+
+/**
+ * Prefill alt text from a descriptive file name (the SEO name the image was
+ * exported with), so that description survives even though the published
+ * image URL is a hash. Camera and export defaults describe nothing, so
+ * those stay empty and alt text must still be written before uploading.
+ */
+function altTextFromFileName(fileName: string): string {
+  const base = fileName.replace(/\.[^.]+$/, "");
+  if (
+    /^(?:img|dsc|dscn|pxl|screenshot|untitled|whatsapp image)[\s_-]*[\d\s_-]*$/i.test(
+      base,
+    ) ||
+    /^(?:image|photo)[\s_-]*\d*$/i.test(base) ||
+    /^[0-9a-f]{16,}$/i.test(base.replace(/[\s_-]/g, ""))
+  ) {
+    return "";
+  }
+  const text = base
+    .replace(/[-_]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 500);
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
 }
