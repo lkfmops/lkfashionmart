@@ -16,6 +16,11 @@ export function productParams(query: CatalogPublishedProductListQuery) {
   return params;
 }
 
+/** The order a listing has when its URL names none. */
+export function defaultCatalogSort(pathname: string) {
+  return pathname === "/shop/new" ? "newest" : "updated-descending";
+}
+
 export function productPageHref(
   pathname: string,
   query: CatalogPublishedProductListQuery,
@@ -25,11 +30,7 @@ export function productPageHref(
   // Categories are already part of the path. Keep defaults out of indexed URLs.
   if (pathname.startsWith("/shop/categories/")) params.delete("category");
   if (query.limit === DEFAULT_PUBLIC_CATALOG_PAGE_SIZE) params.delete("limit");
-  if (
-    query.sort === (pathname === "/shop/new" ? "newest" : "updated-descending")
-  ) {
-    params.delete("sort");
-  }
+  if (query.sort === defaultCatalogSort(pathname)) params.delete("sort");
   if (!offset) params.delete("offset");
   return `${pathname}?${params}`;
 }

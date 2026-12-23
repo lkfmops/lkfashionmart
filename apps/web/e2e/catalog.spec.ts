@@ -480,20 +480,14 @@ test("staff manages reusable size guides and apparel products safely", async ({
   await expect(page).toHaveURL(/\/shop\/categories\/t-shirts/);
   await expect(page).toHaveURL(/search=LK\+Fashion\+Mart\+E2E/);
   await expect(page.getByText("From ৳1,999", { exact: true })).toBeVisible();
-  await productFilters.getByRole("radio", { name: "Unisex" }).check();
-  await expect(page).toHaveURL(/audience=unisex/);
   await productFilters.getByRole("checkbox", { name: "Black" }).check();
   await expect(page).toHaveURL(/color=Black/);
   await productFilters.getByRole("checkbox", { name: "M" }).check();
   await expect(page).toHaveURL(/size=M/);
-  await expect(
-    productFilters.getByRole("radio", { name: "Unisex" }),
-  ).toBeChecked();
   await productFilters.getByRole("checkbox", { name: "S" }).check();
   await expect
     .poll(() => new URL(page.url()).searchParams.getAll("size"))
     .toEqual(expect.arrayContaining(["M", "S"]));
-  await expect(page).toHaveURL(/audience=unisex/);
   await expect(page).toHaveURL(/\/shop\/categories\/t-shirts/);
   await expect(page).toHaveURL(/color=Black/);
   const selectedSizes = new URL(page.url()).searchParams.getAll("size");
@@ -511,13 +505,11 @@ test("staff manages reusable size guides and apparel products safely", async ({
   await page.getByRole("button", { name: /Filters/ }).click();
   const mobileFilterSheet = page.getByRole("dialog", { name: "Filters" });
   await expect(mobileFilterSheet).toBeVisible();
-  await mobileFilterSheet.getByRole("radio", { name: "Unisex" }).check();
   await mobileFilterSheet.getByRole("checkbox", { name: "Black" }).check();
   await mobileFilterSheet.getByRole("checkbox", { name: "S" }).check();
   // Phone filters are applied together, not on every tap.
-  await expect(page).not.toHaveURL(/audience=unisex/);
+  await expect(page).not.toHaveURL(/color=Black/);
   await mobileFilterSheet.getByRole("button", { name: "Show results" }).click();
-  await expect(page).toHaveURL(/audience=unisex/);
   await expect(page).toHaveURL(/color=Black/);
   await expect(page).toHaveURL(/size=S/);
   await expect(page).toHaveURL(/search=LK\+Fashion\+Mart\+E2E/);
@@ -981,9 +973,9 @@ test("combo items are chosen one card at a time and the cart receives the chosen
   await expect(secondItemSizes.locator('[aria-pressed="true"]')).toHaveText(
     "M",
   );
-  // The original price comes first, with no "Save" line.
+  // Only the selling price shows: no crossed-out price or "Save" line.
   await expect(page.getByText(/^Save /)).toHaveCount(0);
-  await expect(page.getByRole("deletion").first()).toHaveText("৳4,300");
+  await expect(page.getByRole("deletion")).toHaveCount(0);
 
   // Each item's size can change on its own and moves to a color in that size.
   await secondItemSizes.getByRole("button", { name: "L", exact: true }).click();

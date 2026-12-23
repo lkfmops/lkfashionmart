@@ -12,15 +12,15 @@ export function HomepageCategorySection({
   return (
     <section
       aria-labelledby="homepage-categories-title"
-      className="pb-10 sm:pb-14"
+      className="pb-8 sm:pb-12"
     >
       <Heading
         as="h2"
-        className="mb-6 sm:mb-8"
+        className="mb-4 sm:mb-8"
         id="homepage-categories-title"
         variant="section"
       >
-        Featured categories
+        Shop by Category
       </Heading>
       <HomepageCategoryGrid categories={categories} />
     </section>

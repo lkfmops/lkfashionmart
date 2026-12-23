@@ -19,7 +19,6 @@ import {
   getOrderDiscountForAcceptedMerchandise,
   isOrderPaidInFull,
   getOrderLineAcceptedAmount,
-  getOrderLineAcceptedQuantity,
   humanizePathaoStatus,
 } from "./orders-format";
 
@@ -161,17 +160,6 @@ export function CustomerOrderDetails({ orderId }: { orderId: string }) {
                         {formatBdtPrice({
                           amountBdt: getOrderLineAcceptedAmount(order, line),
                         })}
-                        {line.compareAtPriceBdt !== null &&
-                          line.compareAtPriceBdt > line.unitPriceBdt &&
-                          getOrderLineAcceptedQuantity(order, line) > 0 && (
-                            <del className="text-xs text-muted-foreground">
-                              {formatBdtPrice({
-                                amountBdt:
-                                  line.compareAtPriceBdt *
-                                  getOrderLineAcceptedQuantity(order, line),
-                              })}
-                            </del>
-                          )}
                       </span>
                     </li>
                   ))}

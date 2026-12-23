@@ -14,10 +14,7 @@ import {
   categorySeo,
   faqJsonLd,
 } from "@/features/storefront/brand-info";
-import {
-  getStorefrontMetadataDefaults,
-  getStorefrontShareImage,
-} from "@/features/storefront/storefront-metadata";
+import { getStorefrontMetadataDefaults } from "@/features/storefront/storefront-metadata";
 import { JsonLd } from "@/features/storefront/structured-data";
 import { getStorefrontOrigin } from "@/lib/storefront-origin";
 
@@ -57,7 +54,7 @@ export async function generateMetadata({
         height: category.image.height,
         alt: `${category.name} category`,
       }
-    : getStorefrontShareImage(defaults.settings);
+    : defaults.image;
   const indexed =
     canonical !== null &&
     result.kind === "found" &&

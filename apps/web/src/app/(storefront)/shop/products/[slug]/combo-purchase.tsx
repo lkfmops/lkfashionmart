@@ -6,12 +6,10 @@ import type {
   CatalogCombo,
   CatalogComboThumbnail,
   CatalogComboVariantOption,
-  CatalogPrice,
   CatalogSizeGuide,
 } from "@lkfashionmart/contracts";
 import {
   CURRENCY,
-  getComboRegularPrice,
   MAX_CART_QUANTITY_PER_VARIANT,
 } from "@lkfashionmart/contracts";
 import { ArrowRight, Package, ShoppingCart } from "lucide-react";
@@ -54,7 +52,6 @@ export function ComboPurchase({
   productUrl,
   supportPhone,
   combo,
-  initialCompareAtPrice,
   inStock,
   sizeGuide,
   initialSize,
@@ -65,7 +62,6 @@ export function ComboPurchase({
   productUrl: string;
   supportPhone: string | null;
   combo: CatalogCombo;
-  initialCompareAtPrice: CatalogPrice | null;
   inStock: boolean;
   sizeGuide: CatalogSizeGuide | null;
   initialSize?: string;
@@ -213,14 +209,6 @@ export function ComboPurchase({
         : selectedTotal === combo.itemCount &&
           (combo.selectionMode !== "mix_colors_one_size" ||
             Boolean(sharedSize));
-  const displayedCompareAtPrice = complete
-    ? getComboRegularPrice(
-        combo,
-        selectedItems.flatMap(({ variant, quantity }) =>
-          Array.from({ length: quantity }, () => variant.variantId),
-        ),
-      )
-    : initialCompareAtPrice;
   // Same WhatsApp ordering as single products, listing the chosen items.
   const whatsappHref = supportPhone
     ? whatsappLink(
@@ -277,10 +265,6 @@ export function ComboPurchase({
       ],
     });
   }
-  const savingsBdt = Math.max(
-    0,
-    (displayedCompareAtPrice?.amountBdt ?? 0) - combo.price.amountBdt,
-  );
   function setVariantQuantity(
     variant: CatalogComboVariantOption,
     value: number,
@@ -421,15 +405,6 @@ export function ComboPurchase({
           aria-live="polite"
           className="flex flex-wrap items-baseline gap-x-3 gap-y-1"
         >
-          {savingsBdt > 0 && (
-            <p className="text-sm text-muted-foreground">
-              <del>
-                {formatBdtPrice({
-                  amountBdt: combo.price.amountBdt + savingsBdt,
-                })}
-              </del>
-            </p>
-          )}
           <p className="text-xl font-semibold tracking-tight text-primary">
             {formatBdtPrice({ amountBdt: combo.price.amountBdt })}
           </p>
@@ -898,13 +873,13 @@ export function ComboPurchase({
       )}
       <div
         aria-label="Quick combo purchase"
-        className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-3 border-t border-border bg-card px-5 py-3 shadow-lg sm:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-3 border-t border-border bg-card px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lg sm:hidden"
+        data-buy-bar=""
         role="group"
       >
         <div className="min-w-0">
           <ProductPrice
             price={{ amountBdt: combo.price.amountBdt }}
-            compareAtPrice={displayedCompareAtPrice}
             size="prominent"
           />
         </div>

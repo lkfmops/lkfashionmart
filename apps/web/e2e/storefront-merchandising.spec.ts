@@ -61,6 +61,129 @@ test.describe("combo product cards", () => {
   });
 });
 
+test.describe("homepage and shop audiences", () => {
+  test.afterEach(async ({ request, baseURL }) => {
+    await request.delete(mockApiUrl(baseURL, "/__e2e/product-grid"));
+  });
+
+  test("homepage shows a row per audience with products, each product once", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    // 23 grid tees, every third of them a kids product.
+    const fixture = await request.put(
+      `${mockApiUrl(baseURL, "/__e2e/product-grid")}?kids=1`,
+    );
+    expect(fixture.ok()).toBe(true);
+    await page.goto("/");
+    const shelves = ["New Arrivals", "Kids", "Unisex"];
+    for (const name of shelves) {
+      const shelf = page.getByRole("region", { name, exact: true });
+      await expect(shelf.getByRole("article").first()).toBeVisible();
+      expect(await shelf.getByRole("article").count()).toBeLessThanOrEqual(8);
+    }
+    // No row for an audience without products.
+    for (const name of ["Men", "Women"]) {
+      await expect(page.getByRole("region", { name, exact: true })).toHaveCount(
+        0,
+      );
+    }
+    await expect(
+      page.getByRole("link", { name: "See all New Arrivals" }),
+    ).toHaveAttribute("href", "/shop/new");
+    await expect(
+      page.getByRole("link", { name: "See all Kids" }),
+    ).toHaveAttribute("href", "/shop?audience=kids");
+    const names = await page
+      .getByRole("region")
+      .filter({ has: page.getByRole("article") })
+      .getByRole("heading", { level: 3 })
+      .allTextContents();
+    expect(names.length).toBeGreaterThan(8);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  test("shop chips filter by audiences that have products", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    const fixture = await request.put(
+      `${mockApiUrl(baseURL, "/__e2e/product-grid")}?kids=1`,
+    );
+    expect(fixture.ok()).toBe(true);
+    await page.goto("/shop");
+    const chips = page.getByRole("navigation", { name: "Shop by audience" });
+    await expect(chips.getByRole("link")).toHaveText([
+      "All",
+      "Kids 8 products",
+      "Unisex 15 products",
+    ]);
+    await expect(chips.getByRole("link", { name: "All" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await chips.getByRole("link", { name: /^Kids/ }).click();
+    await expect(page).toHaveURL(/\/shop\?audience=kids$/);
+    await expect(chips.getByRole("link", { name: /^Kids/ })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(
+      page
+        .getByRole("region", { name: "Product results" })
+        .getByRole("article"),
+    ).toHaveCount(8);
+    // The filter panel no longer repeats the audience choice.
+    await expect(page.getByRole("radio")).toHaveCount(0);
+    await chips.getByRole("link", { name: "All" }).click();
+    await expect(page).toHaveURL(/\/shop$/);
+
+    // Shoppers sort by newest or price; the default order is unnamed.
+    const sort = page.getByRole("combobox", { name: "Sort by" });
+    await expect(sort).toHaveText("Sort by");
+    await sort.click();
+    await expect(page.getByRole("option")).toHaveText([
+      "Newest",
+      "Price: low to high",
+      "Price: high to low",
+    ]);
+  });
+
+  test("homepage states the shopping facts", async ({ page }) => {
+    await page.goto("/");
+    const facts = page.getByRole("list", {
+      name: "Shopping with LK Fashion Mart",
+    });
+    await expect(facts.getByRole("listitem")).toHaveText([
+      "Cash on delivery",
+      "We call to confirm",
+      "3-day returns",
+      "Showroom in Bhuighar, Narayanganj",
+    ]);
+    await expect(
+      facts.getByRole("link", { name: "3-day returns" }),
+    ).toHaveAttribute("href", "/refund-policy");
+    await expect(
+      facts.getByRole("link", { name: "Showroom in Bhuighar, Narayanganj" }),
+    ).toHaveAttribute("href", "/contact");
+  });
+});
+
+test("WhatsApp button stays clear of the phone buy bar", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/shop/products/e2e-combo");
+  const bar = page.getByRole("group", { name: "Quick combo purchase" });
+  const whatsapp = page.getByRole("link", {
+    name: "Chat with LK Fashion Mart on WhatsApp",
+  });
+  await expect(bar).toBeVisible();
+  const barBox = await bar.boundingBox();
+  const whatsappBox = await whatsapp.boundingBox();
+  expect(whatsappBox!.y + whatsappBox!.height).toBeLessThanOrEqual(barBox!.y);
+});
+
 test("product purchase area states payment, delivery and returns from the published policies", async ({
   page,
 }) => {

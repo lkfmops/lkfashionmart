@@ -448,6 +448,7 @@ describe("catalog and security audit", () => {
         nextCursor: null,
         filters: {
           categories: [],
+          audiences: [],
           colors: [],
           sizes: [],
           priceRange: null,
@@ -877,6 +878,7 @@ describe("catalog and security audit", () => {
         nextCursor: null,
         filters: {
           categories: [],
+          audiences: [],
           colors: [],
           sizes: [],
           priceRange: null,
@@ -1336,6 +1338,28 @@ describe("catalog and security audit", () => {
       minPriceBdt: 1999,
       maxPriceBdt: 2499,
     });
+    // Each audience count is what that audience filter lists, catalog-wide
+    // and within a category.
+    for (const category of [undefined, "t-shirts"]) {
+      const facets = (
+        await request(app.getHttpServer())
+          .get("/api/v1/catalog/products")
+          .query({ category })
+          .expect(200)
+      ).body.filters.audiences as {
+        audience: string;
+        publishedProductCount: number;
+      }[];
+      expect(facets.map(({ audience }) => audience)).toContain("unisex");
+      for (const { audience, publishedProductCount } of facets) {
+        const audiencePage = await request(app.getHttpServer())
+          .get("/api/v1/catalog/products")
+          .query({ audience, category, limit: 48 })
+          .expect(200);
+        expect(audiencePage.body.hasMore).toBe(false);
+        expect(audiencePage.body.products).toHaveLength(publishedProductCount);
+      }
+    }
     const listedProbe = filterOptions.body.products.find(
       (product: { slug: string }) => product.slug === "variant-filter-probe",
     );

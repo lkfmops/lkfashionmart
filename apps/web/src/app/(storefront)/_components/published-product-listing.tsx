@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { type CatalogPublishedProductListQuery } from "@lkfashionmart/contracts";
 import { buttonVariants } from "@/components/ui/button";
 import {
+  AudienceFilterChips,
   CatalogFilters,
   CatalogResultsToolbar,
 } from "@/features/catalog/catalog-filters";
@@ -99,6 +100,12 @@ export async function PublishedProductListing({
         )}
       </header>
 
+      <AudienceFilterChips
+        audiences={page?.filters?.audiences ?? []}
+        categoryInPath={Boolean(categorySlug)}
+        pathname={pathname}
+        query={query}
+      />
       <CatalogFilters
         options={page?.filters ?? null}
         pathname={pathname}

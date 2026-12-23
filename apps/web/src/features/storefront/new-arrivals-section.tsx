@@ -1,8 +1,7 @@
 import Link from "next/link";
 import type {
   CatalogAudience,
-  CatalogPublishedProductListQuery,
-  CatalogPublishedProductPage,
+  CatalogPublishedProductListItem,
 } from "@lkfashionmart/contracts";
 import { Heading } from "@/components/ui/heading";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -11,22 +10,31 @@ import {
   ProductCardSkeleton,
 } from "@/features/catalog/product-card";
 
-const audiences: { value: CatalogAudience | undefined; label: string }[] = [
-  { value: undefined, label: "All" },
-  { value: "unisex", label: "Unisex" },
-  { value: "men", label: "Men" },
-  { value: "women", label: "Women" },
+/** The homepage rows of products, in the order they appear. */
+export const homepageAudiences: [CatalogAudience, string][] = [
+  ["kids", "Kids"],
+  ["men", "Men"],
+  ["women", "Women"],
+  ["unisex", "Unisex"],
 ];
 
+// Two or four columns, so a row of eight always fills its lines.
 const gridClassName =
-  "grid grid-cols-2 gap-x-2 gap-y-5 sm:grid-cols-3 sm:gap-x-3 sm:gap-y-6 lg:grid-cols-4 lg:gap-x-4 xl:grid-cols-5";
+  "grid grid-cols-2 gap-x-2 gap-y-5 sm:gap-x-3 sm:gap-y-6 md:grid-cols-4 lg:gap-x-4";
+
+/**
+ * How many of `available` products a row shows: up to `max` in whole rows
+ * of four, or all of them when there are fewer than four.
+ */
+export function shelfCount(available: number, max: number): number {
+  return available < 4 ? available : Math.min(max, available - (available % 4));
+}
 
 /** Holds the section's place while the homepage streams its products. */
 export function NewArrivalsSkeleton({ count }: { count: number }) {
   return (
-    <div aria-hidden="true" className="py-10 sm:py-14">
-      <Skeleton className="mx-auto mb-6 h-9 w-48 sm:mb-7" />
-      <Skeleton className="mx-auto mb-7 h-8 w-72 max-w-full rounded-full sm:mb-8" />
+    <div aria-hidden="true">
+      <Skeleton className="mx-auto mb-5 h-9 w-48 sm:mb-6" />
       <ul className={gridClassName}>
         {Array.from({ length: count }, (_, index) => (
           <li className="min-w-0" key={index}>
@@ -38,57 +46,85 @@ export function NewArrivalsSkeleton({ count }: { count: number }) {
   );
 }
 
-export function NewArrivalsSection({
-  query,
-  page,
+/** Names put the colour after a spaced dash: "Full-Zip Jacket - Ash". */
+function designName(product: CatalogPublishedProductListItem): string {
+  const [design = product.name] = product.name.split(/\s[–-]\s/);
+  return design.trim().toLowerCase();
+}
+
+/**
+ * Picks a varied preview from the newest products, so one batch of colour
+ * variants cannot fill it: first one design per category, then a second
+ * design, then a second colour, then whatever is newest. Subcategories count
+ * under their parent, so all jackets share one category.
+ */
+export function pickVaried(
+  products: CatalogPublishedProductListItem[],
+  count: number,
+): CatalogPublishedProductListItem[] {
+  const picked: CatalogPublishedProductListItem[] = [];
+  const perCategory = new Map<string, number>();
+  const designs = new Set<string>();
+  const passes: [categoryLimit: number, newDesignOnly: boolean][] = [
+    [1, true],
+    [2, true],
+    [2, false],
+    [count, false],
+  ];
+  for (const [categoryLimit, newDesignOnly] of passes) {
+    for (const product of products) {
+      if (picked.length === count) return picked;
+      const category =
+        product.category?.parentId ?? product.category?.id ?? product.id;
+      const design = designName(product);
+      if (
+        picked.includes(product) ||
+        (perCategory.get(category) ?? 0) >= categoryLimit ||
+        (newDesignOnly && designs.has(design))
+      ) {
+        continue;
+      }
+      picked.push(product);
+      perCategory.set(category, (perCategory.get(category) ?? 0) + 1);
+      designs.add(design);
+    }
+  }
+  return picked;
+}
+
+/**
+ * A homepage row of product cards. "See all" leads to the full list, so the
+ * homepage stays short enough to reach its footer.
+ */
+export function ProductShelf({
+  id,
+  title,
+  href,
+  products,
+  emptyMessage,
 }: {
-  query: CatalogPublishedProductListQuery;
-  page: CatalogPublishedProductPage | null;
+  id: string;
+  title: string;
+  href: string;
+  products: CatalogPublishedProductListItem[];
+  emptyMessage?: string;
 }) {
   return (
-    <section aria-labelledby="new-arrivals-title" className="py-10 sm:py-14">
-      <div className="relative mb-6 flex min-h-9 items-center justify-center sm:mb-7">
-        <Heading as="h2" id="new-arrivals-title" variant="section">
-          New Arrivals
+    <section aria-labelledby={id}>
+      <div className="relative mb-5 flex min-h-9 items-center justify-center sm:mb-6">
+        <Heading as="h2" id={id} variant="section">
+          {title}
         </Heading>
         <Link
-          className="absolute right-0 rounded-sm text-sm font-medium text-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          href="/shop"
+          className="absolute right-0 rounded-sm py-2 text-sm font-medium text-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          href={href}
         >
-          See all
+          See all<span className="sr-only"> {title}</span>
         </Link>
       </div>
-
-      <nav
-        aria-label="Shop new arrivals by audience"
-        className="mb-7 flex flex-wrap justify-center gap-2.5 sm:mb-8 sm:gap-4"
-      >
-        {audiences.map(({ value, label }) => {
-          const selected = value === query.audience;
-          return (
-            <Link
-              aria-current={selected ? "page" : undefined}
-              className={`rounded-full border px-5 py-2 text-xs font-semibold uppercase tracking-wide transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
-                selected
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-input bg-background text-foreground hover:border-primary hover:text-primary"
-              }`}
-              href={value ? `/?audience=${value}` : "/"}
-              key={label}
-              prefetch={false}
-              scroll={false}
-            >
-              {label}
-            </Link>
-          );
-        })}
-      </nav>
-
-      {page && page.products.length > 0 ? (
-        // A preview: "See all" leads to the full list, so the homepage stays
-        // short enough to reach its footer.
-        <ul aria-label="New arrivals" className={gridClassName}>
-          {page.products.map((product) => (
+      {products.length > 0 ? (
+        <ul aria-label={title} className={gridClassName}>
+          {products.map((product) => (
             <li className="min-w-0" key={product.id}>
               <ProductCard product={product} headingLevel="h3" />
             </li>
@@ -99,11 +135,7 @@ export function NewArrivalsSection({
           className="py-8 text-center text-sm text-muted-foreground"
           role="status"
         >
-          {!page
-            ? "New arrivals are temporarily unavailable. Please try again shortly."
-            : query.audience
-              ? "No new arrivals are available for this audience yet."
-              : "No new arrivals are available yet."}
+          {emptyMessage}
         </p>
       )}
     </section>
