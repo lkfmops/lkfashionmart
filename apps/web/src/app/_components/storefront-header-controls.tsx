@@ -45,14 +45,11 @@ const CartSheet = dynamic(
 function CartTrigger() {
   const { open, setOpen } = useCartSheet();
   const cart = useCartStore((state) => state.cart);
-  const [mounted, setMounted] = useState(false);
+  const [intent, setIntent] = useState(false);
+  const mounted = intent || open;
   const totalQuantity =
     cart.lines.reduce((total, line) => total + line.quantity, 0) +
     cart.combos.reduce((total, combo) => total + combo.quantity, 0);
-
-  useEffect(() => {
-    if (open) setMounted(true);
-  }, [open]);
 
   return (
     <>
@@ -61,11 +58,11 @@ function CartTrigger() {
         aria-label={`Open cart, ${totalQuantity} ${totalQuantity === 1 ? "item" : "items"}`}
         className="relative inline-flex size-11 items-center justify-center rounded-lg text-foreground outline-none hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
         onClick={() => {
-          setMounted(true);
+          setIntent(true);
           setOpen(true);
         }}
-        onFocus={() => setMounted(true)}
-        onPointerEnter={() => setMounted(true)}
+        onFocus={() => setIntent(true)}
+        onPointerEnter={() => setIntent(true)}
         type="button"
       >
         <ShoppingBag aria-hidden="true" className="size-7" />
