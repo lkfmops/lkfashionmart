@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import type { CatalogProductDetail } from "@lkfashionmart/contracts";
+import type { CatalogProductDetail } from "@lkfashionmart/contracts/product-details";
 import { Expand, ImageOff } from "lucide-react";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
 import { Button } from "@/components/ui/button";

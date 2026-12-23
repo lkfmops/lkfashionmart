@@ -49,8 +49,10 @@ export function parseOpeningHoursText(
       /^(.+?)\s+([0-9]{2}:[0-9]{2})-([0-9]{2}:[0-9]{2})$/,
     );
     if (!match) return null;
+    const [, daysText, opens, closes] = match;
+    if (!daysText || !opens || !closes) return null;
     const days: WeekDay[] = [];
-    for (const part of match[1].split(",").map((part) => part.trim())) {
+    for (const part of daysText.split(",").map((part) => part.trim())) {
       const range = part.split("-").map((part) => part.trim());
       if (range.length === 1 && WEEK_DAYS.includes(range[0] as WeekDay)) {
         days.push(range[0] as WeekDay);
@@ -61,8 +63,10 @@ export function parseOpeningHoursText(
       ) {
         let index = WEEK_DAYS.indexOf(range[0] as WeekDay);
         for (;;) {
-          days.push(WEEK_DAYS[index]);
-          if (WEEK_DAYS[index] === range[1]) break;
+          const day = WEEK_DAYS[index];
+          if (!day) return null;
+          days.push(day);
+          if (day === range[1]) break;
           index = (index + 1) % WEEK_DAYS.length;
         }
       } else {
@@ -71,8 +75,8 @@ export function parseOpeningHoursText(
     }
     result.push({
       dayOfWeek: [...new Set(days)],
-      opens: match[2],
-      closes: match[3],
+      opens,
+      closes,
     });
   }
   return result;

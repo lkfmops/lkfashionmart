@@ -1,9 +1,7 @@
 "use client";
 
-import type {
-  CatalogProductDetail,
-  CatalogSizeGuide,
-} from "@lkfashionmart/contracts";
+import type { CatalogSizeGuide } from "@lkfashionmart/contracts";
+import type { CatalogProductDetail } from "@lkfashionmart/contracts/product-details";
 import Image from "next/image";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { AddToCart } from "@/features/cart/add-to-cart";
