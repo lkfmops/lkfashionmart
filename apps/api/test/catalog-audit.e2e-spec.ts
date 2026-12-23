@@ -215,6 +215,74 @@ describe("catalog and security audit", () => {
     ).toEqual([`Black:${before[1]!.sku}`, `Navy:${before[0]!.sku}`]);
   });
 
+  it("renames a variant size label in place when the SKU is unchanged", async () => {
+    const suffix = randomUUID();
+    const created = await request(app.getHttpServer())
+      .post("/api/v1/catalog/products")
+      .set("Cookie", staff.cookie)
+      .set("Origin", origin)
+      .send({
+        slug: `size-rename-${suffix}`,
+        name: "Size rename product",
+        audience: "kids",
+        variants: [
+          {
+            sku: `KID-AOP-PC-4-5Y-${suffix}`,
+            color: "Pink",
+            sizeLabel: "4-5",
+            price: { amountBdt: 250 },
+          },
+          {
+            sku: `KID-AOP-PC-5-6Y-${suffix}`,
+            color: "Pink",
+            sizeLabel: "5-6",
+            price: { amountBdt: 250 },
+          },
+        ],
+      })
+      .expect(201);
+    productIdsToClean.add(created.body.id as string);
+    const managed = await request(app.getHttpServer())
+      .get(`/api/v1/catalog/products/manage/${created.body.id}`)
+      .set("Cookie", staff.cookie)
+      .expect(200);
+    const before = managed.body.variants as Array<{
+      id: string;
+      sku: string;
+      sizeLabel: string;
+    }>;
+    const updateResponse = await request(app.getHttpServer())
+      .patch(`/api/v1/catalog/products/${created.body.id}`)
+      .set("Cookie", staff.cookie)
+      .set("Origin", origin)
+      .set("If-Match", productEtag(created.body.id, managed.body.editRevision))
+      .send({
+        variants: before.map(({ sku, sizeLabel }) => ({
+          sku,
+          color: "Pink",
+          sizeLabel: `${sizeLabel} Years`,
+          price: { amountBdt: 250 },
+        })),
+        reason: "Align size labels with the other baby girls sets",
+      });
+    expect(updateResponse.status, JSON.stringify(updateResponse.body)).toBe(
+      200,
+    );
+    const after = updateResponse.body.variants as Array<{
+      id: string;
+      sku: string;
+      sizeLabel: string;
+    }>;
+    expect(
+      after.map(({ sku, sizeLabel }) => `${sku}:${sizeLabel}`).sort(),
+    ).toEqual(
+      before.map(({ sku, sizeLabel }) => `${sku}:${sizeLabel} Years`).sort(),
+    );
+    expect(after.map(({ id }) => id).sort()).toEqual(
+      before.map(({ id }) => id).sort(),
+    );
+  });
+
   it("sorts product management results by updatedAt in either direction", async () => {
     const token = randomUUID();
     const products = await Promise.all(
