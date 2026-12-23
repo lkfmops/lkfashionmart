@@ -266,3 +266,71 @@ export function toCsv(
 function csvField(value: string): string {
   return `"${value.replaceAll('"', '""')}"`;
 }
+
+/**
+ * Machine-readable sync health for scheduled checks: the same mapped feed
+ * every channel consumes, plus which delivery zones still lack a confirmed
+ * estimate. Derived only from catalog/settings/tariff data — no thresholds
+ * or values are invented here; `ok` is false whenever anything a channel
+ * would reject or a customer would be missing is present.
+ */
+export interface FeedHealth {
+  ok: boolean;
+  brand: string;
+  itemCount: number;
+  excludedCount: number;
+  excluded: ProductFeedExclusion[];
+  itemsMissingBrand: number;
+  itemsMissingImage: number;
+  itemsWithNonPositivePrice: number;
+  shippingZones: readonly {
+    zone: string;
+    feeBdt: number;
+    estimateConfirmed: boolean;
+  }[];
+}
+
+export function buildFeedHealth(
+  feed: ProductFeed,
+  options: {
+    brand: string;
+    shippingZones: readonly {
+      zone: string;
+      feeBdt: number;
+      estimate: unknown;
+    }[];
+  },
+): FeedHealth {
+  const itemsMissingBrand = feed.items.filter(
+    (item) => !item.brand.trim(),
+  ).length;
+  const itemsMissingImage = feed.items.filter(
+    (item) => !item.imageLink.trim(),
+  ).length;
+  const itemsWithNonPositivePrice = feed.items.filter(
+    (item) => !(Number.parseFloat(item.price) > 0),
+  ).length;
+  const shippingZones = options.shippingZones.map((zone) => ({
+    zone: zone.zone,
+    feeBdt: zone.feeBdt,
+    estimateConfirmed: zone.estimate !== null && zone.estimate !== undefined,
+  }));
+  return {
+    ok:
+      feed.items.length > 0 &&
+      feed.excluded.length === 0 &&
+      itemsMissingBrand === 0 &&
+      itemsMissingImage === 0 &&
+      itemsWithNonPositivePrice === 0 &&
+      shippingZones.length > 0 &&
+      shippingZones.every((zone) => zone.estimateConfirmed),
+    brand: options.brand,
+    itemCount: feed.items.length,
+    excludedCount: feed.excluded.length,
+    excluded: feed.excluded,
+    itemsMissingBrand,
+    itemsMissingImage,
+    itemsWithNonPositivePrice,
+    shippingZones,
+  };
+}

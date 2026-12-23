@@ -6,7 +6,12 @@ import { DeliveryService } from "../delivery/delivery.service.js";
 import { getStorefrontOrigin } from "../platform/config/storefront-origin.js";
 import { serializeGoogleProductFeed } from "./google-product-feed.js";
 import { serializeMetaCatalog } from "./meta-catalog-feed.js";
-import { mapProductFeed, type ProductFeedItem } from "./product-feed.js";
+import {
+  buildFeedHealth,
+  mapProductFeed,
+  type FeedHealth,
+  type ProductFeedItem,
+} from "./product-feed.js";
 import { StorefrontSettingsService } from "./storefront.service.js";
 import { serializeTikTokCatalog } from "./tiktok-catalog-feed.js";
 
@@ -61,6 +66,33 @@ export class StorefrontFeedsController {
     return this.buildFeed(response, "text/csv; charset=utf-8", (items) =>
       serializeTikTokCatalog(items),
     );
+  }
+
+  /**
+   * Autonomous sync check: one JSON view of feed completeness and delivery
+   * estimate coverage, for scheduled monitoring instead of manual channel
+   * inspection. Same source data as the feeds themselves.
+   */
+  @Get("health.json")
+  @AllowAnonymous()
+  async getFeedHealth(
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<FeedHealth & { generatedAt: string }> {
+    const [products, settings, shipping] = await Promise.all([
+      this.catalog.listPublishedDetails(),
+      this.settings.getPublicSettings(),
+      this.delivery.getPublicTariff(),
+    ]);
+    const options = {
+      origin: getStorefrontOrigin(),
+      brand: settings.siteName,
+    };
+    const health = buildFeedHealth(mapProductFeed(products, options), {
+      brand: settings.siteName,
+      shippingZones: shipping.zones,
+    });
+    response.setHeader("Cache-Control", "no-store");
+    return { ...health, generatedAt: new Date().toISOString() };
   }
 
   private async buildFeed(

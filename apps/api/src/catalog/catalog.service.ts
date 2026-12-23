@@ -684,7 +684,7 @@ export class CatalogService {
         and(
           eq(catalogProductVariant.productId, catalogProduct.id),
           eq(catalogProductVariant.isActive, true),
-          isNull(catalogProductVariant.priceBdt),
+          sql`${catalogProductVariant.priceBdt} is null or ${catalogProductVariant.priceBdt} <= 0`,
         ),
       );
     const publicImages = this.database.db
@@ -714,6 +714,7 @@ export class CatalogService {
       .where(
         and(
           eq(catalogCombo.productId, catalogProduct.id),
+          sql`${catalogCombo.priceBdt} > 0`,
           sql`(
             select count(*) from catalog.combo_component c
             where c.combo_product_id = ${catalogProduct.id}
@@ -728,7 +729,7 @@ export class CatalogService {
                 or not exists (
                   select 1 from catalog.product_variant v
                   where v.product_id = component.id
-                    and v.is_active = true and v.price_bdt is not null
+                    and v.is_active = true and v.price_bdt > 0
                 )
               )
           )`,

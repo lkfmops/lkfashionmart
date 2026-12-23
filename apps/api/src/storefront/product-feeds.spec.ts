@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogProductDetail } from "@lkfashionmart/contracts/product-details";
 import { buildGoogleProductFeedXml } from "./google-product-feed.js";
-import { mapProductFeed } from "./product-feed.js";
+import { buildFeedHealth, mapProductFeed } from "./product-feed.js";
 import { buildTikTokCatalogCsv } from "./tiktok-catalog-feed.js";
 
 const origin = "https://shop.example";
@@ -188,5 +188,32 @@ describe("buildTikTokCatalogCsv", () => {
     expect(rows[1]).toContain('"in stock"');
     expect(rows[1]).toContain('"KID-PB-45","","kids","Kids",""');
     expect(rows[1]).not.toContain("identifier_exists");
+  });
+});
+
+describe("buildFeedHealth", () => {
+  it("is ok only when items, exclusions and zone estimates are complete", () => {
+    const feed = mapProductFeed([product({})], options);
+    const complete = buildFeedHealth(feed, {
+      brand: options.brand,
+      shippingZones: [
+        {
+          zone: "inside_dhaka",
+          feeBdt: 80,
+          estimate: { minDays: 1, maxDays: 2 },
+        },
+      ],
+    });
+    expect(complete).toMatchObject({
+      ok: true,
+      itemCount: 1,
+      excludedCount: 0,
+    });
+    const unconfirmed = buildFeedHealth(feed, {
+      brand: options.brand,
+      shippingZones: [{ zone: "suburban", feeBdt: 110, estimate: null }],
+    });
+    expect(unconfirmed.ok).toBe(false);
+    expect(unconfirmed.shippingZones[0]?.estimateConfirmed).toBe(false);
   });
 });
