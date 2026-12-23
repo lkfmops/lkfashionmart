@@ -1352,11 +1352,15 @@ export class CatalogService {
           variant,
         ]),
       );
+      const currentVariantsBySku = new Map(
+        currentVariants.map((variant) => [normalize(variant.sku), variant]),
+      );
       const variants = input.variants
         ? input.variants.map((variant) => {
-            const currentVariant = currentVariantsByCombination.get(
-              combinationKey(variant.color, variant.sizeLabel),
-            );
+            const currentVariant =
+              currentVariantsByCombination.get(
+                combinationKey(variant.color, variant.sizeLabel),
+              ) ?? currentVariantsBySku.get(normalize(variant.sku));
             const compareAtPrice =
               variant.compareAtPrice === undefined
                 ? currentVariant?.compareAtPriceBdt == null
@@ -1636,9 +1640,13 @@ async function validatePublishability(
   const retainedVariantKeys = new Set(
     variants.map(({ color, sizeLabel }) => combinationKey(color, sizeLabel)),
   );
+  const retainedVariantSkus = new Set(
+    variants.map(({ sku }) => normalize(sku)),
+  );
   const existingVariants = await transaction
     .select({
       id: catalogProductVariant.id,
+      sku: catalogProductVariant.sku,
       color: catalogProductVariant.color,
       sizeLabel: catalogProductVariant.sizeLabel,
     })
@@ -1650,8 +1658,10 @@ async function validatePublishability(
       ),
     );
   const retainedVariantIds = existingVariants
-    .filter(({ color, sizeLabel }) =>
-      retainedVariantKeys.has(combinationKey(color, sizeLabel)),
+    .filter(
+      ({ sku, color, sizeLabel }) =>
+        retainedVariantKeys.has(combinationKey(color, sizeLabel)) ||
+        retainedVariantSkus.has(normalize(sku)),
     )
     .map(({ id }) => id);
   const publicMediaCondition = retainedVariantIds.length
@@ -1871,6 +1881,35 @@ async function reconcileVariants(
       variant,
     ]),
   );
+  const bySku = new Map(
+    existing.map((variant) => [normalize(variant.sku), variant]),
+  );
+  // Variant identity is its color and size combination, so a SKU swap keeps
+  // each combination's row. Fall back to the SKU when no combination matches
+  // so renaming a color or size label (same SKU) updates that variant in
+  // place, preserving its stock and media, instead of inserting a second
+  // variant with a duplicate SKU.
+  const claimedIds = new Set<string>();
+  const matches = desired.map(
+    () => undefined as (typeof existing)[number] | undefined,
+  );
+  desired.forEach((variant, index) => {
+    const match = byCombination.get(
+      combinationKey(variant.color, variant.sizeLabel),
+    );
+    if (match && !claimedIds.has(match.id)) {
+      matches[index] = match;
+      claimedIds.add(match.id);
+    }
+  });
+  desired.forEach((variant, index) => {
+    if (matches[index]) return;
+    const match = bySku.get(normalize(variant.sku));
+    if (match && !claimedIds.has(match.id)) {
+      matches[index] = match;
+      claimedIds.add(match.id);
+    }
+  });
   const desiredIds = new Set<string>();
   const matched: Array<{
     variant: CatalogProductVariantInput;
@@ -1891,12 +1930,10 @@ async function reconcileVariants(
     nextCompareAtAmountBdt: number | null;
   }> = [];
 
-  for (const variant of desired) {
+  for (const [index, variant] of desired.entries()) {
     const nextPriceBdt =
       variant.price === null ? null : variant.price.amountBdt;
-    const match = byCombination.get(
-      combinationKey(variant.color, variant.sizeLabel),
-    );
+    const match = matches[index];
     const nextCompareAtPriceBdt =
       variant.compareAtPrice === undefined
         ? (match?.compareAtPriceBdt ?? null)
