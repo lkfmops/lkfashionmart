@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CatalogCategorySlugSchema } from "@lkfashionmart/contracts";
+import {
+  CatalogCategorySlugSchema,
+  CatalogPublishedProductListQuerySchema,
+} from "@lkfashionmart/contracts";
 import { PublishedProductListing } from "@/app/(storefront)/_components/published-product-listing";
 import {
   getPublishedProducts,
@@ -27,12 +30,14 @@ type CategoryPageProps = {
 };
 
 async function categoryProducts(slug: string, limit: number) {
-  return getPublishedProducts({
-    category: slug,
-    limit,
-    offset: 0,
-    sort: "newest",
-  }).catch(() => null);
+  return getPublishedProducts(
+    CatalogPublishedProductListQuerySchema.parse({
+      category: slug,
+      limit,
+      offset: 0,
+      sort: "newest",
+    }),
+  ).catch(() => null);
 }
 
 async function categorySummary(slug: string): Promise<CategorySummary | null> {
