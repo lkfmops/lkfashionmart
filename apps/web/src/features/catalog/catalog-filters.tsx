@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Slider } from "@/components/ui/slider";
 import { CatalogFormStatus } from "@/features/catalog/navigation-status";
 import {
@@ -29,13 +28,14 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import {
-  CatalogAudienceSchema,
   DEFAULT_PUBLIC_CATALOG_PAGE_SIZE,
-  CatalogPublishedProductSortSchema,
+  type CatalogAudience,
+  type CatalogAudienceFacet,
   type CatalogProductFilterOptions,
   type CatalogPublishedProductListQuery,
 } from "@lkfashionmart/contracts";
 import { formatBdtPrice } from "@/lib/currency";
+import { defaultCatalogSort } from "@/features/catalog/published-products";
 
 interface CatalogFiltersProps {
   options: Pick<
@@ -107,6 +107,90 @@ export function CatalogFilters({
         {children}
       </section>
     </div>
+  );
+}
+
+const audienceChips: [CatalogAudience, string][] = [
+  ["kids", "Kids"],
+  ["men", "Men"],
+  ["women", "Women"],
+  ["unisex", "Unisex"],
+];
+
+/**
+ * Audience shortcuts above the results, only for audiences that have
+ * products and only when there is more than one to choose from. Counts cover
+ * the whole page or category, so they are left out while a search or another
+ * filter narrows the list.
+ */
+export function AudienceFilterChips({
+  audiences,
+  query,
+  pathname,
+  categoryInPath = false,
+}: {
+  audiences: CatalogAudienceFacet[];
+  query: CatalogPublishedProductListQuery;
+  pathname: string;
+  categoryInPath?: boolean;
+}) {
+  const currentQuery = useCurrentCatalogQuery(query);
+  if (audiences.length < 2 && !currentQuery.audience) return null;
+
+  const narrowed = Boolean(
+    currentQuery.search ||
+    currentQuery.color?.length ||
+    currentQuery.size?.length ||
+    currentQuery.minPriceBdt !== undefined ||
+    currentQuery.maxPriceBdt !== undefined,
+  );
+  const chips = [
+    { audience: undefined, label: "All", count: undefined },
+    ...audienceChips.flatMap(([audience, label]) => {
+      const facet = audiences.find((option) => option.audience === audience);
+      return facet
+        ? [{ audience, label, count: facet.publishedProductCount }]
+        : [];
+    }),
+  ];
+
+  return (
+    // Stays in reach on phones while the list scrolls under it.
+    <nav
+      aria-label="Shop by audience"
+      className="sticky top-0 z-20 -mx-5 mb-3 flex gap-2 overflow-x-auto bg-background px-5 py-2 lg:static lg:mx-0 lg:flex-wrap lg:px-0"
+    >
+      {chips.map(({ audience, label, count }) => {
+        const current = audience === currentQuery.audience;
+        return (
+          <Link
+            aria-current={current ? "page" : undefined}
+            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-4 py-2 text-xs font-semibold uppercase tracking-wide transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
+              current
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-input bg-background text-foreground hover:border-primary hover:text-primary"
+            }`}
+            href={getCatalogHref(pathname, currentQuery, categoryInPath, {
+              audience,
+              colors: currentQuery.color ?? [],
+              sizes: currentQuery.size ?? [],
+              minPriceBdt: currentQuery.minPriceBdt,
+              maxPriceBdt: currentQuery.maxPriceBdt,
+            })}
+            key={label}
+          >
+            {label}
+            {count !== undefined && !narrowed && (
+              <span className="font-normal tabular-nums">
+                {" "}
+                {count}
+                <span className="sr-only"> products</span>
+              </span>
+            )}
+          </Link>
+        );
+      })}
+    </nav>
   );
 }
 
@@ -266,7 +350,7 @@ function FilterForm({
   };
   const selectionKey = JSON.stringify(selection);
   const clearHref = getCatalogHref(pathname, query, categoryInPath, {
-    audience: undefined,
+    audience: query.audience,
     colors: [],
     sizes: [],
     minPriceBdt: undefined,
@@ -494,10 +578,9 @@ function SortControl({
   const id = useId();
   const formRef = useRef<HTMLFormElement>(null);
   const submitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const sortOptions = CatalogPublishedProductSortSchema.options.map((sort) => ({
-    label: getSortLabel(sort),
-    value: sort,
-  }));
+  // The default order has no name, so it shows "Sort by" until one is chosen.
+  const selectedSort =
+    sortOptions.find(({ value }) => value === query.sort)?.value ?? null;
   useEffect(
     () => () => {
       if (submitTimer.current !== null) clearTimeout(submitTimer.current);
@@ -534,19 +617,19 @@ function SortControl({
           Sort by
         </FieldLabel>
         <Select
-          defaultValue={query.sort ?? "updated-descending"}
+          defaultValue={selectedSort}
           items={sortOptions}
-          key={query.sort ?? "updated-descending"}
+          key={selectedSort ?? "default"}
           name="sort"
           onValueChange={submitSortChange}
         >
           <SelectTrigger id={id}>
-            <SelectValue />
+            <SelectValue placeholder="Sort by" />
           </SelectTrigger>
           <SelectContent>
-            {CatalogPublishedProductSortSchema.options.map((sort) => (
-              <SelectItem key={sort} value={sort}>
-                {getSortLabel(sort)}
+            {sortOptions.map(({ label, value }) => (
+              <SelectItem key={value} value={value}>
+                {label}
               </SelectItem>
             ))}
           </SelectContent>
@@ -557,22 +640,12 @@ function SortControl({
   );
 }
 
-function getSortLabel(
-  sort: (typeof CatalogPublishedProductSortSchema.options)[number],
-) {
-  switch (sort) {
-    case "updated-descending":
-      return "Recently updated";
-    case "newest":
-      return "Newest";
-    case "updated-ascending":
-      return "Oldest updated";
-    case "price-ascending":
-      return "Price: low to high";
-    case "price-descending":
-      return "Price: high to low";
-  }
-}
+// Shoppers sort by these; the other sorts still work from a URL.
+const sortOptions = [
+  { label: "Newest", value: "newest" },
+  { label: "Price: low to high", value: "price-ascending" },
+  { label: "Price: high to low", value: "price-descending" },
+] as const;
 
 function PreservedCatalogFields({
   categoryInPath,
@@ -594,7 +667,7 @@ function PreservedCatalogFields({
       {query.category && !categoryInPath && (
         <input name="category" type="hidden" value={query.category} />
       )}
-      {omit !== "filters" && query.audience && (
+      {query.audience && (
         <input name="audience" type="hidden" value={query.audience} />
       )}
       {omit !== "filters" &&
@@ -630,7 +703,6 @@ function FilterGroups({
   options: CatalogFiltersProps["options"];
   selection: FilterSelection;
 }) {
-  const audienceId = useId();
   const sizes = options?.sizes ?? [];
   const colors = options?.colors ?? [];
 
@@ -648,35 +720,6 @@ function FilterGroups({
         options={colors}
         selectedValues={selection.colors}
       />
-
-      <fieldset className="space-y-3">
-        <legend
-          className="text-sm font-semibold text-foreground"
-          id={`${audienceId}-label`}
-        >
-          Audience
-        </legend>
-        <RadioGroup
-          aria-labelledby={`${audienceId}-label`}
-          className="grid-cols-2 gap-2"
-          defaultValue={selection.audience ?? ""}
-          name="audience"
-        >
-          <AudienceOption
-            id={`${audienceId}-all`}
-            label="All audiences"
-            value=""
-          />
-          {CatalogAudienceSchema.options.map((audience) => (
-            <AudienceOption
-              id={`${audienceId}-${audience}`}
-              key={audience}
-              label={capitalize(audience)}
-              value={audience}
-            />
-          ))}
-        </RadioGroup>
-      </fieldset>
     </div>
   );
 }
@@ -722,26 +765,6 @@ function CheckboxFilterGroup({
   );
 }
 
-function AudienceOption({
-  id,
-  label,
-  value,
-}: {
-  id: string;
-  label: string;
-  value: string;
-}) {
-  return (
-    <FieldLabel
-      className="flex min-h-10 items-center gap-2 rounded-lg border border-border px-2.5 font-normal transition-colors hover:bg-muted/50 has-[[data-checked]]:border-primary/50 has-[[data-checked]]:bg-primary/5"
-      htmlFor={id}
-    >
-      <RadioGroupItem id={id} value={value} />
-      <span>{label}</span>
-    </FieldLabel>
-  );
-}
-
 function AppliedFilters({
   activeFilters,
   categoryInPath = false,
@@ -775,7 +798,7 @@ function AppliedFilters({
       <Link
         className="px-2 py-1 text-sm font-medium text-primary underline-offset-4 hover:underline"
         href={getCatalogHref(pathname, query, categoryInPath, {
-          audience: undefined,
+          audience: query.audience,
           colors: [],
           sizes: [],
           minPriceBdt: undefined,
@@ -801,19 +824,6 @@ function getActiveFilters(
   const sizes = query.size ?? [];
   const filters: ActiveFilter[] = [];
 
-  if (query.audience) {
-    filters.push({
-      key: "audience",
-      label: `Audience: ${capitalize(query.audience)}`,
-      selection: {
-        audience: undefined,
-        colors,
-        sizes,
-        minPriceBdt: query.minPriceBdt,
-        maxPriceBdt: query.maxPriceBdt,
-      },
-    });
-  }
   for (const color of colors) {
     filters.push({
       key: `color:${color}`,
@@ -866,10 +876,6 @@ function getActiveFilters(
   return filters;
 }
 
-function capitalize(value: string): string {
-  return value.slice(0, 1).toLocaleUpperCase("en-US") + value.slice(1);
-}
-
 function hasFilterValue(values: readonly string[], value: string): boolean {
   const normalizedValue = value.trim().toLocaleLowerCase("en-US");
   return values.some(
@@ -892,7 +898,10 @@ function getCatalogHref(
   if (query.category && !categoryInPath) {
     params.set("category", query.category);
   }
-  if (query.sort) params.set("sort", query.sort);
+  // Like page links, filter links leave the default order out of the URL.
+  if (query.sort && query.sort !== defaultCatalogSort(pathname)) {
+    params.set("sort", query.sort);
+  }
   if (selection.audience) params.set("audience", selection.audience);
   for (const color of selection.colors) params.append("color", color);
   for (const size of selection.sizes) params.append("size", size);

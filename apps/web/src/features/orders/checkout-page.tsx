@@ -660,9 +660,6 @@ function CheckoutOrderSummary({
           const lineAmountBdt =
             quotedLine?.grossAmountBdt ??
             line.product.unitPriceBdt * line.quantity;
-          const compareAtPriceBdt = quotedLine
-            ? quotedLine.compareAtPriceBdt
-            : line.product.compareAtPriceBdt;
           const itemLabel = `${productName}, ${color}, ${sizeLabel}`;
 
           return (
@@ -685,16 +682,6 @@ function CheckoutOrderSummary({
                     <p className="font-medium whitespace-nowrap">
                       {formatBdtPrice({ amountBdt: lineAmountBdt })}
                     </p>
-                    {compareAtPriceBdt !== null &&
-                      compareAtPriceBdt >
-                        (quotedLine?.unitPriceBdt ??
-                          line.product.unitPriceBdt) && (
-                        <del className="text-xs text-muted-foreground">
-                          {formatBdtPrice({
-                            amountBdt: compareAtPriceBdt * line.quantity,
-                          })}
-                        </del>
-                      )}
                   </div>
                 </div>
                 <p className="text-sm text-muted-foreground">

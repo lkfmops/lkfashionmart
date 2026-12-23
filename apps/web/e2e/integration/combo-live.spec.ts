@@ -887,9 +887,8 @@ test("Combo management to partial COD fulfillment works through the real browser
       name: mixColorsCombo.name,
       exact: true,
     });
-    await expect(
-      mixColorsProductRegion.getByRole("deletion").first(),
-    ).toHaveText("৳5,100");
+    // Only the combo price shows, never a crossed-out regular price.
+    await expect(mixColorsProductRegion.getByRole("deletion")).toHaveCount(0);
     await expect(
       mixColorsProductRegion.getByText("From", { exact: true }),
     ).toHaveCount(0);
@@ -946,9 +945,7 @@ test("Combo management to partial COD fulfillment works through the real browser
     await expect(
       mixColorsPage.getByText("Choose 3 items in M · 3 selected"),
     ).toBeVisible();
-    await expect(
-      mixColorsProductRegion.getByRole("deletion").first(),
-    ).toHaveText("৳7,700");
+    await expect(mixColorsProductRegion.getByRole("deletion")).toHaveCount(0);
     const mixHoodieCard = mixColorsPage.getByRole("region", {
       name: hoodie.name,
     });
@@ -1100,9 +1097,8 @@ test("Combo management to partial COD fulfillment works through the real browser
     await expect(
       customerPage
         .getByRole("region", { name: comboName, exact: true })
-        .getByRole("deletion")
-        .first(),
-    ).toHaveText("৳6,200");
+        .getByRole("deletion"),
+    ).toHaveCount(0);
     await expect(actualComboPrice).toBeVisible();
 
     const addComboResponsePromise = customerPage.waitForResponse(

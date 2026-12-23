@@ -25,10 +25,13 @@ import type {
   CatalogPrice,
   CatalogPriceRange,
   CatalogCombo,
+  CatalogAudience,
+  CatalogAudienceFacet,
 } from "@lkfashionmart/contracts";
 import {
   API_V1_BASE_PATH,
   CATALOG_PRODUCT_SLUG_MAX_LENGTH,
+  CatalogAudienceSchema,
   CatalogProductIdSchema,
   getComboRegularPrice,
   summarizeCatalogCombo,
@@ -786,16 +789,12 @@ export class CatalogService {
         this.database.db
           .select({
             categoryId: catalogProduct.categoryId,
+            audience: catalogProduct.audience,
             publishedProductCount: count(),
           })
           .from(catalogProduct)
-          .where(
-            and(
-              ...this.publishedProductEligibilityConditions(),
-              isNotNull(catalogProduct.categoryId),
-            ),
-          )
-          .groupBy(catalogProduct.categoryId),
+          .where(and(...this.publishedProductEligibilityConditions()))
+          .groupBy(catalogProduct.categoryId, catalogProduct.audience),
         this.database.db
           .select({
             categoryId: catalogProduct.categoryId,
@@ -866,11 +865,25 @@ export class CatalogService {
     const categoryFacetValues = new Map<
       string,
       {
+        audiences: Map<CatalogAudience, number>;
         colors: Set<string>;
         sizes: Set<string>;
         priceRange: CatalogPriceRange | null;
       }
     >();
+    const categoryFacets = (slug: string) => {
+      let values = categoryFacetValues.get(slug);
+      if (!values) {
+        values = {
+          audiences: new Map(),
+          colors: new Set(),
+          sizes: new Set(),
+          priceRange: null,
+        };
+        categoryFacetValues.set(slug, values);
+      }
+      return values;
+    };
     let priceRange: CatalogPriceRange | null = null;
     for (const row of allVariantValues) {
       const range = {
@@ -885,11 +898,7 @@ export class CatalogService {
         visited.add(currentId);
         const category = categoriesById.get(currentId);
         if (!category) break;
-        let values = categoryFacetValues.get(category.slug);
-        if (!values) {
-          values = { colors: new Set(), sizes: new Set(), priceRange: null };
-          categoryFacetValues.set(category.slug, values);
-        }
+        const values = categoryFacets(category.slug);
         values.priceRange = mergePriceRanges(values.priceRange, range);
         values.colors.add(row.color);
         values.sizes.add(row.size);
@@ -899,15 +908,26 @@ export class CatalogService {
 
     const visibleCategoryIds = new Set<string>();
     const publishedProductCounts = new Map<string, number>();
-    for (const { categoryId, publishedProductCount } of productCounts) {
+    const audienceCounts = new Map<CatalogAudience, number>();
+    for (const {
+      audience,
+      categoryId,
+      publishedProductCount,
+    } of productCounts) {
+      if (audience) addCount(audienceCounts, audience, publishedProductCount);
       let currentId = categoryId;
       while (currentId) {
         visibleCategoryIds.add(currentId);
-        publishedProductCounts.set(
-          currentId,
-          (publishedProductCounts.get(currentId) ?? 0) + publishedProductCount,
-        );
-        currentId = categoriesById.get(currentId)?.parentId ?? null;
+        addCount(publishedProductCounts, currentId, publishedProductCount);
+        const category = categoriesById.get(currentId);
+        if (audience && category) {
+          addCount(
+            categoryFacets(category.slug).audiences,
+            audience,
+            publishedProductCount,
+          );
+        }
+        currentId = category?.parentId ?? null;
       }
     }
 
@@ -918,6 +938,7 @@ export class CatalogService {
           ...category,
           publishedProductCount: publishedProductCounts.get(category.id) ?? 0,
         })),
+      audiences: audienceFacets(audienceCounts),
       colors: uniqueFilterValues(allVariantValues.map(({ color }) => color)),
       sizes: uniqueFilterValues(allVariantValues.map(({ size }) => size)),
       priceRange,
@@ -928,6 +949,7 @@ export class CatalogService {
         [...categoryFacetValues].map(([slug, values]) => [
           slug,
           {
+            audiences: audienceFacets(values.audiences),
             colors: uniqueFilterValues([...values.colors]),
             sizes: uniqueFilterValues([...values.sizes]),
             priceRange: values.priceRange,
@@ -1438,10 +1460,26 @@ function filterOptionsForCategory(
   const facets = cache.categories[categorySlug];
   return {
     ...cache.options,
+    audiences: facets?.audiences ?? [],
     colors: facets?.colors ?? [],
     sizes: facets?.sizes ?? [],
     priceRange: facets?.priceRange ?? null,
   };
+}
+
+function addCount<Key>(counts: Map<Key, number>, key: Key, amount: number) {
+  counts.set(key, (counts.get(key) ?? 0) + amount);
+}
+
+function audienceFacets(
+  counts: Map<CatalogAudience, number>,
+): CatalogAudienceFacet[] {
+  return CatalogAudienceSchema.options.flatMap((audience) => {
+    const publishedProductCount = counts.get(audience) ?? 0;
+    return publishedProductCount > 0
+      ? [{ audience, publishedProductCount }]
+      : [];
+  });
 }
 
 function hasVariantFilters(query: CatalogPublishedProductListQuery): boolean {

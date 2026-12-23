@@ -161,7 +161,8 @@ export function AddToCart({
       </section>
       <div
         aria-label="Quick purchase actions"
-        className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-3 border-t border-border bg-card px-5 py-3 shadow-lg sm:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-3 border-t border-border bg-card px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lg sm:hidden"
+        data-buy-bar=""
         role="group"
       >
         {stickyPrice && <div className="min-w-0">{stickyPrice}</div>}

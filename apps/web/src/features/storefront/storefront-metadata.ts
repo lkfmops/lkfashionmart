@@ -1,14 +1,36 @@
 import "server-only";
 
-import type { PublicStorefrontSettings } from "@lkfashionmart/contracts";
+import {
+  STOREFRONT_BANNER_PLACEMENT_HOME_HERO,
+  type PublicStorefrontBanner,
+  type PublicStorefrontSettings,
+} from "@lkfashionmart/contracts";
 import {
   DEFAULT_SEO_DESCRIPTION,
   DEFAULT_SEO_KEYWORDS,
   DEFAULT_SEO_TITLE,
 } from "./brand-info";
+import { getPublicStorefrontBanners } from "./storefront-banners";
 import { getPublicStorefrontSettings } from "./storefront-settings";
 
-export function getStorefrontShareImage(settings: PublicStorefrontSettings) {
+/**
+ * The admin share image wins; otherwise the homepage banner, so shared links
+ * show the collection rather than the logo.
+ */
+export function getStorefrontShareImage(
+  settings: PublicStorefrontSettings,
+  banner?: PublicStorefrontBanner,
+) {
+  if (!settings.socialImage && banner) {
+    return {
+      url: banner.desktop.src,
+      width: banner.desktop.width,
+      height: banner.desktop.height,
+      type: "image/webp",
+      alt: banner.altText || `${settings.siteName} storefront`,
+    };
+  }
+
   if (settings.socialImage) {
     const shareImage = settings.socialImage;
     return {
@@ -40,14 +62,17 @@ export function getStorefrontShareImage(settings: PublicStorefrontSettings) {
 }
 
 export async function getStorefrontMetadataDefaults() {
-  const settings = await getPublicStorefrontSettings();
+  const [settings, heroBanners] = await Promise.all([
+    getPublicStorefrontSettings(),
+    getPublicStorefrontBanners(STOREFRONT_BANNER_PLACEMENT_HOME_HERO),
+  ]);
   // Admin SEO fields win when set; otherwise the keyword defaults carry
   // the Bangladesh clothing + cash-on-delivery positioning instead of a
   // generic "Products" title.
   const title = settings.seoTitle ?? DEFAULT_SEO_TITLE;
   const description = settings.seoDescription ?? DEFAULT_SEO_DESCRIPTION;
   const keywords = DEFAULT_SEO_KEYWORDS;
-  const image = getStorefrontShareImage(settings);
+  const image = getStorefrontShareImage(settings, heroBanners?.banners[0]);
 
   return { settings, title, description, keywords, image };
 }

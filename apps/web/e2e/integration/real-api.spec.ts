@@ -413,6 +413,8 @@ test("admin updates public storefront settings through to the rendered header", 
     .getByRole("button", { name: "Sign in", exact: true })
     .click();
   await expect(page).toHaveURL(/\/admin$/);
+  // A published hero banner is the share image before the logo.
+  await unpublishBanners(page);
 
   const headerCategoryName = "Navigation E2E category";
   const headerCategorySlug = `navigation-e2e-${randomUUID().slice(0, 8)}`;
@@ -1119,7 +1121,7 @@ test("catalog operator configures a product through to storefront visibility", a
   });
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Featured categories" }),
+    page.getByRole("heading", { name: "Shop by Category" }),
   ).toHaveCount(0);
 
   await page.goto("/admin/catalog/size-guides/create");

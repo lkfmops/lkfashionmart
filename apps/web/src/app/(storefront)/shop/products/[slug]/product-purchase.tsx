@@ -105,12 +105,6 @@ export function ProductPurchase({
     selectedVariant?.price ??
     (prices.length > 0 ? { amountBdt: prices[0]! } : null);
   const priceVaries = !selectedVariant && prices.length > 1;
-  const lowestPriceVariants = matchingVariants.filter(
-    (variant) => variant.price.amountBdt === prices[0],
-  );
-  const displayedCompareAtPrice = selectedVariant
-    ? selectedVariant.compareAtPrice
-    : getCommonCompareAtPrice(lowestPriceVariants);
   // Report a concrete variant so the event's id matches a Meta catalog item.
   const viewedVariant = selectedVariant ?? inStockVariants[0] ?? variants[0];
   const viewItemPriceBdt = viewedVariant?.price.amountBdt ?? null;
@@ -233,7 +227,6 @@ export function ProductPurchase({
       {displayedPrice && (
         <div aria-atomic="true" aria-live="polite">
           <ProductPrice
-            compareAtPrice={displayedCompareAtPrice}
             price={displayedPrice}
             startingAt={priceVaries}
             size="prominent"
@@ -358,7 +351,6 @@ export function ProductPurchase({
           stickyPrice={
             displayedPrice ? (
               <ProductPrice
-                compareAtPrice={displayedCompareAtPrice}
                 price={displayedPrice}
                 startingAt={priceVaries}
                 size="prominent"
@@ -423,22 +415,6 @@ function getSizeOptions(
     if (rightOrder !== undefined) return 1;
     return left.localeCompare(right);
   });
-}
-
-function getCommonCompareAtPrice(
-  variants: ProductVariant[],
-): ProductVariant["compareAtPrice"] {
-  const compareAtPrice = variants[0]?.compareAtPrice ?? null;
-  if (
-    !compareAtPrice ||
-    variants.some(
-      (variant) =>
-        variant.compareAtPrice?.amountBdt !== compareAtPrice.amountBdt,
-    )
-  ) {
-    return null;
-  }
-  return compareAtPrice;
 }
 
 function uniqueOptions(values: string[]): string[] {

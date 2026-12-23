@@ -303,16 +303,6 @@ export function CartPage({ mergeMode }: { mergeMode: MergeMode }) {
                           })}{" "}
                           each
                         </span>
-                        {line.product.compareAtPriceBdt !== null &&
-                          line.product.compareAtPriceBdt >
-                            line.product.unitPriceBdt && (
-                            <del className="text-xs text-muted-foreground">
-                              {formatBdtPrice({
-                                amountBdt: line.product.compareAtPriceBdt,
-                              })}{" "}
-                              each
-                            </del>
-                          )}
                       </p>
                       {line.availability === "out_of_stock" && (
                         <p

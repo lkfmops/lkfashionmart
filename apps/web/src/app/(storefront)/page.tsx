@@ -2,10 +2,9 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { permanentRedirect } from "next/navigation";
 import {
-  CatalogAudienceSchema,
   CatalogCategorySlugSchema,
-  type CatalogAudience,
   CatalogPublishedProductListQuerySchema,
+  MAX_PUBLIC_CATALOG_PAGE_SIZE,
   STOREFRONT_BANNER_PLACEMENT_HOME_HERO,
 } from "@lkfashionmart/contracts";
 import {
@@ -16,16 +15,20 @@ import {
 import { HomepageCategorySection } from "@/features/storefront/homepage-category-section";
 import { resolveHomepageCategories } from "@/features/storefront/homepage-categories";
 import {
-  NewArrivalsSection,
+  homepageAudiences,
   NewArrivalsSkeleton,
+  pickVaried,
+  ProductShelf,
+  shelfCount,
 } from "@/features/storefront/new-arrivals-section";
 import { getPublicStorefrontBanners } from "@/features/storefront/storefront-banners";
 import { StorefrontBanner } from "@/features/storefront/storefront-banner";
 import { HomepageSnowfall } from "@/features/storefront/homepage-snowfall";
+import { HomepageTrustLine } from "@/features/storefront/homepage-trust-line";
 import { getStorefrontMetadataDefaults } from "@/features/storefront/storefront-metadata";
 import { getPublicStorefrontSettings } from "@/features/storefront/storefront-settings";
 
-const HOMEPAGE_ARRIVALS = 10;
+const HOMEPAGE_SHELF_SIZE = 8;
 
 export async function generateMetadata(): Promise<Metadata> {
   const { settings, title, description, keywords, image } =
@@ -72,13 +75,6 @@ export default async function Home({
     permanentRedirect(search ? `${href}?${search}` : href);
   }
 
-  const audienceResult =
-    typeof query.audience === "string"
-      ? CatalogAudienceSchema.safeParse(query.audience)
-      : null;
-  // No audience selected means all audiences, so men's and women's arrivals
-  // are not hidden on a first visit.
-  const audience = audienceResult?.success ? audienceResult.data : undefined;
   const settings = await getPublicStorefrontSettings();
 
   return (
@@ -86,18 +82,19 @@ export default async function Home({
       {/* The hero is a managed image, so the page heading is given here. */}
       <h1 className="sr-only">{settings.siteName}</h1>
       <div className="relative isolate overflow-hidden">
-        <Suspense fallback={null}>
-          <StorefrontHero />
-        </Suspense>
+        {/* Not streamed: a hero arriving after the first paint would push
+            the page down, and its image is the LCP element. */}
+        <StorefrontHero />
       </div>
-      <main className="bg-background px-5 py-14 text-foreground sm:py-20">
+      <main className="bg-background px-5 py-8 text-foreground sm:py-12">
         <div className="container mx-auto">
           {/* Streams after the hero instead of holding the whole page. */}
           <Suspense
-            fallback={<NewArrivalsSkeleton count={HOMEPAGE_ARRIVALS} />}
+            fallback={<NewArrivalsSkeleton count={HOMEPAGE_SHELF_SIZE} />}
           >
-            <HomepageCatalog audience={audience} />
+            <HomepageCatalog />
           </Suspense>
+          <HomepageTrustLine />
         </div>
       </main>
       <HomepageSnowfall />
@@ -105,22 +102,19 @@ export default async function Home({
   );
 }
 
-async function HomepageCatalog({
-  audience,
-}: {
-  audience: CatalogAudience | undefined;
-}) {
+async function HomepageCatalog() {
+  // One newest-first page for every row: New Arrivals and each audience take
+  // a varied pick from it, and the category counts stay catalog-wide.
   const arrivalsQuery = CatalogPublishedProductListQuerySchema.parse({
-    limit: HOMEPAGE_ARRIVALS,
+    limit: MAX_PUBLIC_CATALOG_PAGE_SIZE,
     offset: 0,
     sort: "newest",
-    audience,
   });
-  const [settings, newArrivals] = await Promise.all([
+  const [settings, newest] = await Promise.all([
     getPublicStorefrontSettings(),
     getPublishedProducts(arrivalsQuery),
   ]);
-  let publishedCategories = newArrivals?.filters?.categories ?? null;
+  let publishedCategories = newest?.filters?.categories ?? null;
   if (
     settings.homepageCategoriesEnabled &&
     settings.homepageCategoryIds.length > 0 &&
@@ -135,10 +129,73 @@ async function HomepageCatalog({
     publishedCategories ?? [],
   );
 
+  const newestProducts = newest?.products ?? [];
+  const arrivals = pickVaried(
+    newestProducts,
+    shelfCount(newestProducts.length, HOMEPAGE_SHELF_SIZE),
+  );
+  const shown = new Set(arrivals.map(({ id }) => id));
+  const audienceShelves = await Promise.all(
+    homepageAudiences.map(async ([audience, title]) => {
+      let products =
+        newest?.products.filter((product) => product.audience === audience) ??
+        [];
+      const total =
+        newest?.filters?.audiences.find((facet) => facet.audience === audience)
+          ?.publishedProductCount ?? products.length;
+      const unshown = () => products.filter(({ id }) => !shown.has(id));
+      // The newest page holds every audience's newest products until the
+      // catalog outgrows it; only then is an audience fetched on its own.
+      if (products.length < total && unshown().length < HOMEPAGE_SHELF_SIZE) {
+        const page = await getPublishedProducts({
+          ...arrivalsQuery,
+          audience,
+          limit: HOMEPAGE_SHELF_SIZE * 2,
+        });
+        products = page?.products ?? products;
+      }
+      // A product shows once on the page, unless its audience has no other.
+      const fresh = unshown();
+      const candidates = fresh.length > 0 ? fresh : products;
+      return {
+        audience,
+        title,
+        products: pickVaried(
+          candidates,
+          shelfCount(candidates.length, HOMEPAGE_SHELF_SIZE),
+        ),
+      };
+    }),
+  );
+
   return (
     <>
       <HomepageCategorySection categories={homepageCategories} />
-      <NewArrivalsSection query={arrivalsQuery} page={newArrivals} />
+      <div className="space-y-10 sm:space-y-12">
+        <ProductShelf
+          emptyMessage={
+            newest
+              ? "No new arrivals are available yet."
+              : "New arrivals are temporarily unavailable. Please try again shortly."
+          }
+          href="/shop/new"
+          id="new-arrivals-title"
+          products={arrivals}
+          title="New Arrivals"
+        />
+        {audienceShelves.map(
+          ({ audience, title, products }) =>
+            products.length > 0 && (
+              <ProductShelf
+                href={`/shop?audience=${audience}`}
+                id={`${audience}-shelf-title`}
+                key={audience}
+                products={products}
+                title={title}
+              />
+            ),
+        )}
+      </div>
     </>
   );
 }

@@ -6,10 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { OutOfStockStatus } from "@/features/catalog/out-of-stock-status";
 import { ProductDescription } from "@/features/catalog/product-description";
 import { getPublishedProduct } from "@/features/catalog/catalog-queries";
-import {
-  getStorefrontMetadataDefaults,
-  getStorefrontShareImage,
-} from "@/features/storefront/storefront-metadata";
+import { getStorefrontMetadataDefaults } from "@/features/storefront/storefront-metadata";
 import { getPublicStorefrontSettings } from "@/features/storefront/storefront-settings";
 import {
   productDescriptionText,
@@ -72,7 +69,7 @@ export async function generateMetadata({
           })),
           ...(defaults.settings.socialImage ? [defaults.image] : []),
         ]
-      : [getStorefrontShareImage(defaults.settings)];
+      : [defaults.image];
   const canonical = `/shop/products/${result.product.slug}`;
 
   return {
@@ -239,7 +236,6 @@ export default async function ProductPage({
                     {product.name}
                   </h1>
                 }
-                initialCompareAtPrice={product.compareAtPrice}
                 initialSize={initialSize}
                 productId={product.id}
                 productName={product.name}
@@ -263,7 +259,8 @@ export default async function ProductPage({
                       <OutOfStockStatus />
                     </p>
                   )}
-                  {product.fit && (
+                  {/* Fits name adult cuts, so kids' sets leave the badge out. */}
+                  {product.fit && product.audience !== "kids" && (
                     <Badge className="w-fit" variant="secondary">
                       {product.fit} fit
                     </Badge>

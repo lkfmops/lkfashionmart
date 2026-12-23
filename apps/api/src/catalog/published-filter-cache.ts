@@ -7,6 +7,7 @@ const CategoryFilterOptionsSchema = CatalogProductFilterOptionsSchema.pick({
   colors: true,
   sizes: true,
   priceRange: true,
+  audiences: true,
 });
 const PublishedFilterOptionsCacheSchema = z.strictObject({
   options: CatalogProductFilterOptionsSchema,
@@ -19,7 +20,7 @@ export type PublishedFilterOptionsCache = z.infer<
 function cacheKey(): string {
   const prefix =
     process.env.CATALOG_CACHE_KEY_PREFIX ?? "lkfashionmart:catalog:";
-  return `${prefix}published-product-filters:v1`;
+  return `${prefix}published-product-filters:v2`;
 }
 
 export async function readPublishedFilterOptionsCache(): Promise<

@@ -843,6 +843,11 @@ const server = createServer(async (request, response) => {
               ...product,
               id: randomUUID(),
               images,
+              // ?kids=1 makes every third tee a kids product.
+              audience:
+                url.searchParams.get("kids") === "1" && index % 3 === 0
+                  ? "kids"
+                  : product.audience,
               name: `Grid Tee ${index + 1}`,
               slug: `grid-tee-${index + 1}`,
               category: categoryReference(tshirtCategory),
@@ -1814,6 +1819,7 @@ const server = createServer(async (request, response) => {
     );
     send(response, 200, {
       categories: publicCategoryFilters(publishedProducts),
+      audiences: publicAudienceFilters(publishedProducts),
       colors: uniqueFilterValues(purchasableVariants.map(({ color }) => color)),
       sizes: uniqueFilterValues(
         purchasableVariants.map(({ sizeLabel }) => sizeLabel),
@@ -2730,6 +2736,7 @@ function sendPublishedProductPage(response, source, url) {
       ? null
       : {
           categories: publicCategoryFilters(source),
+          audiences: publicAudienceFilters(facetSource),
           colors: uniqueFilterValues(
             facetSource.flatMap((product) =>
               product.variants
@@ -2761,6 +2768,18 @@ function matchesPublishedVariant(variant, query) {
     (query.maxPriceBdt === undefined ||
       variant.price.amountBdt <= query.maxPriceBdt)
   );
+}
+
+// As the API: only audiences that have a published product.
+function publicAudienceFilters(source) {
+  return ["men", "women", "unisex", "kids"].flatMap((audience) => {
+    const publishedProductCount = source.filter(
+      (product) => product.audience === audience,
+    ).length;
+    return publishedProductCount > 0
+      ? [{ audience, publishedProductCount }]
+      : [];
+  });
 }
 
 function publicCategoryFilters(source) {

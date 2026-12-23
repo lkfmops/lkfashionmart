@@ -35,15 +35,19 @@ export function StorefrontBannerImage({
     </picture>
   );
 
-  return banner.href ? (
+  // A banner without its own link opens the new arrivals, so the hero always
+  // leads somewhere; the link is then named for where it goes.
+  return (
     <Link
-      aria-label={banner.altText || "View featured promotion"}
+      aria-label={
+        banner.href
+          ? banner.altText || "View featured promotion"
+          : "Shop new arrivals"
+      }
       className="block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-      href={banner.href}
+      href={banner.href ?? "/shop/new"}
     >
       {image}
     </Link>
-  ) : (
-    image
   );
 }
