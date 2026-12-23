@@ -94,7 +94,7 @@ export default async function Home({
           >
             <HomepageCatalog />
           </Suspense>
-          <HomepageTrustLine />
+          <HomepageTrustLine businessAddress={settings.businessAddress} />
         </div>
       </main>
       <HomepageSnowfall />
