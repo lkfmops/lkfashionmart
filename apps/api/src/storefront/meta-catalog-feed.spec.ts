@@ -66,6 +66,14 @@ describe("buildMetaCatalogCsv", () => {
       [
         product({
           name: 'Shirt, "Classic"',
+          audience: "men",
+          category: {
+            id: "00000000-0000-4000-8000-000000000201",
+            name: "Shirts",
+            slug: "shirts",
+            parentId: null,
+          },
+          fabricComposition: "100% linen",
           descriptionDocument: {
             type: "doc",
             content: [
