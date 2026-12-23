@@ -59,8 +59,10 @@ export async function StoreFooter() {
   );
 
   return (
-    <footer className="dark mt-auto border-t border-border bg-background text-foreground">
-      <div className="container mx-auto grid w-full gap-x-8 gap-y-10 px-5 py-10 sm:grid-cols-2 lg:grid-cols-3 lg:px-0 xl:grid-cols-5">
+    // The 20px gutter sits outside the container (as on the page content), so
+    // the footer no longer touches the screen edges at exactly 1024/1280px.
+    <footer className="dark mt-auto border-t border-border bg-background px-5 text-foreground">
+      <div className="container mx-auto grid w-full gap-x-8 gap-y-10 py-10 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <section
           aria-label={`${settings.siteName} footer brand and social links`}
           className="grid content-start gap-6"
@@ -117,8 +119,8 @@ export async function StoreFooter() {
           </section>
         )}
       </div>
-      <div className="border-t border-border">
-        <div className="container mx-auto flex w-full flex-col gap-3 px-5 py-6 text-xs leading-5 text-muted-foreground lg:flex-row lg:items-center lg:justify-between lg:gap-12 lg:px-0">
+      <div className="-mx-5 border-t border-border px-5">
+        <div className="container mx-auto flex w-full flex-col gap-3 py-6 text-xs leading-5 text-muted-foreground lg:flex-row lg:items-center lg:justify-between lg:gap-12">
           <p className="shrink-0">
             © {new Date().getFullYear()} {settings.siteName}. All rights
             reserved.

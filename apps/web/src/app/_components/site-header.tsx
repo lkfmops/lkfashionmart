@@ -28,8 +28,11 @@ export async function SiteHeader() {
           {settings.announcementText}
         </aside>
       )}
-      <header className="bg-card">
-        <div className="container mx-auto grid grid-cols-3 items-center px-4 xl:grid-cols-[1fr_auto_1fr] xl:gap-8 xl:px-16">
+      {/* From 640px: the page content's 20px gutter + container, so the logo
+          and icons line up with the content edges (they sat 44-64px inside
+          them from 1280px). */}
+      <header className="bg-card sm:px-5">
+        <div className="container mx-auto grid grid-cols-3 items-center px-4 sm:px-0 xl:grid-cols-[1fr_auto_1fr] xl:gap-8">
           <StorefrontHeaderControls
             categories={productFilters?.categories ?? []}
             headerNavigation={headerNavigation}
@@ -72,7 +75,9 @@ export async function SiteHeader() {
             </nav>
           )}
 
-          <div className="col-start-2 row-start-1 flex h-16 items-center justify-center xl:col-start-1 xl:h-20 xl:justify-start">
+          {/* Only as wide as the logo: a full-width cell sat on top of the
+              search button on small phones and took its taps. */}
+          <div className="col-start-2 row-start-1 flex h-16 items-center justify-center justify-self-center xl:col-start-1 xl:h-20 xl:justify-start xl:justify-self-start">
             <StorefrontBrandLogo
               imageClassName="h-10 max-w-44 xl:h-12 xl:max-w-56"
               logo={settings.logo}

@@ -56,7 +56,7 @@ function CartTrigger() {
       <button
         aria-haspopup="dialog"
         aria-label={`Open cart, ${totalQuantity} ${totalQuantity === 1 ? "item" : "items"}`}
-        className="relative inline-flex size-11 items-center justify-center rounded-lg text-foreground outline-none hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
+        className="relative inline-flex size-11 items-center justify-center rounded-lg text-foreground outline-none max-[359px]:size-10 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
         onClick={() => {
           setIntent(true);
           setOpen(true);
@@ -185,7 +185,9 @@ export function StorefrontHeaderControls({
         </SheetContent>
       </Sheet>
 
-      <div className="col-start-3 row-start-1 flex items-center justify-self-end gap-1 lg:gap-3">
+      {/* Phones: no gap, and 40px buttons under 360px, so the three icons
+          never run into the centred logo (they overlapped it at 320px). */}
+      <div className="col-start-3 row-start-1 flex items-center justify-self-end sm:gap-1 lg:gap-3">
         <Link
           className={cn(
             buttonVariants({ variant: "ghost" }),
@@ -200,7 +202,7 @@ export function StorefrontHeaderControls({
           aria-controls="storefront-search"
           aria-expanded={searchOpen}
           aria-label={searchOpen ? "Close search" : "Open search"}
-          className="size-11"
+          className="size-11 max-[359px]:size-10"
           onClick={() => setSearchOpen((open) => !open)}
           size="icon"
           type="button"
@@ -211,7 +213,7 @@ export function StorefrontHeaderControls({
         <Link
           aria-label="Account"
           className={buttonVariants({
-            className: "size-11",
+            className: "size-11 max-[359px]:size-10",
             size: "icon",
             variant: "ghost",
           })}

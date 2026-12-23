@@ -184,6 +184,42 @@ test("WhatsApp button stays clear of the phone buy bar", async ({ page }) => {
   expect(whatsappBox!.y + whatsappBox!.height).toBeLessThanOrEqual(barBox!.y);
 });
 
+test("phone header icons stay clear of the centred logo at 320px", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/");
+  const header = page.getByRole("banner");
+  const logo = header.getByRole("link", { name: "LK Fashion Mart home" });
+  const search = header.getByRole("button", { name: "Open search" });
+  const logoBox = await logo.boundingBox();
+  const searchBox = await search.boundingBox();
+  expect(searchBox!.x).toBeGreaterThanOrEqual(logoBox!.x + logoBox!.width);
+  // When they overlapped, the logo link took the tap meant for search.
+  await search.click();
+  await expect(page.getByRole("searchbox")).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+});
+
+test("footer keeps the page gutter where the container fills the screen", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const footer = page.getByRole("contentinfo");
+  const copyright = footer.getByText(/All rights reserved/);
+  const disclosure = footer.getByText(/We use Microsoft Clarity/);
+  // At exactly 1024 and 1280px the container is as wide as the screen.
+  for (const width of [1024, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const left = await copyright.boundingBox();
+    const right = await disclosure.boundingBox();
+    expect(left!.x).toBeGreaterThanOrEqual(20);
+    expect(right!.x + right!.width).toBeLessThanOrEqual(width - 20 + 0.5);
+  }
+});
+
 test("product purchase area states payment, delivery and returns from the published policies", async ({
   page,
 }) => {
