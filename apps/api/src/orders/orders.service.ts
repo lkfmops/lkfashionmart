@@ -2259,6 +2259,7 @@ export class OrdersService implements OrdersPathaoPort {
                 selections.map(({ variantId }) => variantId),
               ),
             ],
+            { allowZeroPrice: true },
           )
         ).map((variant) => [variant.variantId, variant]),
       );
@@ -2277,6 +2278,7 @@ export class OrdersService implements OrdersPathaoPort {
           await this.catalog.findPurchasableCombosWithinTransaction(
             transaction,
             changedCombos.map(({ productId }) => productId),
+            { allowZeroPrice: true },
           )
         ).map((combo) => [combo.productId, combo]),
       );
@@ -3877,6 +3879,7 @@ export class OrdersService implements OrdersPathaoPort {
         await this.catalog.findPurchasableVariantsWithinTransaction(
           transaction,
           lines.map(({ variantId }) => variantId),
+          { allowZeroPrice: true },
         );
       const purchasableVariantIds = new Set(
         currentVariants.map((variant) => variant.variantId),

@@ -48,6 +48,9 @@ export interface CatalogCartPort {
   findPurchasableVariantsWithinTransaction(
     transaction: AuditTransaction,
     variantIds: readonly string[],
+    // Staff order editing may add a zero-priced (free) item; storefront
+    // cart/quote paths must not set this.
+    options?: { allowZeroPrice?: boolean },
   ): Promise<PurchasableCatalogVariant[]>;
   findPurchasableCombos(
     productIds: readonly string[],
@@ -55,5 +58,6 @@ export interface CatalogCartPort {
   findPurchasableCombosWithinTransaction(
     transaction: AuditTransaction,
     productIds: readonly string[],
+    options?: { allowZeroPrice?: boolean },
   ): Promise<PurchasableCatalogCombo[]>;
 }

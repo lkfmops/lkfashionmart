@@ -197,6 +197,7 @@ export class CatalogService {
   async findPurchasableVariantsWithinTransaction(
     transaction: AuditTransaction,
     variantIds: readonly string[],
+    options: { allowZeroPrice?: boolean } = {},
   ): Promise<PurchasableCatalogVariant[]> {
     if (variantIds.length === 0) return [];
 
@@ -219,7 +220,7 @@ export class CatalogService {
           inArray(catalogProductVariant.id, [...new Set(variantIds)]),
           eq(catalogProductVariant.isActive, true),
           isNotNull(catalogProductVariant.priceBdt),
-          ...this.publishedProductEligibilityConditions(),
+          ...this.publishedProductEligibilityConditions(options.allowZeroPrice),
         ),
       )
       .for("share");
@@ -265,6 +266,7 @@ export class CatalogService {
   async findPurchasableCombosWithinTransaction(
     transaction: AuditTransaction,
     productIds: readonly string[],
+    options: { allowZeroPrice?: boolean } = {},
   ) {
     if (productIds.length === 0) return [];
     const products = await transaction
@@ -278,7 +280,7 @@ export class CatalogService {
         and(
           inArray(catalogProduct.id, [...new Set(productIds)]),
           eq(catalogProduct.productType, "combo"),
-          ...this.publishedProductEligibilityConditions(),
+          ...this.publishedProductEligibilityConditions(options.allowZeroPrice),
         ),
       );
     if (products.length === 0) return [];
@@ -667,7 +669,10 @@ export class CatalogService {
     return imagesByProduct;
   }
 
-  private publishedProductEligibilityConditions() {
+  // Positive price is a storefront/feed guard: a 0-price product must not
+  // reach customers, schema or channels. Staff order editing passes
+  // allowZeroPrice so a free item can still be added to a pending order.
+  private publishedProductEligibilityConditions(allowZeroPrice = false) {
     const activeVariants = this.database.db
       .select({ id: catalogProductVariant.id })
       .from(catalogProductVariant)
@@ -684,10 +689,12 @@ export class CatalogService {
         and(
           eq(catalogProductVariant.productId, catalogProduct.id),
           eq(catalogProductVariant.isActive, true),
-          or(
-            isNull(catalogProductVariant.priceBdt),
-            lte(catalogProductVariant.priceBdt, 0),
-          ),
+          allowZeroPrice
+            ? isNull(catalogProductVariant.priceBdt)
+            : or(
+                isNull(catalogProductVariant.priceBdt),
+                lte(catalogProductVariant.priceBdt, 0),
+              ),
         ),
       );
     const publicImages = this.database.db
@@ -717,7 +724,9 @@ export class CatalogService {
       .where(
         and(
           eq(catalogCombo.productId, catalogProduct.id),
-          sql`${catalogCombo.priceBdt} > 0`,
+          allowZeroPrice
+            ? sql`${catalogCombo.priceBdt} >= 0`
+            : sql`${catalogCombo.priceBdt} > 0`,
           sql`(
             select count(*) from catalog.combo_component c
             where c.combo_product_id = ${catalogProduct.id}
@@ -732,7 +741,8 @@ export class CatalogService {
                 or not exists (
                   select 1 from catalog.product_variant v
                   where v.product_id = component.id
-                    and v.is_active = true and v.price_bdt > 0
+                    and v.is_active = true
+                    and v.price_bdt ${allowZeroPrice ? sql`is not null` : sql`> 0`}
                 )
               )
           )`,
