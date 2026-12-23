@@ -271,3 +271,21 @@ test("delivery page publishes admin tariff rates and estimates", async ({
     breadcrumb?.itemListElement?.map((item: { name: string }) => item.name),
   ).toEqual(["Home", "Delivery"]);
 });
+
+test("robots.txt disallows transactional routes and lists the sitemap", async ({
+  page,
+}) => {
+  const response = await page.request.get("/robots.txt");
+  expect(response.status()).toBe(200);
+  const body = await response.text();
+  for (const path of [
+    "/admin/",
+    "/account/",
+    "/cart",
+    "/checkout/",
+    "/customer/",
+  ]) {
+    expect(body).toContain(`Disallow: ${path}`);
+  }
+  expect(body).toContain("Sitemap:");
+});
