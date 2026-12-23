@@ -617,6 +617,13 @@
       "when": 1797696000000,
       "tag": "0087_kids_audience_and_height_measurement",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1798010226111,
+      "tag": "0088_storefront_brand_profile",
+      "breakpoints": true
     }
   ]
 }
