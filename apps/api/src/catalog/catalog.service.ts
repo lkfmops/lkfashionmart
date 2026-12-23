@@ -684,7 +684,10 @@ export class CatalogService {
         and(
           eq(catalogProductVariant.productId, catalogProduct.id),
           eq(catalogProductVariant.isActive, true),
-          sql`${catalogProductVariant.priceBdt} is null or ${catalogProductVariant.priceBdt} <= 0`,
+          or(
+            isNull(catalogProductVariant.priceBdt),
+            lte(catalogProductVariant.priceBdt, 0),
+          ),
         ),
       );
     const publicImages = this.database.db
