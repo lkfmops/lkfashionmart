@@ -41,6 +41,7 @@ export async function generateMetadata({
   const seo = categorySeo(
     category?.name ?? slug.replaceAll("-", " "),
     defaults.settings.siteName,
+    parsedSlug.data,
   );
   const title = seo.title;
   const description = category ? seo.description : defaults.description;
@@ -103,7 +104,7 @@ export default async function StorefrontCategoryPage({
   // marketing copy or structured data it cannot back up.
   const showCategoryCopy =
     category.kind === "found" && category.publishedProductCount > 0;
-  const faqs = categoryFaqs(name);
+  const faqs = categoryFaqs(name, parsedSlug.data);
 
   return (
     <>
@@ -133,11 +134,105 @@ export default async function StorefrontCategoryPage({
           >
             {name} at LK Fashion Mart
           </h2>
-          <p className="mt-3 text-sm leading-6 text-muted-foreground">
-            Shop {name} online in Bangladesh at LK Fashion Mart. Open a product
-            to check its sizes, colours and price, order on this website with
-            cash on delivery, or visit our showroom in Bhuighar, Narayanganj.
-          </p>
+          {parsedSlug.data === "kids" ? (
+            <>
+              <p className="mt-3 text-sm leading-6 text-muted-foreground">
+                Shop baby girls two-piece sets online in Bangladesh — 6 printed
+                designs at ৳500 each, sizes 4-5 Years and 5-6 Years:{" "}
+                <Link
+                  className="text-primary hover:text-primary/80"
+                  href="/shop/products/kidoz-girls-aop-two-piece-set-pink-cherry"
+                >
+                  Light Pink Red Cherry
+                </Link>
+                ,{" "}
+                <Link
+                  className="text-primary hover:text-primary/80"
+                  href="/shop/products/kidoz-girls-aop-two-piece-set-white-cherry"
+                >
+                  White Red Cherry
+                </Link>
+                ,{" "}
+                <Link
+                  className="text-primary hover:text-primary/80"
+                  href="/shop/products/kidoz-girls-aop-two-piece-set-slate-blue-polka-dot"
+                >
+                  Slate Blue White Dot
+                </Link>
+                ,{" "}
+                <Link
+                  className="text-primary hover:text-primary/80"
+                  href="/shop/products/kidoz-girls-aop-two-piece-set-black-heart"
+                >
+                  Black White Heart
+                </Link>
+                ,{" "}
+                <Link
+                  className="text-primary hover:text-primary/80"
+                  href="/shop/products/kidoz-girls-aop-two-piece-set-white-black-dot"
+                >
+                  White Black Dot
+                </Link>{" "}
+                and{" "}
+                <Link
+                  className="text-primary hover:text-primary/80"
+                  href="/shop/products/kidoz-girls-aop-two-piece-set-pink-bow"
+                >
+                  Pink Bow Baby Girls Set
+                </Link>
+                . Order with cash on delivery across Bangladesh; the delivery
+                charge depends on your area and is shown at checkout, and we
+                call to confirm before courier dispatch.
+              </p>
+              <p
+                className="mt-3 text-sm leading-6 text-muted-foreground"
+                lang="bn"
+              >
+                বাংলাদেশে অনলাইনে বেবি গার্লস টু-পিস সেট কিনুন — ৬টি ডিজাইন,
+                প্রতিটি ৳৫০০, সাইজ ৪-৫ বছর ও ৫-৬ বছর। সারা বাংলাদেশে ক্যাশ অন
+                ডেলিভারি। শোরুম: জমজম টাওয়ার, ভূইঘর, নারায়ণগঞ্জ। কল:
+                01894948009।
+              </p>
+            </>
+          ) : parsedSlug.data === "combo" ? (
+            <>
+              <p className="mt-3 text-sm leading-6 text-muted-foreground">
+                Looking for a men&apos;s Henley full-sleeve t-shirt combo in
+                Bangladesh? Our{" "}
+                <Link
+                  className="text-primary hover:text-primary/80"
+                  href="/shop/products/henley-full-sleeve-t-shirt-combo-beige-black-grey-coffee"
+                >
+                  Henley Combo of 4 – Beige, Black, Grey &amp; Coffee
+                </Link>{" "}
+                is ৳1,500 in China corduroy with a ribbed texture and
+                three-button placket, sizes M, L and XL. Order with cash on
+                delivery across Bangladesh, or see{" "}
+                <Link
+                  className="text-primary hover:text-primary/80"
+                  href="/shop/categories/kids"
+                >
+                  baby girls sets ৳500
+                </Link>
+                .
+              </p>
+              <p
+                className="mt-3 text-sm leading-6 text-muted-foreground"
+                lang="bn"
+              >
+                পুরুষদের হেনলি ফুল স্লিভ টি-শার্ট কম্বো — ৪ পিস ৳১,৫০০, সাইজ M,
+                L ও XL। সারা বাংলাদেশে ক্যাশ অন ডেলিভারি। শোরুম: জমজম টাওয়ার,
+                ভূইঘর, নারায়ণগঞ্জ। কল: 01894948009।
+              </p>
+            </>
+          ) : (
+            <p className="mt-3 text-sm leading-6 text-muted-foreground">
+              Shop {name} online in Bangladesh at LK Fashion Mart. Open a
+              product to check its sizes, colours and price, order on this
+              website with cash on delivery, or visit our showroom in Bhuighar,
+              Narayanganj.
+            </p>
+          )}
           <div className="mt-6 space-y-5">
             {faqs.map(({ question, answer }) => (
               <div key={question}>
