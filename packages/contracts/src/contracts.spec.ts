@@ -5,10 +5,8 @@ import {
   CustomerOrdersQuerySchema,
   AuditEventQuerySchema,
   CatalogProductSchema,
-  CatalogProductCreateSchema,
   CatalogProductListQuerySchema,
   CatalogPublishedProductListQuerySchema,
-  CatalogProductUpdateSchema,
   CatalogComboConfigurationInputSchema,
   CatalogCategoryCreateSchema,
   CatalogSizeGuideCreateSchema,
@@ -24,6 +22,10 @@ import {
   PublicStorefrontSettingsSchema,
   StorefrontSettingsUpdateSchema,
 } from "./index.js";
+import {
+  CatalogProductCreateSchema,
+  CatalogProductUpdateSchema,
+} from "./catalog/product-details.js";
 
 describe("Contracts Schema Validation", () => {
   it("allows repeated fixed pieces and one-source flexible combos without duplicate flexible sources", () => {

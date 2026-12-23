@@ -1,8 +1,8 @@
-import { renderToReactElement } from "@tiptap/static-renderer/pm/react";
 import {
   productDescriptionExtensions,
   type ProductDescriptionDocument,
-} from "@lkfashionmart/contracts";
+} from "@lkfashionmart/contracts/product-description";
+import { renderToReactElement } from "@tiptap/static-renderer/pm/react";
 
 /**
  * Renders a saved description with Tiptap's static renderer

@@ -21,6 +21,7 @@ import {
   type CategorySummary,
 } from "@/features/storefront/brand-info";
 import { getStorefrontMetadataDefaults } from "@/features/storefront/storefront-metadata";
+import { getPublicStorefrontSettings } from "@/features/storefront/storefront-settings";
 import { JsonLd } from "@/features/storefront/structured-data";
 import { getStorefrontOrigin } from "@/lib/storefront-origin";
 
@@ -136,10 +137,12 @@ export default async function StorefrontCategoryPage({
   // marketing copy or structured data it cannot back up.
   const showCategoryCopy =
     category.kind === "found" && category.publishedProductCount > 0;
-  const summary = showCategoryCopy
-    ? await categorySummary(parsedSlug.data)
-    : null;
-  const faqs = categoryFaqs(name, summary);
+  const [summary, settings] = await Promise.all([
+    showCategoryCopy ? categorySummary(parsedSlug.data) : null,
+    getPublicStorefrontSettings(),
+  ]);
+  // FAQ/trust copy reads brand facts (name, phone, address, hours) from settings.
+  const faqs = categoryFaqs(name, summary, settings);
   const linkedProducts = showCategoryCopy
     ? ((await categoryProducts(parsedSlug.data, 6))?.products ?? [])
     : [];
@@ -170,10 +173,10 @@ export default async function StorefrontCategoryPage({
             className="text-lg font-semibold tracking-tight"
             id="category-guide-heading"
           >
-            {name} at LK Fashion Mart
+            {name} at {settings.siteName}
           </h2>
           <p className="mt-3 text-sm leading-6 text-muted-foreground">
-            Shop {name} online in Bangladesh at LK Fashion Mart
+            Shop {name} online in Bangladesh at {settings.siteName}
             {summary?.minPriceBdt
               ? ` from ${formatBdt(summary.minPriceBdt)}`
               : ""}
@@ -196,7 +199,7 @@ export default async function StorefrontCategoryPage({
             courier dispatch.
           </p>
           <p className="mt-3 text-sm leading-6 text-muted-foreground" lang="bn">
-            বাংলাদেশে অনলাইনে {name} কিনুন LK Fashion Mart থেকে
+            বাংলাদেশে অনলাইনে {name} কিনুন {settings.siteName} থেকে
             {summary?.minPriceBdt
               ? `, দাম শুরু ${formatBdt(summary.minPriceBdt)}`
               : ""}
@@ -213,7 +216,7 @@ export default async function StorefrontCategoryPage({
             ))}
           </div>
           <nav
-            aria-label="More from LK Fashion Mart"
+            aria-label={`More from ${settings.siteName}`}
             className="mt-6 flex flex-wrap gap-x-4 gap-y-2 text-sm font-medium"
           >
             <Link className="text-primary hover:text-primary/80" href="/shop">

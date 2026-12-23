@@ -1,5 +1,9 @@
 "use client";
-
+import {
+  PRODUCT_DESCRIPTION_MAX_LENGTH,
+  productDescriptionExtensions,
+  type ProductDescriptionDocument,
+} from "@lkfashionmart/contracts/product-description";
 import { useEffect } from "react";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import { CharacterCount } from "@tiptap/extensions";
@@ -13,11 +17,7 @@ import {
   Undo2,
   type LucideIcon,
 } from "lucide-react";
-import {
-  PRODUCT_DESCRIPTION_MAX_LENGTH,
-  productDescriptionExtensions,
-  type ProductDescriptionDocument,
-} from "@lkfashionmart/contracts";
+
 import { Button } from "@/components/ui/button";
 
 export type ProductDescriptionChange = {

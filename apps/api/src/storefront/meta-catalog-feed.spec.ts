@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type {
-  CatalogCombo,
-  CatalogProductDetail,
-} from "@lkfashionmart/contracts";
+import type { CatalogCombo } from "@lkfashionmart/contracts";
+import type { CatalogProductDetail } from "@lkfashionmart/contracts/product-details";
 import { buildMetaCatalogCsv } from "./meta-catalog-feed.js";
 
 const origin = "https://shop.example";
@@ -128,9 +126,9 @@ describe("buildMetaCatalogCsv", () => {
     );
 
     expect(rows(csv)).toEqual([
-      "id,item_group_id,title,description,availability,condition,price,sale_price,link,image_link,brand,color,size",
-      `"${saleVariantId}","${productId}","Shirt, ""Classic""","Soft linen.","in stock","new","1500.00 BDT","1200.00 BDT","${origin}/shop/products/linen-shirt?color=White&size=Free+Size","${origin}/api/v1/catalog/media/00000000-0000-4000-8000-000000000402/detail/${"a".repeat(64)}.jpg","LK Fashion Mart","White","Free"`,
-      `"${soldOutVariantId}","${productId}","Shirt, ""Classic""","Soft linen.","out of stock","new","1200.00 BDT","","${origin}/shop/products/linen-shirt?color=Navy+Blue&size=L","${origin}/api/v1/catalog/media/00000000-0000-4000-8000-000000000401/detail/${"a".repeat(64)}.jpg","LK Fashion Mart","Navy Blue","L"`,
+      "id,item_group_id,title,description,availability,condition,price,sale_price,link,image_link,brand,color,size,mpn,additional_image_link,gender,age_group,product_type,material",
+      `"${saleVariantId}","${productId}","Shirt, ""Classic"" - White / Free","Soft linen.","in stock","new","1500.00 BDT","1200.00 BDT","${origin}/shop/products/linen-shirt?color=White&size=Free+Size","${origin}/api/v1/catalog/media/00000000-0000-4000-8000-000000000402/detail/${"a".repeat(64)}.jpg","LK Fashion Mart","White","Free","SH-W-M","${origin}/api/v1/catalog/media/00000000-0000-4000-8000-000000000401/detail/${"a".repeat(64)}.jpg","male","adult","Shirts","100% linen"`,
+      `"${soldOutVariantId}","${productId}","Shirt, ""Classic"" - Navy Blue / L","Soft linen.","out of stock","new","1200.00 BDT","","${origin}/shop/products/linen-shirt?color=Navy+Blue&size=L","${origin}/api/v1/catalog/media/00000000-0000-4000-8000-000000000401/detail/${"a".repeat(64)}.jpg","LK Fashion Mart","Navy Blue","L","SH-B-L","","male","adult","Shirts","100% linen"`,
     ]);
   });
 
@@ -153,7 +151,7 @@ describe("buildMetaCatalogCsv", () => {
     );
 
     expect(rows(csv)[1]).toBe(
-      `"${comboId}","","Shirt Pair","Soft linen.","out of stock","new","2400.00 BDT","2000.00 BDT","${origin}/shop/products/shirt-pair","${origin}/api/v1/catalog/media/00000000-0000-4000-8000-000000000403/detail/${"a".repeat(64)}.jpg","LK Fashion Mart","",""`,
+      `"${comboId}","","Shirt Pair","Soft linen.","out of stock","new","2400.00 BDT","2000.00 BDT","${origin}/shop/products/shirt-pair","${origin}/api/v1/catalog/media/00000000-0000-4000-8000-000000000403/detail/${"a".repeat(64)}.jpg","LK Fashion Mart","","","","","","","",""`,
     );
   });
 

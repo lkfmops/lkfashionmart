@@ -2,15 +2,17 @@ import "client-only";
 
 import { API_V1_BASE_PATH } from "@lkfashionmart/contracts";
 import type {
+  CatalogProductCreateInput,
+  CatalogProductUpdateInput,
+} from "@lkfashionmart/contracts/product-details";
+import type {
   CatalogMediaAltTextUpdateInput,
   CatalogMediaDeleteInput,
   CatalogProductMediaOrderInput,
   CatalogMediaUploadInput,
   CatalogCategoryCreateInput,
   CatalogCategoryUpdateInput,
-  CatalogProductCreateInput,
   CatalogProductListQuery,
-  CatalogProductUpdateInput,
   CatalogComboConfigurationInput,
   CatalogSizeGuideCreateInput,
   CatalogSizeGuideListQuery,

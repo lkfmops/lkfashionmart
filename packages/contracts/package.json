@@ -9,6 +9,16 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./product-description": {
+      "types": "./dist/catalog/product-description.d.ts",
+      "import": "./dist/catalog/product-description.js",
+      "default": "./dist/catalog/product-description.js"
+    },
+    "./product-details": {
+      "types": "./dist/catalog/product-details.d.ts",
+      "import": "./dist/catalog/product-details.js",
+      "default": "./dist/catalog/product-details.js"
     }
   },
   "scripts": {

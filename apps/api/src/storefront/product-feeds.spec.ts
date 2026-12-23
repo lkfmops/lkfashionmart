@@ -1,0 +1,162 @@
+import { describe, expect, it } from "vitest";
+import type { CatalogProductDetail } from "@lkfashionmart/contracts/product-details";
+import { buildGoogleProductFeedXml } from "./google-product-feed.js";
+import { mapProductFeed } from "./product-feed.js";
+import { buildTikTokCatalogCsv } from "./tiktok-catalog-feed.js";
+
+const origin = "https://shop.example";
+const options = { origin, brand: "LK Fashion Mart" };
+const productId = "00000000-0000-4000-8000-000000000101";
+const variantId = "00000000-0000-4000-8000-000000000301";
+
+function image(id: string, variantId: string | null, width = 1200) {
+  const src = `/api/v1/catalog/media/${id}/detail/${"a".repeat(64)}.webp`;
+  return {
+    id,
+    altText: "Photo",
+    card: { src, width: 480, height: 640 },
+    detail: { src, width, height: 1600 },
+    variantId,
+  };
+}
+
+function product(
+  overrides: Partial<CatalogProductDetail>,
+): CatalogProductDetail {
+  return {
+    id: productId,
+    productType: "single",
+    slug: "baby-girls-set",
+    name: "Pink Bow Baby Girls Set",
+    description: "Two-piece set.",
+    descriptionDocument: null,
+    audience: "kids",
+    category: {
+      id: "00000000-0000-4000-8000-000000000201",
+      name: "Kids",
+      slug: "kids",
+      parentId: null,
+    },
+    fit: null,
+    fabricComposition: null,
+    careInstructions: null,
+    sizeGuideId: null,
+    price: { amountBdt: 500 },
+    compareAtPrice: null,
+    isPublished: true,
+    createdAt: "2026-12-01T00:00:00.000Z",
+    updatedAt: "2026-12-01T00:00:00.000Z",
+    images: [
+      image("00000000-0000-4000-8000-000000000401", null),
+      image("00000000-0000-4000-8000-000000000402", null),
+    ],
+    inStock: true,
+    variants: [
+      {
+        id: variantId,
+        sku: "KID-PB-45",
+        color: "Pink",
+        sizeLabel: "4-5 Years",
+        price: { amountBdt: 500 },
+        compareAtPrice: null,
+        inStock: true,
+      },
+    ],
+    sizeGuide: null,
+    combo: null,
+    ...overrides,
+  };
+}
+
+describe("mapProductFeed", () => {
+  it("maps kids audience to age_group kids with no claimed gender", () => {
+    const { items, excluded } = mapProductFeed([product({})], options);
+    expect(excluded).toEqual([]);
+    expect(items[0]).toMatchObject({
+      title: "Pink Bow Baby Girls Set - Pink / 4-5 Years",
+      mpn: "KID-PB-45",
+      gtin: null,
+      gender: "",
+      ageGroup: "kids",
+      productType: "Kids",
+      material: "",
+    });
+    expect(items[0]?.additionalImageLinks).toHaveLength(1);
+  });
+
+  it.each([
+    ["men", "male", "adult"],
+    ["women", "female", "adult"],
+    ["unisex", "unisex", "adult"],
+    [null, "", ""],
+  ] as const)(
+    "maps audience %s to gender %s / age_group %s",
+    (audience, gender, ageGroup) => {
+      const { items } = mapProductFeed([product({ audience })], options);
+      expect(items[0]).toMatchObject({ gender, ageGroup });
+    },
+  );
+
+  it("reports imageless variants as exclusions instead of dropping silently", () => {
+    const { items, excluded } = mapProductFeed(
+      [
+        product({
+          images: [image("00000000-0000-4000-8000-000000000403", null, 499)],
+        }),
+      ],
+      options,
+    );
+    expect(items).toEqual([]);
+    expect(excluded).toEqual([
+      {
+        productId,
+        productSlug: "baby-girls-set",
+        variantId,
+        sku: "KID-PB-45",
+        reason: "no_eligible_image",
+      },
+    ]);
+  });
+});
+
+describe("buildGoogleProductFeedXml", () => {
+  it("emits identifier_exists no when there is no GTIN, with mpn from SKU", () => {
+    const xml = buildGoogleProductFeedXml([product({})], options);
+    expect(xml).toContain(
+      '<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">',
+    );
+    expect(xml).toContain(`<g:id>${variantId}</g:id>`);
+    expect(xml).toContain("<g:mpn>KID-PB-45</g:mpn>");
+    expect(xml).toContain("<g:identifier_exists>no</g:identifier_exists>");
+    expect(xml).not.toContain("<g:gtin>");
+    expect(xml).toContain("<g:availability>in_stock</g:availability>");
+    expect(xml).toContain("<g:price>500.00 BDT</g:price>");
+    expect(xml).toContain("<g:age_group>kids</g:age_group>");
+    expect(xml).not.toContain("<g:gender>");
+    expect(xml).toContain("<g:product_type>Kids</g:product_type>");
+    expect(xml.match(/<g:additional_image_link>/g)).toHaveLength(1);
+  });
+
+  it("escapes XML in titles", () => {
+    const xml = buildGoogleProductFeedXml(
+      [product({ name: "Set & <Co>" })],
+      options,
+    );
+    expect(xml).toContain("Set &amp; &lt;Co&gt; - Pink / 4-5 Years");
+  });
+});
+
+describe("buildTikTokCatalogCsv", () => {
+  it("uses sku_id for the variant id and carries the SKU as mpn", () => {
+    const rows = buildTikTokCatalogCsv([product({})], options)
+      .trimEnd()
+      .split("\n");
+    expect(rows[0]).toBe(
+      "sku_id,item_group_id,title,description,availability,condition,price,sale_price,link,image_link,additional_image_link,brand,color,size,mpn,gender,age_group,product_type,material",
+    );
+    expect(rows[1]).toContain(`"${variantId}","${productId}"`);
+    expect(rows[1]).toContain('"in stock"');
+    expect(rows[1]).toContain('"KID-PB-45","","kids","Kids",""');
+    expect(rows[1]).not.toContain("identifier_exists");
+  });
+});

@@ -26,11 +26,8 @@ export default async function StorefrontLayout({
   const origin = getStorefrontOrigin();
   const organizationJsonLd = storefrontJsonLd({
     origin,
-    siteName: settings.siteName,
+    settings,
     logoUrl: new URL(getStorefrontShareImage(settings).url, origin).toString(),
-    socialLinks: Object.values(settings.socialLinks).filter(
-      (href): href is string => Boolean(href),
-    ),
   });
 
   return (
@@ -46,7 +43,10 @@ export default async function StorefrontLayout({
           <SiteHeader />
           {children}
           <StoreFooter />
-          <WhatsAppFloat />
+          <WhatsAppFloat
+            siteName={settings.siteName}
+            supportPhone={settings.supportPhone}
+          />
         </div>
       </CartProvider>
     </>

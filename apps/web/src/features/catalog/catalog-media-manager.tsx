@@ -6,9 +6,9 @@ import {
   MAX_CATALOG_MEDIA_UPLOAD_CONCURRENCY,
   MAX_CATALOG_MEDIA_UPLOAD_BYTES,
   MAX_CATALOG_PRODUCT_MEDIA,
-  type CatalogManagedProductDetail,
   type CatalogMedia,
 } from "@lkfashionmart/contracts";
+import { type CatalogManagedProductDetail } from "@lkfashionmart/contracts/product-details";
 import Image from "next/image";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

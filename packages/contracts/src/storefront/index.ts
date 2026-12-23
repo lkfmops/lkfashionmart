@@ -26,6 +26,31 @@ const StorefrontEmailSchema = z
   .nullable();
 const PublicTextSchema = z.string().trim().min(1).max(500).nullable();
 
+/** Structured opening hours: the single source for JSON-LD and trust pages. */
+export const StorefrontOpeningHoursSchema = z
+  .strictObject({
+    dayOfWeek: z
+      .enum([
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+      ])
+      .array()
+      .min(1)
+      .max(7),
+    opens: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/),
+    closes: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/),
+  })
+  .array()
+  .max(7);
+export type StorefrontOpeningHours = z.infer<
+  typeof StorefrontOpeningHoursSchema
+>;
+
 function isSafeStorefrontHref(value: string): boolean {
   if (
     value.includes("\\") ||
@@ -199,6 +224,9 @@ export const StorefrontBrandIconAssetSchema = StorefrontBrandAssetSchema.extend(
 
 export const PublicStorefrontSettingsSchema = z.strictObject({
   siteName: StoreNameSchema,
+  brandShortName: z.string().trim().min(1).max(80).nullable().default(null),
+  brandTagline: z.string().trim().min(1).max(160).nullable().default(null),
+  openingHours: StorefrontOpeningHoursSchema.default([]),
   brandColor: StorefrontHexColorSchema,
   backgroundColor: StorefrontHexColorSchema,
   seoTitle: z.string().trim().min(1).max(160).nullable(),
@@ -236,6 +264,9 @@ export type StorefrontSettings = z.infer<typeof StorefrontSettingsSchema>;
 export const StorefrontSettingsUpdateSchema = z
   .strictObject({
     siteName: StoreNameSchema,
+    brandShortName: z.string().trim().min(1).max(80).nullable().optional(),
+    brandTagline: z.string().trim().min(1).max(160).nullable().optional(),
+    openingHours: StorefrontOpeningHoursSchema.optional(),
     brandColor: StorefrontHexColorSchema,
     backgroundColor: StorefrontHexColorSchema,
     seoTitle: z.string().trim().min(1).max(160).nullable(),

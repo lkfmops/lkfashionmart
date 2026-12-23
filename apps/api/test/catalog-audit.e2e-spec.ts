@@ -6,10 +6,10 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import {
   CatalogCategoryListSchema,
   CatalogCategoryOptionsSchema,
-  CatalogManagedProductDetailSchema,
   CatalogProductFilterOptionsSchema,
   DEFAULT_PUBLIC_CATALOG_PAGE_SIZE,
 } from "@lkfashionmart/contracts";
+import { CatalogManagedProductDetailSchema } from "@lkfashionmart/contracts/product-details";
 import { auth } from "../src/auth/auth.js";
 import { AppModule } from "../src/app.module.js";
 import { configureApp } from "../src/configure-app.js";

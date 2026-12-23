@@ -1,56 +1,116 @@
+import type { PublicStorefrontSettings } from "@lkfashionmart/contracts";
+
 /**
- * Verified public facts for LK Fashion Mart (LKFM), confirmed by the owner.
- * Customer-facing pages and structured data read from here so the public
- * phone, showroom address and opening hours cannot drift between pages.
- * The official accounts number is internal and must never be added here.
- * Delivery charges and timeframes are not confirmed, so they are not
- * stated anywhere in this module.
+ * Brand-profile helpers. Every brand fact (name, short name, tagline,
+ * public phone, email, address, opening hours, social links) comes from
+ * the admin-managed storefront settings passed in by the caller; nothing
+ * brand-specific is hardcoded here, so WhatsApp, JSON-LD and the trust
+ * pages cannot drift from the settings. The public phone is
+ * `settings.supportPhone` (E.164) and is the only phone ever rendered.
+ * Delivery charges/timeframes are not confirmed and are never stated.
  */
+export type BrandProfile = Pick<
+  PublicStorefrontSettings,
+  | "siteName"
+  | "brandShortName"
+  | "brandTagline"
+  | "supportPhone"
+  | "supportEmail"
+  | "businessAddress"
+  | "openingHours"
+  | "socialLinks"
+  | "seoDescription"
+>;
 
-export const BRAND_NAME = "LK Fashion Mart";
-export const BRAND_SHORT_NAME = "LKFM";
-export const BRAND_TAGLINE = "Your Style, Our Passion";
+/** Display form of the settings phone: +8801… renders as 01…, else as-is. */
+export function phoneDisplay(phone: string | null): string | null {
+  if (!phone) return null;
+  return phone.startsWith("+880") ? `0${phone.slice(4)}` : phone;
+}
 
-/** Public customer number, as shown on the brand profiles. */
-export const PUBLIC_PHONE_DISPLAY = "01894948009";
-export const PUBLIC_PHONE_E164 = "+8801894948009";
-export const PUBLIC_WHATSAPP_URL = "https://wa.me/8801894948009";
-export const PUBLIC_EMAIL = "lkfashionmart.official@gmail.com";
+export function whatsappUrl(phone: string | null): string | null {
+  if (!phone) return null;
+  return `https://wa.me/${phone.replace(/\D/g, "")}`;
+}
 
-export const SHOWROOM_ADDRESS_LINES = [
-  "Zamzam Tower, Rupayan Town 2nd Gate",
-  "Bhuighar, Narayanganj, Bangladesh",
+export function addressLines(address: string | null): string[] {
+  if (!address) return [];
+  return address
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+const WEEK_DAYS = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
 ] as const;
 
-export const SHOWROOM_HOURS_LINES = [
-  "Saturday to Thursday: 10:00 AM – 9:00 PM",
-  "Friday: Closed",
-] as const;
+export function openingHoursLines(
+  openingHours: BrandProfile["openingHours"],
+): string[] {
+  if (openingHours.length === 0) return [];
+  const lines = openingHours.map(
+    ({ dayOfWeek, opens, closes }) =>
+      `${dayOfWeek.join(", ")}: ${opens} – ${closes}`,
+  );
+  const openDays = new Set(openingHours.flatMap(({ dayOfWeek }) => dayOfWeek));
+  const closedDays = WEEK_DAYS.filter((day) => !openDays.has(day));
+  if (closedDays.length > 0) lines.push(`${closedDays.join(", ")}: Closed`);
+  return lines;
+}
 
-export const BRAND_SOCIAL_LINKS = [
-  "https://www.facebook.com/lkfashionmart.official",
-  "https://www.instagram.com/lkfashionmart",
-  "https://www.tiktok.com/@lkfashionmart.official",
-  "https://www.youtube.com/@lkfashionmart.official",
-] as const;
+export function socialLinkEntries(
+  socialLinks: BrandProfile["socialLinks"],
+): Array<{ label: string; href: string }> {
+  const labels = [
+    ["facebook", "Facebook"],
+    ["instagram", "Instagram"],
+    ["tiktok", "TikTok"],
+    ["youtube", "YouTube"],
+    ["x", "X"],
+    ["linkedin", "LinkedIn"],
+  ] as const;
+  return labels.flatMap(([key, label]) => {
+    const href = socialLinks[key];
+    return href ? [{ label, href }] : [];
+  });
+}
 
-export const DEFAULT_SEO_TITLE =
-  "LK Fashion Mart | Clothing Online in Bangladesh with Cash on Delivery";
-export const DEFAULT_SEO_DESCRIPTION =
-  "Shop clothing online in Bangladesh at LK Fashion Mart: jackets, sweatshirts, T-shirts, trousers, combos and kids sets, with cash on delivery. Showroom in Bhuighar, Narayanganj.";
-export const DEFAULT_SEO_KEYWORDS = [
-  "LK Fashion Mart",
-  "LKFM",
-  "clothing online Bangladesh",
-  "buy clothes online Bangladesh",
-  "cash on delivery Bangladesh",
-  "jacket Bangladesh",
-  "sweatshirt Bangladesh",
-  "T-shirt Bangladesh",
-  "trousers Bangladesh",
-  "kids clothing Bangladesh",
-  "clothing store Narayanganj",
-];
+/** Word-boundary truncation for meta descriptions (default ~160 chars). */
+export function truncateText(text: string, maxLength = 160): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean.length <= maxLength) return clean;
+  const cut = clean.slice(0, maxLength - 1);
+  const lastSpace = cut.lastIndexOf(" ");
+  return `${(lastSpace > maxLength / 2 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
+}
+
+export function defaultSeo(
+  settings: BrandProfile & { seoTitle: string | null },
+) {
+  const { siteName } = settings;
+  return {
+    title:
+      settings.seoTitle ??
+      `${siteName} | Clothing Online in Bangladesh with Cash on Delivery`,
+    description:
+      settings.seoDescription ??
+      `Shop clothing online in Bangladesh at ${siteName} with cash on delivery${settings.businessAddress ? `. Showroom: ${settings.businessAddress}` : ""}.`,
+    keywords: [
+      siteName,
+      ...(settings.brandShortName ? [settings.brandShortName] : []),
+      "clothing online Bangladesh",
+      "buy clothes online Bangladesh",
+      "cash on delivery Bangladesh",
+    ],
+  };
+}
 
 export function shopSeo(siteName: string) {
   return {
@@ -68,7 +128,7 @@ export function shopSeo(siteName: string) {
 export function newArrivalsSeo(siteName: string) {
   return {
     title: `New Arrivals | Clothing Online in Bangladesh | ${siteName}`,
-    description: `See the latest clothing arrivals at ${siteName}. Order online in Bangladesh with cash on delivery, or visit our Bhuighar, Narayanganj showroom.`,
+    description: `See the latest clothing arrivals at ${siteName}. Order online in Bangladesh with cash on delivery.`,
     keywords: [
       "new arrivals clothing Bangladesh",
       "latest fashion Bangladesh",
@@ -100,8 +160,7 @@ function pricePhrase(summary?: CategorySummary | null): string | null {
 
 /**
  * Category SEO from live catalog data only: count, prices and sizes come
- * from the published products the server returns, never from constants, so
- * copy cannot go stale when the catalog changes.
+ * from the published products the server returns, never from constants.
  */
 export function categorySeo(
   categoryName: string,
@@ -114,10 +173,54 @@ export function categorySeo(
     : "";
   return {
     title: `${categoryName}${price ? ` ${price}` : ""} | Buy Online in Bangladesh with Cash on Delivery | ${siteName}`,
-    description: `Shop ${categoryName} at ${siteName} online in Bangladesh${price ? ` from ${price}` : ""} with cash on delivery.${sizes} Order on the website, or visit our Bhuighar, Narayanganj showroom.`,
+    description: truncateText(
+      `Shop ${categoryName} at ${siteName} online in Bangladesh${price ? ` from ${price}` : ""} with cash on delivery.${sizes}`,
+    ),
     keywords: [
       `${categoryName} Bangladesh`,
       `buy ${categoryName} online Bangladesh`,
+      "cash on delivery",
+      siteName,
+    ],
+  };
+}
+
+/**
+ * Product (PDP) SEO from live product data only: name and the current
+ * selling price (lowest variant / combo price) lead the title, followed
+ * by Bangladesh + cash on delivery; the description is the product's own
+ * plain-text description truncated to snippet length, with price/COD
+ * first so truncation can never cut them. No compare-at price is used.
+ */
+export function productSeo({
+  name,
+  priceBdt,
+  priceVaries,
+  description,
+  categoryName,
+  siteName,
+}: {
+  name: string;
+  priceBdt: number | null;
+  priceVaries?: boolean;
+  description?: string | null;
+  categoryName?: string | null;
+  siteName: string;
+}) {
+  const price =
+    priceBdt === null
+      ? null
+      : `${priceVaries ? "from " : ""}${formatBdt(priceBdt)}`;
+  const title = `${name}${price ? ` ${price}` : ""} | Buy Online in Bangladesh with Cash on Delivery | ${siteName}`;
+  const lead = `${name}${price ? ` ${price}` : ""} at ${siteName}. Order online in Bangladesh with cash on delivery.`;
+  const body = description?.trim();
+  return {
+    title,
+    description: truncateText(body ? `${lead} ${body}` : lead),
+    keywords: [
+      `${name} Bangladesh`,
+      ...(categoryName ? [`${categoryName} Bangladesh`] : []),
+      "buy clothes online Bangladesh",
       "cash on delivery",
       siteName,
     ],
@@ -141,30 +244,52 @@ export function breadcrumbJsonLd(origin: string, items: BreadcrumbItem[]) {
 
 export function storefrontJsonLd({
   origin,
-  siteName,
+  settings,
   logoUrl,
-  socialLinks,
 }: {
   origin: string;
-  siteName: string;
+  settings: BrandProfile & { seoTitle: string | null };
   logoUrl: string;
-  socialLinks: string[];
 }) {
-  const sameAs = [...new Set([...socialLinks, ...BRAND_SOCIAL_LINKS])];
-  const address = {
-    "@type": "PostalAddress",
-    streetAddress: "Zamzam Tower, Rupayan Town 2nd Gate, Bhuighar",
-    addressLocality: "Narayanganj",
-    postalCode: "1421",
-    addressCountry: "BD",
-  };
-  const contactPoint = {
-    "@type": "ContactPoint",
-    telephone: PUBLIC_PHONE_E164,
-    email: PUBLIC_EMAIL,
-    contactType: "customer service",
-    areaServed: "BD",
-    availableLanguage: ["en", "bn"],
+  const { siteName } = settings;
+  const sameAs = socialLinkEntries(settings.socialLinks).map(
+    ({ href }) => href,
+  );
+  // businessAddress is the single address source; it is emitted as the
+  // street address verbatim rather than split into guessed parts.
+  const address = settings.businessAddress
+    ? {
+        "@type": "PostalAddress",
+        streetAddress: settings.businessAddress,
+        addressCountry: "BD",
+      }
+    : undefined;
+  const contactPoint =
+    settings.supportPhone || settings.supportEmail
+      ? {
+          "@type": "ContactPoint",
+          ...(settings.supportPhone
+            ? { telephone: settings.supportPhone }
+            : {}),
+          ...(settings.supportEmail ? { email: settings.supportEmail } : {}),
+          contactType: "customer service",
+          areaServed: "BD",
+          availableLanguage: ["en", "bn"],
+        }
+      : undefined;
+  const identity = {
+    name: siteName,
+    ...(settings.brandShortName
+      ? { alternateName: settings.brandShortName }
+      : {}),
+    ...(settings.brandTagline ? { slogan: settings.brandTagline } : {}),
+    url: `${origin}/`,
+    logo: logoUrl,
+    ...(settings.supportEmail ? { email: settings.supportEmail } : {}),
+    ...(settings.supportPhone ? { telephone: settings.supportPhone } : {}),
+    ...(address ? { address } : {}),
+    ...(contactPoint ? { contactPoint } : {}),
+    ...(sameAs.length > 0 ? { sameAs } : {}),
   };
 
   return {
@@ -173,57 +298,38 @@ export function storefrontJsonLd({
       {
         "@type": "Organization",
         "@id": `${origin}/#organization`,
-        name: siteName,
-        alternateName: BRAND_SHORT_NAME,
-        slogan: BRAND_TAGLINE,
-        url: `${origin}/`,
-        logo: logoUrl,
-        email: PUBLIC_EMAIL,
-        telephone: PUBLIC_PHONE_E164,
-        address,
-        contactPoint,
-        sameAs,
+        ...identity,
       },
       {
         "@type": "ClothingStore",
         "@id": `${origin}/#store`,
-        name: siteName,
-        alternateName: BRAND_SHORT_NAME,
-        slogan: BRAND_TAGLINE,
-        description: DEFAULT_SEO_DESCRIPTION,
-        url: `${origin}/`,
-        logo: logoUrl,
+        ...identity,
+        description: defaultSeo(settings).description,
         image: logoUrl,
-        email: PUBLIC_EMAIL,
-        telephone: PUBLIC_PHONE_E164,
-        address,
-        contactPoint,
         parentOrganization: { "@id": `${origin}/#organization` },
         currenciesAccepted: "BDT",
         paymentAccepted: "Cash on delivery",
         areaServed: { "@type": "Country", name: "Bangladesh" },
-        openingHoursSpecification: [
-          {
-            "@type": "OpeningHoursSpecification",
-            dayOfWeek: [
-              "Saturday",
-              "Sunday",
-              "Monday",
-              "Tuesday",
-              "Wednesday",
-              "Thursday",
-            ],
-            opens: "10:00",
-            closes: "21:00",
-          },
-        ],
-        sameAs,
+        ...(settings.openingHours.length > 0
+          ? {
+              openingHoursSpecification: settings.openingHours.map(
+                ({ dayOfWeek, opens, closes }) => ({
+                  "@type": "OpeningHoursSpecification",
+                  dayOfWeek,
+                  opens,
+                  closes,
+                }),
+              ),
+            }
+          : {}),
       },
       {
         "@type": "WebSite",
         "@id": `${origin}/#website`,
         name: siteName,
-        alternateName: BRAND_SHORT_NAME,
+        ...(settings.brandShortName
+          ? { alternateName: settings.brandShortName }
+          : {}),
         url: `${origin}/`,
         inLanguage: "en",
         publisher: { "@id": `${origin}/#organization` },
@@ -235,28 +341,26 @@ export function storefrontJsonLd({
 export type CategoryFaq = { question: string; answer: string };
 
 /**
- * Category-page FAQs. Every answer restates only what the published Terms
- * and Refund Policy already say: cash on delivery across Bangladesh, the
- * delivery charge depends on the area and is shown at checkout, phone
- * confirmation before courier dispatch, and a 3-day return/exchange window
- * for unused items with tags. No delivery charge amount, delivery timeframe
- * or fabric claim is stated, because none is confirmed. The same strings
- * render visibly on the category page and in FAQPage structured data, so
- * the schema can never promise more than the page itself says.
+ * Category-page FAQs. Answers restate only the published Terms/Refund
+ * Policy (COD across Bangladesh, area-based charge shown at checkout,
+ * phone confirmation, 3-day return window) plus brand facts read from
+ * settings. The same strings render visibly and in FAQPage schema.
  */
 export function categoryFaqs(
   categoryName: string,
-  summary?: CategorySummary | null,
+  summary: CategorySummary | null | undefined,
+  profile: BrandProfile,
 ): CategoryFaq[] {
   const price = pricePhrase(summary);
   const sizes = summary?.sizes.length ? summary.sizes.join(", ") : null;
   const names = summary?.productNames.length
     ? summary.productNames.slice(0, 6).join(", ")
     : null;
+  const phone = phoneDisplay(profile.supportPhone);
   const faqs: CategoryFaq[] = [];
   if (price) {
     faqs.push({
-      question: `How much does ${categoryName} cost at LK Fashion Mart?`,
+      question: `How much does ${categoryName} cost at ${profile.siteName}?`,
       answer: `Current ${categoryName} prices are ${price}. The delivery charge is separate, depends on your delivery area, and is shown at checkout before you place your order.`,
     });
   }
@@ -274,18 +378,21 @@ export function categoryFaqs(
     },
     {
       question: "সারা বাংলাদেশে ক্যাশ অন ডেলিভারি আছে কি?",
-      answer: `হ্যাঁ। কুরিয়ারে দেওয়ার আগে আমরা ফোন করে অর্ডার নিশ্চিত করি, পার্সেল পাওয়ার সময় টাকা পরিশোধ করবেন।${price ? ` বর্তমান দাম ${price}।` : ""}${sizes ? ` সাইজ: ${sizes}।` : ""} শোরুম: ${SHOWROOM_ADDRESS_LINES.join(", ")}। কল: ${PUBLIC_PHONE_DISPLAY}।`,
+      answer: `হ্যাঁ। কুরিয়ারে দেওয়ার আগে আমরা ফোন করে অর্ডার নিশ্চিত করি, পার্সেল পাওয়ার সময় টাকা পরিশোধ করবেন।${price ? ` বর্তমান দাম ${price}।` : ""}${sizes ? ` সাইজ: ${sizes}।` : ""}${profile.businessAddress ? ` শোরুম: ${profile.businessAddress}।` : ""}${phone ? ` কল: ${phone}।` : ""}`,
     },
     {
       question: "Can I return or exchange an item?",
       answer:
         "Contact us within 3 days of receiving your parcel to request a return or exchange. Items must be unused and unwashed, with their original tags and packaging. You can choose a refund or an exchange, subject to the size, colour or item you want being in stock.",
     },
-    {
-      question: "Can I visit the LK Fashion Mart showroom?",
-      answer: `Yes. Our showroom is at ${SHOWROOM_ADDRESS_LINES.join(", ")}. Opening hours are ${SHOWROOM_HOURS_LINES[0].toLowerCase()}, and ${SHOWROOM_HOURS_LINES[1].toLowerCase()}. Call ${PUBLIC_PHONE_DISPLAY} if you need help before visiting.`,
-    },
   );
+  if (profile.businessAddress || phone) {
+    const hours = openingHoursLines(profile.openingHours);
+    faqs.push({
+      question: `Can I visit the ${profile.siteName} showroom?`,
+      answer: `Yes.${profile.businessAddress ? ` Our showroom is at ${profile.businessAddress}.` : ""}${hours.length > 0 ? ` Opening hours: ${hours.join("; ")}.` : ""}${phone ? ` Call ${phone} if you need help before visiting.` : ""}`,
+    });
+  }
   return faqs;
 }
 
@@ -301,19 +408,14 @@ export function faqJsonLd(faqs: CategoryFaq[]) {
   };
 }
 
-export function productBrandJsonLd() {
-  return { "@type": "Brand", name: BRAND_NAME };
+export function productBrandJsonLd(siteName: string) {
+  return { "@type": "Brand", name: siteName };
 }
 
 /**
- * Return policy for product offers, taken from the published Refund Policy
- * (3-day window, refund or exchange). Return method and return fees are
- * deliberately omitted: the policy asks customers to contact us for how to
- * send items back, and return delivery is paid by the customer except for
- * defective items, which schema.org cannot express exactly. The policy URL
- * carries the full terms. Shipping details are likewise omitted from
- * offers until a delivery charge and timeframe are confirmed, rather than
- * inventing a rate or delivery window for structured data.
+ * Return policy for product offers, from the published Refund Policy
+ * (3-day window). Return method/fees and shipping details are omitted
+ * until confirmed, rather than inventing terms for structured data.
  */
 export function merchantReturnPolicyJsonLd(origin: string) {
   return {
@@ -325,11 +427,11 @@ export function merchantReturnPolicyJsonLd(origin: string) {
   };
 }
 
-export function offerSellerJsonLd(origin: string) {
+export function offerSellerJsonLd(origin: string, siteName: string) {
   return {
     "@type": "Organization",
     "@id": `${origin}/#organization`,
-    name: BRAND_NAME,
+    name: siteName,
     url: `${origin}/`,
   };
 }
