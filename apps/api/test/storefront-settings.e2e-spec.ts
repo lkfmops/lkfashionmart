@@ -240,6 +240,9 @@ describe("storefront settings", () => {
     expect(publicResponse.headers["cache-control"]).toBe("no-store");
     expect(publicResponse.body).toEqual({
       siteName: "LK Fashion Mart",
+      brandShortName: null,
+      brandTagline: null,
+      openingHours: [],
       brandColor: "#7b2220",
       backgroundColor: "#fafafafa",
       seoTitle: null,
@@ -302,6 +305,9 @@ describe("storefront settings", () => {
     expect(managementResponse.headers["cache-control"]).toBe("no-store");
     expect(managementResponse.body).toEqual({
       siteName: "LK Fashion Mart",
+      brandShortName: null,
+      brandTagline: null,
+      openingHours: [],
       brandColor: "#7b2220",
       backgroundColor: "#fafafafa",
       seoTitle: null,
@@ -404,6 +410,9 @@ describe("storefront settings", () => {
       .expect(200);
     expect(updatedPublicSettings.body).toEqual({
       siteName: "LK Fashion Mart Festive Edit",
+      brandShortName: null,
+      brandTagline: null,
+      openingHours: [],
       brandColor: "#8c2b2b",
       backgroundColor: "#f8f8f8fa",
       seoTitle: "LK Fashion Mart Festive Edit | Modern fashion",
