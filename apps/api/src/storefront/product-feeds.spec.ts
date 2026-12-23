@@ -137,6 +137,36 @@ describe("buildGoogleProductFeedXml", () => {
     expect(xml.match(/<g:additional_image_link>/g)).toHaveLength(1);
   });
 
+  it("emits Bangladesh shipping from the admin tariff, skipping unconfirmed zones", () => {
+    const xml = buildGoogleProductFeedXml([product({})], {
+      ...options,
+      shipping: {
+        zones: [
+          {
+            zone: "inside_dhaka",
+            feeBdt: 80,
+            estimate: { minDays: 1, maxDays: 2 },
+          },
+          { zone: "suburban", feeBdt: 100, estimate: null },
+          {
+            zone: "outside_dhaka",
+            feeBdt: 120,
+            estimate: { minDays: 2, maxDays: 3 },
+          },
+        ],
+      },
+    });
+    expect(xml.match(/<g:shipping>/g)).toHaveLength(2);
+    expect(xml).toContain("<g:country>BD</g:country>");
+    expect(xml).toContain("<g:service>Inside Dhaka</g:service>");
+    expect(xml).toContain("<g:price>80.00 BDT</g:price>");
+    expect(xml).toContain("<g:min_transit_time>1</g:min_transit_time>");
+    expect(xml).toContain("<g:max_transit_time>2</g:max_transit_time>");
+    expect(xml).toContain("<g:service>Outside Dhaka</g:service>");
+    expect(xml).toContain("<g:price>120.00 BDT</g:price>");
+    expect(xml).not.toContain("Suburban");
+  });
+
   it("escapes XML in titles", () => {
     const xml = buildGoogleProductFeedXml(
       [product({ name: "Set & <Co>" })],

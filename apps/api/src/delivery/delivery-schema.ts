@@ -31,6 +31,12 @@ export const deliveryTariff = deliverySchema.table(
     insideDhakaFeeBdt: integer("inside_dhaka_fee_bdt"),
     suburbanFeeBdt: integer("suburban_fee_bdt"),
     outsideDhakaFeeBdt: integer("outside_dhaka_fee_bdt"),
+    insideDhakaMinDays: integer("inside_dhaka_min_days"),
+    insideDhakaMaxDays: integer("inside_dhaka_max_days"),
+    suburbanMinDays: integer("suburban_min_days"),
+    suburbanMaxDays: integer("suburban_max_days"),
+    outsideDhakaMinDays: integer("outside_dhaka_min_days"),
+    outsideDhakaMaxDays: integer("outside_dhaka_max_days"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -47,6 +53,10 @@ export const deliveryTariff = deliverySchema.table(
     check(
       "tariff_zone_fee_group_check",
       sql`(${table.insideDhakaFeeBdt} is null and ${table.suburbanFeeBdt} is null and ${table.outsideDhakaFeeBdt} is null and ${table.geographyVersion} is null) or (${table.insideDhakaFeeBdt} is not null and ${table.insideDhakaFeeBdt} between 1 and 2147483647 and ${table.suburbanFeeBdt} is not null and ${table.suburbanFeeBdt} between 1 and 2147483647 and ${table.outsideDhakaFeeBdt} is not null and ${table.outsideDhakaFeeBdt} between 1 and 2147483647 and ${table.geographyVersion} is not null)`,
+    ),
+    check(
+      "tariff_zone_estimate_group_check",
+      sql`(${table.insideDhakaMinDays} is null) = (${table.insideDhakaMaxDays} is null) and (${table.suburbanMinDays} is null) = (${table.suburbanMaxDays} is null) and (${table.outsideDhakaMinDays} is null) = (${table.outsideDhakaMaxDays} is null) and (${table.insideDhakaMinDays} is null or (${table.insideDhakaMinDays} between 0 and 30 and ${table.insideDhakaMaxDays} between ${table.insideDhakaMinDays} and 30)) and (${table.suburbanMinDays} is null or (${table.suburbanMinDays} between 0 and 30 and ${table.suburbanMaxDays} between ${table.suburbanMinDays} and 30)) and (${table.outsideDhakaMinDays} is null or (${table.outsideDhakaMinDays} between 0 and 30 and ${table.outsideDhakaMaxDays} between ${table.outsideDhakaMinDays} and 30))`,
     ),
   ],
 );

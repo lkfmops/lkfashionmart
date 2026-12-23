@@ -1,3 +1,4 @@
+import type { PublicDeliveryTariff } from "@lkfashionmart/contracts";
 import type { CatalogProductDetail } from "@lkfashionmart/contracts/product-details";
 import { mapProductFeed, type ProductFeedItem } from "./product-feed.js";
 
@@ -5,7 +6,11 @@ import { mapProductFeed, type ProductFeedItem } from "./product-feed.js";
 // specification: https://support.google.com/merchants/answer/7052112
 export function buildGoogleProductFeedXml(
   products: readonly CatalogProductDetail[],
-  options: { origin: string; brand: string },
+  options: {
+    origin: string;
+    brand: string;
+    shipping?: PublicDeliveryTariff;
+  },
 ): string {
   return serializeGoogleProductFeed(
     mapProductFeed(products, options).items,
@@ -15,7 +20,11 @@ export function buildGoogleProductFeedXml(
 
 export function serializeGoogleProductFeed(
   items: readonly ProductFeedItem[],
-  { origin, brand }: { origin: string; brand: string },
+  {
+    origin,
+    brand,
+    shipping,
+  }: { origin: string; brand: string; shipping?: PublicDeliveryTariff },
 ): string {
   const channel = [
     element("title", brand),
@@ -27,14 +36,17 @@ export function serializeGoogleProductFeed(
     '<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">',
     "<channel>",
     ...channel,
-    ...items.map(serializeItem),
+    ...items.map((item) => serializeItem(item, shipping)),
     "</channel>",
     "</rss>",
     "",
   ].join("\n");
 }
 
-function serializeItem(item: ProductFeedItem): string {
+function serializeItem(
+  item: ProductFeedItem,
+  shipping?: PublicDeliveryTariff,
+): string {
   const fields: [string, string][] = [
     ["g:id", item.id],
     ["g:title", item.title],
@@ -63,11 +75,42 @@ function serializeItem(item: ProductFeedItem): string {
     ["g:product_type", item.productType],
     ["g:material", item.material],
   ];
-  const body = fields
-    .filter(([, value]) => value !== "")
-    .map(([name, value]) => `  ${element(name, value)}`)
-    .join("\n");
+  const body = [
+    ...fields
+      .filter(([, value]) => value !== "")
+      .map(([name, value]) => `  ${element(name, value)}`),
+    ...shippingElements(shipping),
+  ].join("\n");
   return `<item>\n${body}\n</item>`;
+}
+
+const ZONE_SERVICE: Record<string, string> = {
+  inside_dhaka: "Inside Dhaka",
+  suburban: "Suburban",
+  outside_dhaka: "Outside Dhaka",
+};
+
+/**
+ * Bangladesh shipping from the active admin tariff — the same source as
+ * checkout quotes, /delivery and product schema. Zones without a confirmed
+ * estimate are omitted rather than stated with invented times. This makes
+ * the feed a Bangladesh (BD/BDT) primary feed; target country/feed label
+ * are set on the Merchant Center data source itself.
+ */
+function shippingElements(shipping?: PublicDeliveryTariff): string[] {
+  return (shipping?.zones ?? [])
+    .filter((zone) => zone.estimate !== null)
+    .map((zone) =>
+      [
+        "  <g:shipping>",
+        `    ${element("g:country", "BD")}`,
+        `    ${element("g:service", ZONE_SERVICE[zone.zone] ?? zone.zone)}`,
+        `    ${element("g:price", `${zone.feeBdt.toFixed(2)} BDT`)}`,
+        `    ${element("g:min_transit_time", String(zone.estimate!.minDays))}`,
+        `    ${element("g:max_transit_time", String(zone.estimate!.maxDays))}`,
+        "  </g:shipping>",
+      ].join("\n"),
+    );
 }
 
 function element(name: string, value: string): string {

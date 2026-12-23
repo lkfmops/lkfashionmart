@@ -2,6 +2,7 @@ import { Controller, Get, Logger, Res } from "@nestjs/common";
 import { AllowAnonymous } from "@thallesp/nestjs-better-auth";
 import type { Response } from "express";
 import { CatalogService } from "../catalog/catalog.service.js";
+import { DeliveryService } from "../delivery/delivery.service.js";
 import { getStorefrontOrigin } from "../platform/config/storefront-origin.js";
 import { serializeGoogleProductFeed } from "./google-product-feed.js";
 import { serializeMetaCatalog } from "./meta-catalog-feed.js";
@@ -16,6 +17,7 @@ export class StorefrontFeedsController {
   constructor(
     private readonly catalog: CatalogService,
     private readonly settings: StorefrontSettingsService,
+    private readonly delivery: DeliveryService,
   ) {}
 
   /**
@@ -40,10 +42,14 @@ export class StorefrontFeedsController {
   async getGoogleProducts(
     @Res({ passthrough: true }) response: Response,
   ): Promise<string> {
+    // Only the Google feed carries shipping; Meta/TikTok must not fail
+    // because the delivery tariff is unavailable.
+    const shipping = await this.delivery.getPublicTariff();
     return this.buildFeed(
       response,
       "application/xml; charset=utf-8",
-      (items, options) => serializeGoogleProductFeed(items, options),
+      (items, options) =>
+        serializeGoogleProductFeed(items, { ...options, shipping }),
     );
   }
 

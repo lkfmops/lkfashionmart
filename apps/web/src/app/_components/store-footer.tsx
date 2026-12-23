@@ -39,6 +39,7 @@ export async function StoreFooter() {
       : [
           { href: "/about", label: "About Us" },
           { href: "/contact", label: "Contact Us" },
+          { href: "/delivery", label: "Delivery" },
         ]
   ).sort(compareLabels);
   const policyLinks = [...settings.footerLinkGroups.policies].sort(

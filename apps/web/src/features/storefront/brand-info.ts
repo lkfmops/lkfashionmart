@@ -1,4 +1,7 @@
-import type { PublicStorefrontSettings } from "@lkfashionmart/contracts";
+import type {
+  PublicDeliveryTariff,
+  PublicStorefrontSettings,
+} from "@lkfashionmart/contracts";
 
 /**
  * Brand-profile helpers. Every brand fact (name, short name, tagline,
@@ -7,7 +10,8 @@ import type { PublicStorefrontSettings } from "@lkfashionmart/contracts";
  * brand-specific is hardcoded here, so WhatsApp, JSON-LD and the trust
  * pages cannot drift from the settings. The public phone is
  * `settings.supportPhone` (E.164) and is the only phone ever rendered.
- * Delivery charges/timeframes are not confirmed and are never stated.
+ * Delivery rates/estimates come from the admin tariff (see
+ * shippingDetailsJsonLd); unconfirmed zones are never stated.
  */
 export type BrandProfile = Pick<
   PublicStorefrontSettings,
@@ -617,10 +621,7 @@ export function productBrandJsonLd(siteName: string) {
  * updated 20 Dec 2026): contact within 3 days, unused/unwashed with
  * tags, refund or exchange; the customer pays return/exchange delivery
  * except for a defective item, where we cover it; the original delivery
- * charge is not refunded. No shippingDetails is emitted anywhere: no
- * fixed delivery rate or timeframe is confirmed, and Google requires
- * both shippingRate and deliveryTime for that enhancement, so a
- * partial block would be invalid rather than minimal.
+ * charge is not refunded.
  */
 export function merchantReturnPolicyJsonLd(origin: string) {
   const refundPolicyUrl = new URL("/refund-policy", origin).toString();
@@ -652,4 +653,53 @@ export function offerSellerJsonLd(origin: string, siteName: string) {
     name: siteName,
     url: `${origin}/`,
   };
+}
+
+export const DELIVERY_ZONE_LABELS: Record<string, string> = {
+  inside_dhaka: "Inside Dhaka",
+  suburban: "Suburban",
+  outside_dhaka: "Outside Dhaka",
+};
+
+export function deliveryEstimateLabel(estimate: {
+  minDays: number;
+  maxDays: number;
+}): string {
+  return estimate.minDays === estimate.maxDays
+    ? `${estimate.minDays} day${estimate.minDays === 1 ? "" : "s"}`
+    : `${estimate.minDays}–${estimate.maxDays} days`;
+}
+
+/**
+ * Offer shippingDetails from the active admin tariff (same source as
+ * checkout, /delivery and the Google feed). One entry per zone with a
+ * confirmed estimate; zones without one are omitted. Google does not
+ * support addressRegion for Bangladesh, so each entry targets BD with
+ * its zone rate/time — matching the visible /delivery page.
+ */
+export function shippingDetailsJsonLd(tariff: PublicDeliveryTariff) {
+  const details = tariff.zones
+    .filter((zone) => zone.estimate !== null)
+    .map((zone) => ({
+      "@type": "OfferShippingDetails",
+      shippingRate: {
+        "@type": "MonetaryAmount",
+        value: zone.feeBdt,
+        currency: "BDT",
+      },
+      shippingDestination: {
+        "@type": "DefinedRegion",
+        addressCountry: "BD",
+      },
+      deliveryTime: {
+        "@type": "ShippingDeliveryTime",
+        transitTime: {
+          "@type": "QuantitativeValue",
+          minValue: zone.estimate!.minDays,
+          maxValue: zone.estimate!.maxDays,
+          unitCode: "DAY",
+        },
+      },
+    }));
+  return details.length > 0 ? details : undefined;
 }

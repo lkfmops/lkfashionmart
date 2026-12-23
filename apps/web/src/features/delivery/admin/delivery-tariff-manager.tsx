@@ -58,6 +58,29 @@ const feeInputSchema = z
   .transform(Number)
   .pipe(z.number().int().min(1).max(2_147_483_647));
 
+const dayInputSchema = z
+  .string()
+  .trim()
+  .regex(/^$|^(0|[1-9][0-9]?)$/, "Enter whole days (0–30), or leave blank.")
+  .refine((value) => value === "" || Number(value) <= 30, {
+    message: "Enter whole days (0–30), or leave blank.",
+  });
+
+// Both blank = timeframe not confirmed/published for that zone.
+const estimateInputSchema = z
+  .strictObject({ minDays: dayInputSchema, maxDays: dayInputSchema })
+  .transform(({ minDays, maxDays }, context) => {
+    if (minDays === "" && maxDays === "") return null;
+    if (minDays === "" || maxDays === "" || Number(minDays) > Number(maxDays)) {
+      context.addIssue({
+        code: "custom",
+        message: "Enter both minimum and maximum days, minimum first.",
+      });
+      return z.NEVER;
+    }
+    return { minDays: Number(minDays), maxDays: Number(maxDays) };
+  });
+
 const deliveryTariffFormSchema = z
   .strictObject({
     geographyVersion: z.string().min(1),
@@ -65,6 +88,11 @@ const deliveryTariffFormSchema = z
       insideDhakaBdt: feeInputSchema,
       suburbanBdt: feeInputSchema,
       outsideDhakaBdt: feeInputSchema,
+    }),
+    estimates: z.strictObject({
+      insideDhaka: estimateInputSchema,
+      suburban: estimateInputSchema,
+      outsideDhaka: estimateInputSchema,
     }),
     areaRules: z.array(DeliveryAreaRuleSchema),
     reason: z.string().trim().min(3, "Add a reason for this tariff.").max(500),
@@ -327,6 +355,52 @@ export function DeliveryTariffManager() {
 
           <div className="grid gap-4">
             <div>
+              <h2 className="font-semibold">Estimated delivery time</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Days from order confirmation, shown on the delivery page,
+                product pages and feeds. Leave a zone blank until its timeframe
+                is confirmed — blank zones are not published.
+              </p>
+            </div>
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              <EstimateFields
+                id="delivery-estimate-inside-dhaka"
+                label="Inside Dhaka"
+                minRegister={register("estimates.insideDhaka.minDays")}
+                maxRegister={register("estimates.insideDhaka.maxDays")}
+                error={
+                  errors.estimates?.insideDhaka?.root?.message ??
+                  errors.estimates?.insideDhaka?.minDays?.message ??
+                  errors.estimates?.insideDhaka?.maxDays?.message
+                }
+              />
+              <EstimateFields
+                id="delivery-estimate-suburban"
+                label="Suburban"
+                minRegister={register("estimates.suburban.minDays")}
+                maxRegister={register("estimates.suburban.maxDays")}
+                error={
+                  errors.estimates?.suburban?.root?.message ??
+                  errors.estimates?.suburban?.minDays?.message ??
+                  errors.estimates?.suburban?.maxDays?.message
+                }
+              />
+              <EstimateFields
+                id="delivery-estimate-outside-dhaka"
+                label="Outside Dhaka"
+                minRegister={register("estimates.outsideDhaka.minDays")}
+                maxRegister={register("estimates.outsideDhaka.maxDays")}
+                error={
+                  errors.estimates?.outsideDhaka?.root?.message ??
+                  errors.estimates?.outsideDhaka?.minDays?.message ??
+                  errors.estimates?.outsideDhaka?.maxDays?.message
+                }
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-4">
+            <div>
               <h2 className="font-semibold">Delivery areas</h2>
               <p className="mt-1 text-sm text-muted-foreground">
                 A district rule sets its default; an upazila rule overrides it.
@@ -525,6 +599,56 @@ function FeeField({
   );
 }
 
+function EstimateFields({
+  id,
+  label,
+  minRegister,
+  maxRegister,
+  error,
+}: {
+  id: string;
+  label: string;
+  minRegister: UseFormRegisterReturn;
+  maxRegister: UseFormRegisterReturn;
+  error?: string;
+}) {
+  return (
+    <fieldset className="grid gap-2">
+      <legend className="text-sm font-medium">{label} (days)</legend>
+      <div className="grid grid-cols-2 gap-2">
+        <Field>
+          <FieldLabel htmlFor={`${id}-min`}>Minimum</FieldLabel>
+          <Input
+            id={`${id}-min`}
+            type="number"
+            min={0}
+            max={30}
+            step={1}
+            inputMode="numeric"
+            aria-invalid={Boolean(error)}
+            {...minRegister}
+          />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor={`${id}-max`}>Maximum</FieldLabel>
+          <Input
+            id={`${id}-max`}
+            type="number"
+            min={0}
+            max={30}
+            step={1}
+            inputMode="numeric"
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? `${id}-error` : undefined}
+            {...maxRegister}
+          />
+        </Field>
+      </div>
+      {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
+    </fieldset>
+  );
+}
+
 function PickerField({
   id,
   label,
@@ -574,6 +698,11 @@ function emptyDraft(geographyVersion = ""): DeliveryTariffDraft {
       suburbanBdt: "",
       outsideDhakaBdt: "",
     },
+    estimates: {
+      insideDhaka: { minDays: "", maxDays: "" },
+      suburban: { minDays: "", maxDays: "" },
+      outsideDhaka: { minDays: "", maxDays: "" },
+    },
     areaRules: [],
     reason: "",
   };
@@ -594,9 +723,23 @@ function toDraft(
       suburbanBdt: String(plan.fees.suburbanBdt),
       outsideDhakaBdt: String(plan.fees.outsideDhakaBdt),
     },
+    estimates: {
+      insideDhaka: estimateDraft(plan.estimates.insideDhaka),
+      suburban: estimateDraft(plan.estimates.suburban),
+      outsideDhaka: estimateDraft(plan.estimates.outsideDhaka),
+    },
     areaRules: plan.areaRules,
     reason: "",
   };
+}
+
+function estimateDraft(estimate: { minDays: number; maxDays: number } | null): {
+  minDays: string;
+  maxDays: string;
+} {
+  return estimate
+    ? { minDays: String(estimate.minDays), maxDays: String(estimate.maxDays) }
+    : { minDays: "", maxDays: "" };
 }
 
 function formatAreaName(

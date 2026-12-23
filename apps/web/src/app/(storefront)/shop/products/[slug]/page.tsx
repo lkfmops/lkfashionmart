@@ -8,12 +8,15 @@ import { ProductDescription } from "@/features/catalog/product-description";
 import { getPublishedProduct } from "@/features/catalog/catalog-queries";
 import { getStorefrontMetadataDefaults } from "@/features/storefront/storefront-metadata";
 import { getPublicStorefrontSettings } from "@/features/storefront/storefront-settings";
+import { getPublicDeliveryTariff } from "@/features/delivery/public-delivery";
+import type { PublicDeliveryTariff } from "@lkfashionmart/contracts";
 import type { CatalogProductDetail } from "@lkfashionmart/contracts/product-details";
 import { productDescriptionText } from "@lkfashionmart/contracts/product-description";
 import {
   breadcrumbJsonLd,
   merchantReturnPolicyJsonLd,
   offerSellerJsonLd,
+  shippingDetailsJsonLd,
   productBrandJsonLd,
   productSeo,
 } from "@/features/storefront/brand-info";
@@ -174,9 +177,10 @@ export default async function ProductPage({
   searchParams: Promise<ProductPageSearchParams>;
 }) {
   const [{ slug }, query] = await Promise.all([params, searchParams]);
-  const [result, storefrontSettings] = await Promise.all([
+  const [result, storefrontSettings, deliveryTariff] = await Promise.all([
     getPublishedProduct(slug),
     getPublicStorefrontSettings(),
+    getPublicDeliveryTariff(),
   ]);
 
   if ("kind" in result && result.kind === "not-found") notFound();
@@ -211,6 +215,7 @@ export default async function ProductPage({
     product,
     origin,
     storefrontSettings.siteName,
+    deliveryTariff,
   );
   const productUrl = new URL(
     `/shop/products/${product.slug}`,
@@ -415,6 +420,7 @@ function createProductGroupJsonLd(
   product: CatalogProductDetail,
   origin: string,
   siteName: string,
+  deliveryTariff: PublicDeliveryTariff,
 ) {
   const canonicalUrl = new URL(
     `/shop/products/${product.slug}`,
@@ -433,18 +439,20 @@ function createProductGroupJsonLd(
   ];
 
   const productImages = imageJsonLd(product.images, origin);
-  // Brand on every product/variant, seller, new condition, COD payment
-  // and the complete published return policy. No shippingDetails and no
-  // review/aggregateRating: no delivery rate/timeframe is confirmed and
-  // there are no genuine reviews to mark up, so none are invented.
+  // Brand on every product/variant, seller, new condition, COD payment,
+  // the complete published return policy and shippingDetails from the
+  // active admin tariff. No review/aggregateRating: there are no genuine
+  // reviews to mark up, so none are invented.
   const brand = productBrandJsonLd(siteName);
   const category = product.category?.name;
   const material = product.fabricComposition?.trim() || undefined;
+  const shippingDetails = shippingDetailsJsonLd(deliveryTariff);
   const offerExtras = {
     seller: offerSellerJsonLd(origin, siteName),
     itemCondition: "https://schema.org/NewCondition",
     acceptedPaymentMethod: "Cash on delivery",
     hasMerchantReturnPolicy: merchantReturnPolicyJsonLd(origin),
+    ...(shippingDetails ? { shippingDetails } : {}),
   };
   if (product.productType === "combo" && product.combo) {
     return {
