@@ -112,13 +112,16 @@ test("about and contact pages publish the public phone, address and hours", asyn
   ).toHaveAttribute("href", "/contact");
 });
 
-test("sitemap lists the shop, about and contact pages", async ({ page }) => {
+test("sitemap lists the shop, about, contact and delivery pages", async ({
+  page,
+}) => {
   const response = await page.request.get("/sitemap.xml");
   expect(response.status()).toBe(200);
   const body = await response.text();
   expect(body).toContain("/shop</loc>");
   expect(body).toContain("/about</loc>");
   expect(body).toContain("/contact</loc>");
+  expect(body).toContain("/delivery</loc>");
   // Product entries carry image sitemap entries for Google Images.
   expect(body).toContain("<image:image>");
   expect(body).toContain("<image:loc>");
@@ -146,7 +149,7 @@ test("category pages publish visible copy, FAQ schema and internal links", async
   );
   expect(answers.join(" ")).toContain("cash on delivery");
   expect(answers.join(" ")).toContain("3 days");
-  // No unconfirmed delivery charge or timeframe is claimed.
+  // Category FAQ stays generic; confirmed rates live on /delivery.
   expect(answers.join(" ")).not.toMatch(/৳|BDT \d|\d+-\d+ days/);
 
   const guide = page.getByRole("navigation", {
@@ -164,7 +167,7 @@ test("category pages publish visible copy, FAQ schema and internal links", async
   );
 });
 
-test("product schema carries brand, seller and the published return window", async ({
+test("product schema carries brand, seller, return window and BD shipping", async ({
   page,
 }) => {
   await page.goto("/shop/products/media-e2e-fixture");
@@ -218,9 +221,53 @@ test("product schema carries brand, seller and the published return window", asy
       "https://schema.org/ReturnByMail",
     );
     expect(offer.itemCondition).toBe("https://schema.org/NewCondition");
-    // No invented delivery rate/timeframe or fake reviews.
-    expect(offer.shippingDetails).toBeUndefined();
+    // Shipping from the admin tariff fixture: inside/outside Dhaka only,
+    // suburban has no confirmed estimate so it is not published.
+    expect(offer.shippingDetails).toHaveLength(2);
+    expect(offer.shippingDetails[0].shippingRate).toEqual({
+      "@type": "MonetaryAmount",
+      value: 80,
+      currency: "BDT",
+    });
+    expect(offer.shippingDetails[0].shippingDestination).toEqual({
+      "@type": "DefinedRegion",
+      addressCountry: "BD",
+    });
+    expect(offer.shippingDetails[0].deliveryTime.transitTime).toMatchObject({
+      minValue: 1,
+      maxValue: 2,
+      unitCode: "DAY",
+    });
+    expect(offer.shippingDetails[1].shippingRate.value).toBe(120);
+    expect(offer.shippingDetails[1].deliveryTime.transitTime).toMatchObject({
+      minValue: 2,
+      maxValue: 3,
+      unitCode: "DAY",
+    });
+    // No fake reviews.
+
     expect(product?.review).toBeUndefined();
     expect(product?.aggregateRating).toBeUndefined();
   }
+});
+
+test("delivery page publishes admin tariff rates and estimates", async ({
+  page,
+}) => {
+  await page.goto("/delivery");
+  await expect(
+    page.getByRole("heading", { name: "Delivery", level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByText(/Inside Dhaka: ৳80/)).toBeVisible();
+  await expect(page.getByText(/estimated 1–2 days/)).toBeVisible();
+  await expect(page.getByText(/Outside Dhaka: ৳120/)).toBeVisible();
+  await expect(page.getByText(/estimated 2–3 days/)).toBeVisible();
+  await expect(page.getByText(/cash on delivery/i).first()).toBeVisible();
+
+  const breadcrumb = (await jsonLdBlocks(page)).find(
+    (block) => block["@type"] === "BreadcrumbList",
+  );
+  expect(
+    breadcrumb?.itemListElement?.map((item: { name: string }) => item.name),
+  ).toEqual(["Home", "Delivery"]);
 });

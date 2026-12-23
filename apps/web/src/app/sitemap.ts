@@ -16,6 +16,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: new URL("/shop/new", origin).toString() },
     { url: new URL("/about", origin).toString() },
     { url: new URL("/contact", origin).toString() },
+    { url: new URL("/delivery", origin).toString() },
     ...legalPages.map(({ href }) => ({
       url: new URL(href, origin).toString(),
     })),

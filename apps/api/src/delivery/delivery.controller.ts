@@ -9,13 +9,29 @@ import {
   UsePipes,
 } from "@nestjs/common";
 import { ApiCookieAuth } from "@nestjs/swagger";
-import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
+import {
+  AllowAnonymous,
+  Session,
+  type UserSession,
+} from "@thallesp/nestjs-better-auth";
 import {
   DeliveryTariffUpdateSchema,
   type DeliveryTariffUpdate,
 } from "@lkfashionmart/contracts";
 import { CookieMutationGuard } from "../platform/authorization/cookie-mutation.guard.js";
 import { DeliveryService } from "./delivery.service.js";
+
+@Controller("delivery")
+export class DeliveryPublicController {
+  constructor(private readonly delivery: DeliveryService) {}
+
+  @Get()
+  @AllowAnonymous()
+  @Header("Cache-Control", "no-store")
+  getPublicTariff() {
+    return this.delivery.getPublicTariff();
+  }
+}
 
 @Controller("delivery/manage")
 @ApiCookieAuth()

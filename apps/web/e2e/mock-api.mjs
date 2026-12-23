@@ -897,6 +897,24 @@ const server = createServer(async (request, response) => {
     send(response, 200, { status: "ok", database: "ok", redis: "ok" });
     return;
   }
+  if (url.pathname === "/api/v1/delivery" && method === "GET") {
+    send(response, 200, {
+      zones: [
+        {
+          zone: "inside_dhaka",
+          feeBdt: 80,
+          estimate: { minDays: 1, maxDays: 2 },
+        },
+        { zone: "suburban", feeBdt: 100, estimate: null },
+        {
+          zone: "outside_dhaka",
+          feeBdt: 120,
+          estimate: { minDays: 2, maxDays: 3 },
+        },
+      ],
+    });
+    return;
+  }
   if (url.pathname === "/api/v1/storefront/settings" && method === "GET") {
     send(response, 200, publicStorefrontSettings);
     return;

@@ -12,6 +12,7 @@ export const PUBLIC_DATA_REVALIDATE_SECONDS = 60;
 
 export const STOREFRONT_SETTINGS_CACHE_TAG = "storefront-settings";
 export const CATALOG_CACHE_TAG = "catalog";
+export const DELIVERY_CACHE_TAG = "delivery-tariff";
 export function catalogProductCacheTag(slug: string): string {
   return `catalog-product-${slug}`;
 }

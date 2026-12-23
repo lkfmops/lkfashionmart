@@ -10,6 +10,8 @@ import type {
   DeliveryTariffManagement,
   DeliveryTariffPlan,
   DeliveryTariffUpdate,
+  DeliveryZoneEstimates,
+  PublicDeliveryTariff,
   DeliveryZone,
 } from "@lkfashionmart/contracts";
 import { and, asc, eq, gt, inArray, isNull, lte, or } from "drizzle-orm";
@@ -192,6 +194,42 @@ export class DeliveryService {
     };
   }
 
+  /**
+   * Customer-facing rates/estimates from the same active tariff checkout
+   * quotes use, so /delivery, product schema and feeds cannot drift from
+   * admin. District pricing has no zone summary, so it publishes none.
+   */
+  async getPublicTariff(): Promise<PublicDeliveryTariff> {
+    const active = await this.database.db
+      .select()
+      .from(deliveryTariff)
+      .where(activeTariffCondition(bangladeshBusinessDate()))
+      .limit(2);
+    if (active.length !== 1) throw tariffUnavailable();
+    const tariff = active[0]!;
+    if (!hasZoneFees(tariff)) return { zones: [] };
+    const estimates = estimatesFor(tariff);
+    return {
+      zones: [
+        {
+          zone: "inside_dhaka",
+          feeBdt: tariff.insideDhakaFeeBdt,
+          estimate: estimates.insideDhaka,
+        },
+        {
+          zone: "suburban",
+          feeBdt: tariff.suburbanFeeBdt,
+          estimate: estimates.suburban,
+        },
+        {
+          zone: "outside_dhaka",
+          feeBdt: tariff.outsideDhakaFeeBdt,
+          estimate: estimates.outsideDhaka,
+        },
+      ],
+    };
+  }
+
   async getManagementSettings(
     actor: AccessPrincipal,
   ): Promise<DeliveryTariffManagement> {
@@ -213,9 +251,15 @@ export class DeliveryService {
           ? {
               pricingModel: "zones",
               fees: plan.fees,
+              estimates: plan.estimates,
               areaRules: plan.areaRules,
             }
-          : { pricingModel: "district", fees: null, areaRules: [] },
+          : {
+              pricingModel: "district",
+              fees: null,
+              estimates: null,
+              areaRules: [],
+            },
       geographyVersion,
     };
   }
@@ -289,6 +333,12 @@ export class DeliveryService {
         insideDhakaFeeBdt: input.fees.insideDhakaBdt,
         suburbanFeeBdt: input.fees.suburbanBdt,
         outsideDhakaFeeBdt: input.fees.outsideDhakaBdt,
+        insideDhakaMinDays: input.estimates.insideDhaka?.minDays ?? null,
+        insideDhakaMaxDays: input.estimates.insideDhaka?.maxDays ?? null,
+        suburbanMinDays: input.estimates.suburban?.minDays ?? null,
+        suburbanMaxDays: input.estimates.suburban?.maxDays ?? null,
+        outsideDhakaMinDays: input.estimates.outsideDhaka?.minDays ?? null,
+        outsideDhakaMaxDays: input.estimates.outsideDhaka?.maxDays ?? null,
       };
       if (current.version === version) {
         await transaction
@@ -336,6 +386,7 @@ export class DeliveryService {
             geographyVersion: input.geographyVersion,
             pricingModel: "zones",
             fees: input.fees,
+            estimates: input.estimates,
             areaRules: input.areaRules,
           },
         },
@@ -422,6 +473,7 @@ export class DeliveryService {
         geographyVersion: null,
         pricingModel: "district",
         fees: null,
+        estimates: null,
         areaRules: [],
       };
     }
@@ -451,6 +503,7 @@ export class DeliveryService {
         suburbanBdt: tariff.suburbanFeeBdt!,
         outsideDhakaBdt: tariff.outsideDhakaFeeBdt!,
       },
+      estimates: estimatesFor(tariff),
       areaRules: areaRules.map((rule) => ({
         locationId: rule.locationId,
         level: rule.level as "district" | "upazila",
@@ -480,6 +533,19 @@ function hasZoneFees(tariff: TariffRow): tariff is TariffRow & {
     tariff.suburbanFeeBdt !== null &&
     tariff.outsideDhakaFeeBdt !== null
   );
+}
+
+function estimatesFor(tariff: TariffRow): DeliveryZoneEstimates {
+  const estimate = (minDays: number | null, maxDays: number | null) =>
+    minDays === null || maxDays === null ? null : { minDays, maxDays };
+  return {
+    insideDhaka: estimate(tariff.insideDhakaMinDays, tariff.insideDhakaMaxDays),
+    suburban: estimate(tariff.suburbanMinDays, tariff.suburbanMaxDays),
+    outsideDhaka: estimate(
+      tariff.outsideDhakaMinDays,
+      tariff.outsideDhakaMaxDays,
+    ),
+  };
 }
 
 function feeForZone(tariff: TariffRow, zone: DeliveryZone): number {

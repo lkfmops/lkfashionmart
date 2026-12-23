@@ -3,7 +3,10 @@ import { AuditModule } from "../platform/audit/audit.module.js";
 import { DatabaseModule } from "../platform/database/database.module.js";
 import { PlatformAuthorizationModule } from "../platform/authorization/authorization.module.js";
 import { GeographyModule } from "../geography/geography.module.js";
-import { DeliveryController } from "./delivery.controller.js";
+import {
+  DeliveryController,
+  DeliveryPublicController,
+} from "./delivery.controller.js";
 import { DeliveryPolicy } from "./delivery.policy.js";
 import { DeliveryService } from "./delivery.service.js";
 
@@ -14,7 +17,7 @@ import { DeliveryService } from "./delivery.service.js";
     PlatformAuthorizationModule,
     GeographyModule,
   ],
-  controllers: [DeliveryController],
+  controllers: [DeliveryPublicController, DeliveryController],
   providers: [DeliveryService, DeliveryPolicy],
   exports: [DeliveryService],
 })
