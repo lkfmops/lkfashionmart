@@ -4,13 +4,13 @@ Admin catalog + storefront settings + delivery tariff (server DB) are the
 only inputs. Everything customer/channel-facing derives from them; no
 product, price, category, FAQ, delivery or brand value is hardcoded.
 
-| Surface | Derived from | Sync |
-| --- | --- | --- |
-| Storefront, PDP meta/schema, sitemap, robots | Catalog + settings + tariff | 60s revalidate + cache tags |
-| Google Merchant feed + shipping | Catalog + settings + tariff zones | Scheduled fetch (daily) + automatic item updates from PDP structured data |
-| Meta / TikTok catalog feeds | Same mapped items | Scheduled fetch |
-| Feed completeness | `GET /api/v1/storefront/feeds/health.json` | Scheduled check; `ok:false` lists exclusions and unconfirmed zone estimates |
-| Delivery page + shippingDetails | Active tariff zones/estimates | Blank estimate = unpublished, never invented |
+| Surface                                      | Derived from                               | Sync                                                                        |
+| -------------------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------- |
+| Storefront, PDP meta/schema, sitemap, robots | Catalog + settings + tariff                | 60s revalidate + cache tags                                                 |
+| Google Merchant feed + shipping              | Catalog + settings + tariff zones          | Scheduled fetch (daily) + automatic item updates from PDP structured data   |
+| Meta / TikTok catalog feeds                  | Same mapped items                          | Scheduled fetch                                                             |
+| Feed completeness                            | `GET /api/v1/storefront/feeds/health.json` | Scheduled check; `ok:false` lists exclusions and unconfirmed zone estimates |
+| Delivery page + shippingDetails              | Active tariff zones/estimates              | Blank estimate = unpublished, never invented                                |
 
 ## Official-rule gates that cannot be automated yet
 
