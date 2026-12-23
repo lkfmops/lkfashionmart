@@ -781,9 +781,11 @@ export function ComboPurchase({
         </>
       )}
 
+      {/* "Add another combo" is wider than half a 320px screen: let the
+          labels wrap instead of spilling out of the buttons. */}
       <div className="grid grid-cols-2 gap-3">
         <Button
-          className="w-full"
+          className="h-auto min-h-9 w-full py-1.5 whitespace-normal"
           disabled={blocked || (!isReady && Boolean(error))}
           onClick={() => void addSelectedCombo()}
           size="lg"
@@ -798,7 +800,7 @@ export function ComboPurchase({
               : "Add to cart"}
         </Button>
         <Button
-          className="w-full"
+          className="h-auto min-h-9 w-full py-1.5 whitespace-normal"
           disabled={blocked || (!isReady && Boolean(error))}
           onClick={() => void addSelectedCombo(true)}
           size="lg"

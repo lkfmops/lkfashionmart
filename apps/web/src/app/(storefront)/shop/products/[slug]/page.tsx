@@ -180,7 +180,7 @@ export default async function ProductPage({
   ).toString();
 
   return (
-    <main className="container mx-auto flex-1 px-5 pt-6 pb-16 text-foreground sm:py-14">
+    <main className="flex-1 px-5 pt-6 pb-16 text-foreground sm:py-14">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
@@ -202,7 +202,7 @@ export default async function ProductPage({
           { name: product.name, path: `/shop/products/${product.slug}` },
         ])}
       />
-      <article className="space-y-3 sm:space-y-8 lg:space-y-10">
+      <article className="container mx-auto space-y-3 sm:space-y-8 lg:space-y-10">
         <nav
           aria-label="Breadcrumb"
           className="text-xs text-muted-foreground sm:text-sm"
@@ -240,7 +240,9 @@ export default async function ProductPage({
 
         <div
           className={`grid items-start gap-3 sm:gap-8 lg:gap-10 ${
-            product.images.length > 0 ? "lg:grid-cols-5" : ""
+            // Tablets get photo + purchase side by side; the phone sticky
+            // buy bar is gone from 640px, so one column hid the buttons.
+            product.images.length > 0 ? "md:grid-cols-2 lg:grid-cols-5" : ""
           }`}
         >
           {product.images.length > 0 && (

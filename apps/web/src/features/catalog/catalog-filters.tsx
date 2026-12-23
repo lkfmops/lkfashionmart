@@ -741,7 +741,9 @@ function CheckboxFilterGroup({
   return (
     <fieldset className="space-y-3">
       <legend className="text-sm font-semibold text-foreground">{label}</legend>
-      <div className="grid grid-cols-2 gap-2">
+      {/* Columns follow the space available (1 in the 1024px sidebar and on
+          small phones, 2-3 elsewhere) so labels like "Chocolate" never split. */}
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(7.25rem,1fr))] gap-2">
         {options.map((value, index) => {
           const inputId = `${id}-${index}`;
           return (

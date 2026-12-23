@@ -137,7 +137,7 @@ function StorefrontSearchForm({
           >
             <SelectTrigger
               aria-label="Product category"
-              className="h-full w-28 shrink-0 rounded-none !border-x !border-y-0 !border-background bg-transparent px-3 text-sm text-muted-foreground shadow-none !outline-none !ring-0 focus-visible:!border-background focus-visible:!outline-none focus-visible:!ring-0 sm:w-44"
+              className="h-full w-32 shrink-0 rounded-none !border-x !border-y-0 !border-background bg-transparent px-3 text-sm text-muted-foreground shadow-none !outline-none !ring-0 focus-visible:!border-background focus-visible:!outline-none focus-visible:!ring-0 sm:w-44"
             >
               <SelectValue placeholder="Categories" />
             </SelectTrigger>
