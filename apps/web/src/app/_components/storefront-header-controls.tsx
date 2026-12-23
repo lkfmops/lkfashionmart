@@ -3,7 +3,14 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { cn } from "cn";
-import { Menu, Phone, Search, ShoppingBag, Truck, UserRound } from "lucide-react";
+import {
+  Menu,
+  Phone,
+  Search,
+  ShoppingBag,
+  Truck,
+  UserRound,
+} from "lucide-react";
 import dynamic from "next/dynamic";
 import type {
   CatalogCategoryOption,
@@ -31,8 +38,7 @@ import { StorefrontSearchBar } from "@/features/catalog/storefront-search-bar";
 // hover/focus prefetches by mounting, click opens, and AddToCart opening
 // the sheet via context mounts it too.
 const CartSheet = dynamic(
-  () =>
-    import("@/features/cart/cart-sheet").then((mod) => mod.CartSheet),
+  () => import("@/features/cart/cart-sheet").then((mod) => mod.CartSheet),
   { ssr: false },
 );
 

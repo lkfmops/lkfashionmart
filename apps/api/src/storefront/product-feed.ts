@@ -1,8 +1,5 @@
-import {
-  CURRENCY,
-  type CatalogPrice,
-  type CatalogProductDetail,
-} from "@lkfashionmart/contracts";
+import { CURRENCY, type CatalogPrice } from "@lkfashionmart/contracts";
+import type { CatalogProductDetail } from "@lkfashionmart/contracts/product-details";
 import { productDescriptionText } from "@lkfashionmart/contracts/product-description";
 
 /**

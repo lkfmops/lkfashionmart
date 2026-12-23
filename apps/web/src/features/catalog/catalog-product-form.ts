@@ -7,9 +7,7 @@ import {
   type CatalogComboSelectionMode,
   type CatalogSizeGuideSummary,
 } from "@lkfashionmart/contracts";
-import {
-  type ProductDescriptionDocument,
-} from "@lkfashionmart/contracts/product-description";
+import { type ProductDescriptionDocument } from "@lkfashionmart/contracts/product-description";
 import {
   CatalogProductCreateSchema,
   CatalogProductUpdateSchema,

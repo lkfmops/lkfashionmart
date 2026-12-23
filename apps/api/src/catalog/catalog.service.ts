@@ -41,9 +41,7 @@ import {
   writePublishedFilterOptionsCache,
   type PublishedFilterOptionsCache,
 } from "./published-filter-cache.js";
-import {
-  MAX_LIST_OFFSET,
-} from "@lkfashionmart/contracts";
+import { MAX_LIST_OFFSET } from "@lkfashionmart/contracts";
 import {
   productDescriptionFromText,
   ProductDescriptionDocumentSchema,

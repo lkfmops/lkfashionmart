@@ -1,4 +1,4 @@
-import type { CatalogProductDetail } from "@lkfashionmart/contracts";
+import type { CatalogProductDetail } from "@lkfashionmart/contracts/product-details";
 import { mapProductFeed, type ProductFeedItem } from "./product-feed.js";
 
 // RSS 2.0 with the Google namespace, per Merchant Center's product data
@@ -41,9 +41,10 @@ function serializeItem(item: ProductFeedItem): string {
     ["g:description", item.description],
     ["g:link", item.link],
     ["g:image_link", item.imageLink],
-    ...item.additionalImageLinks.map(
-      (url): [string, string] => ["g:additional_image_link", url],
-    ),
+    ...item.additionalImageLinks.map((url): [string, string] => [
+      "g:additional_image_link",
+      url,
+    ]),
     // Google uses underscores where Meta/TikTok use spaces.
     ["g:availability", item.inStock ? "in_stock" : "out_of_stock"],
     ["g:price", item.price],

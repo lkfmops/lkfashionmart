@@ -91,7 +91,9 @@ export function truncateText(text: string, maxLength = 160): string {
   return `${(lastSpace > maxLength / 2 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
 }
 
-export function defaultSeo(settings: BrandProfile & { seoTitle: string | null }) {
+export function defaultSeo(
+  settings: BrandProfile & { seoTitle: string | null },
+) {
   const { siteName } = settings;
   return {
     title:
@@ -250,7 +252,9 @@ export function storefrontJsonLd({
   logoUrl: string;
 }) {
   const { siteName } = settings;
-  const sameAs = socialLinkEntries(settings.socialLinks).map(({ href }) => href);
+  const sameAs = socialLinkEntries(settings.socialLinks).map(
+    ({ href }) => href,
+  );
   // businessAddress is the single address source; it is emitted as the
   // street address verbatim rather than split into guessed parts.
   const address = settings.businessAddress

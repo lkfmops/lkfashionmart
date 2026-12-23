@@ -39,10 +39,15 @@ type WeekDay = (typeof WEEK_DAYS)[number];
 export function parseOpeningHoursText(
   text: string,
 ): StorefrontOpeningHours | null {
-  const lines = text.split(/\n+/).map((line) => line.trim()).filter(Boolean);
+  const lines = text
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
   const result: StorefrontOpeningHours = [];
   for (const line of lines) {
-    const match = line.match(/^(.+?)\s+([0-9]{2}:[0-9]{2})-([0-9]{2}:[0-9]{2})$/);
+    const match = line.match(
+      /^(.+?)\s+([0-9]{2}:[0-9]{2})-([0-9]{2}:[0-9]{2})$/,
+    );
     if (!match) return null;
     const days: WeekDay[] = [];
     for (const part of match[1].split(",").map((part) => part.trim())) {

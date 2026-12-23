@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type {
-  CatalogCombo,
-  CatalogProductDetail,
-} from "@lkfashionmart/contracts";
+import type { CatalogCombo } from "@lkfashionmart/contracts";
+import type { CatalogProductDetail } from "@lkfashionmart/contracts/product-details";
 import { buildMetaCatalogCsv } from "./meta-catalog-feed.js";
 
 const origin = "https://shop.example";

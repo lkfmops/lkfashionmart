@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CatalogProductDetail } from "@lkfashionmart/contracts";
+import type { CatalogProductDetail } from "@lkfashionmart/contracts/product-details";
 import { buildGoogleProductFeedXml } from "./google-product-feed.js";
 import { mapProductFeed } from "./product-feed.js";
 import { buildTikTokCatalogCsv } from "./tiktok-catalog-feed.js";

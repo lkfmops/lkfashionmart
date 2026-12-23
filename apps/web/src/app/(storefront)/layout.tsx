@@ -43,7 +43,10 @@ export default async function StorefrontLayout({
           <SiteHeader />
           {children}
           <StoreFooter />
-          <WhatsAppFloat siteName={settings.siteName} supportPhone={settings.supportPhone} />
+          <WhatsAppFloat
+            siteName={settings.siteName}
+            supportPhone={settings.supportPhone}
+          />
         </div>
       </CartProvider>
     </>

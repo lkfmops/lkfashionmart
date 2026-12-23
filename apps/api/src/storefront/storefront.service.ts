@@ -166,9 +166,7 @@ export class StorefrontSettingsService {
         ...(current.brandShortName !== nextBrandShortName
           ? ["brandShortName"]
           : []),
-        ...(current.brandTagline !== nextBrandTagline
-          ? ["brandTagline"]
-          : []),
+        ...(current.brandTagline !== nextBrandTagline ? ["brandTagline"] : []),
         ...(JSON.stringify(current.openingHours) !==
         JSON.stringify(nextOpeningHours)
           ? ["openingHours"]

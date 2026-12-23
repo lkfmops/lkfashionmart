@@ -1,9 +1,5 @@
-import type { CatalogProductDetail } from "@lkfashionmart/contracts";
-import {
-  mapProductFeed,
-  toCsv,
-  type ProductFeedItem,
-} from "./product-feed.js";
+import type { CatalogProductDetail } from "@lkfashionmart/contracts/product-details";
+import { mapProductFeed, toCsv, type ProductFeedItem } from "./product-feed.js";
 
 // Field names and value formats follow Meta's catalog reference:
 // https://developers.facebook.com/documentation/ads-commerce/catalog/reference

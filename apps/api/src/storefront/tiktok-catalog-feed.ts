@@ -1,4 +1,4 @@
-import type { CatalogProductDetail } from "@lkfashionmart/contracts";
+import type { CatalogProductDetail } from "@lkfashionmart/contracts/product-details";
 import { mapProductFeed, toCsv, type ProductFeedItem } from "./product-feed.js";
 
 // TikTok Catalog product parameters: the nine required fields are sku_id,

@@ -723,8 +723,8 @@ export function StorefrontSettingsManager({
                       />
                       <FieldDescription>
                         One line per schedule, e.g. Saturday-Thursday
-                        10:00-21:00. Days not listed show as closed. Leave
-                        blank to hide hours everywhere.
+                        10:00-21:00. Days not listed show as closed. Leave blank
+                        to hide hours everywhere.
                       </FieldDescription>
                     </Field>
 

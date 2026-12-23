@@ -8,7 +8,7 @@ import { ProductDescription } from "@/features/catalog/product-description";
 import { getPublishedProduct } from "@/features/catalog/catalog-queries";
 import { getStorefrontMetadataDefaults } from "@/features/storefront/storefront-metadata";
 import { getPublicStorefrontSettings } from "@/features/storefront/storefront-settings";
-import type { CatalogProductDetail } from "@lkfashionmart/contracts";
+import type { CatalogProductDetail } from "@lkfashionmart/contracts/product-details";
 import { productDescriptionText } from "@lkfashionmart/contracts/product-description";
 import {
   breadcrumbJsonLd,
@@ -169,7 +169,11 @@ export default async function ProductPage({
   const initialColor = singleQueryValue(query.color);
   const initialSize = singleQueryValue(query.size);
   const origin = getStorefrontOrigin();
-  const jsonLd = createProductGroupJsonLd(product, origin, storefrontSettings.siteName);
+  const jsonLd = createProductGroupJsonLd(
+    product,
+    origin,
+    storefrontSettings.siteName,
+  );
   const productUrl = new URL(
     `/shop/products/${product.slug}`,
     origin,

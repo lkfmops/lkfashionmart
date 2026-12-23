@@ -227,11 +227,11 @@ export const getPublishedProductFilterOptions = cache(
           },
         },
       );
-    if (!response.ok) return null;
+      if (!response.ok) return null;
 
-    const result = CatalogProductFilterOptionsSchema.safeParse(
-      await response.json(),
-    );
+      const result = CatalogProductFilterOptionsSchema.safeParse(
+        await response.json(),
+      );
       return result.success ? result.data : null;
     } catch {
       return null;
@@ -279,28 +279,32 @@ export const getPublishedProduct = cache(
   ): Promise<
     { product: CatalogProductDetail } | { kind: "not-found" | "unavailable" }
   > => {
-  if (!CatalogProductSlugSchema.safeParse(slug).success) {
-    return { kind: "not-found" };
-  }
+    if (!CatalogProductSlugSchema.safeParse(slug).success) {
+      return { kind: "not-found" };
+    }
 
-  try {
-    const response = await fetch(
-      `${apiBaseUrl()}${API_V1_BASE_PATH}/catalog/products/${encodeURIComponent(slug)}`,
-      {
-        next: {
-          revalidate: PUBLIC_DATA_REVALIDATE_SECONDS,
-          tags: [CATALOG_CACHE_TAG, catalogProductCacheTag(slug)],
+    try {
+      const response = await fetch(
+        `${apiBaseUrl()}${API_V1_BASE_PATH}/catalog/products/${encodeURIComponent(slug)}`,
+        {
+          next: {
+            revalidate: PUBLIC_DATA_REVALIDATE_SECONDS,
+            tags: [CATALOG_CACHE_TAG, catalogProductCacheTag(slug)],
+          },
         },
-      },
-    );
-    if (response.status === 404) return { kind: "not-found" };
-    if (!response.ok) return { kind: "unavailable" };
+      );
+      if (response.status === 404) return { kind: "not-found" };
+      if (!response.ok) return { kind: "unavailable" };
 
-    const result = CatalogProductDetailSchema.safeParse(await response.json());
-    return result.success ? { product: result.data } : { kind: "unavailable" };
-  } catch {
-    return { kind: "unavailable" };
-  }
+      const result = CatalogProductDetailSchema.safeParse(
+        await response.json(),
+      );
+      return result.success
+        ? { product: result.data }
+        : { kind: "unavailable" };
+    } catch {
+      return { kind: "unavailable" };
+    }
   },
 );
 
@@ -385,11 +389,11 @@ export const getPublicCatalogCategories = cache(
           },
         },
       );
-    if (!response.ok) return [];
+      if (!response.ok) return [];
 
-    const result = CatalogCategoryOptionsSchema.safeParse(
-      await response.json(),
-    );
+      const result = CatalogCategoryOptionsSchema.safeParse(
+        await response.json(),
+      );
       return result.success ? result.data.categories : [];
     } catch {
       return [];

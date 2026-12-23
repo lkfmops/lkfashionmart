@@ -8,9 +8,7 @@ import {
   MAX_CATALOG_PRODUCT_MEDIA,
   type CatalogMedia,
 } from "@lkfashionmart/contracts";
-import {
-  type CatalogManagedProductDetail,
-} from "@lkfashionmart/contracts/product-details";
+import { type CatalogManagedProductDetail } from "@lkfashionmart/contracts/product-details";
 import Image from "next/image";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
