@@ -1,0 +1,6 @@
+ALTER TABLE "storefront"."configuration" ADD COLUMN "brand_short_name" text;--> statement-breakpoint
+ALTER TABLE "storefront"."configuration" ADD COLUMN "brand_tagline" text;--> statement-breakpoint
+ALTER TABLE "storefront"."configuration" ADD COLUMN "opening_hours" jsonb DEFAULT '[]'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "storefront"."configuration" ADD CONSTRAINT "configuration_brand_short_name_check" CHECK ("storefront"."configuration"."brand_short_name" is null or ("storefront"."configuration"."brand_short_name" = btrim("storefront"."configuration"."brand_short_name") and length("storefront"."configuration"."brand_short_name") between 1 and 80));--> statement-breakpoint
+ALTER TABLE "storefront"."configuration" ADD CONSTRAINT "configuration_brand_tagline_check" CHECK ("storefront"."configuration"."brand_tagline" is null or ("storefront"."configuration"."brand_tagline" = btrim("storefront"."configuration"."brand_tagline") and length("storefront"."configuration"."brand_tagline") between 1 and 160));--> statement-breakpoint
+ALTER TABLE "storefront"."configuration" ADD CONSTRAINT "configuration_opening_hours_check" CHECK (jsonb_typeof("storefront"."configuration"."opening_hours") = 'array');

@@ -5,11 +5,7 @@ import {
   type PublicStorefrontBanner,
   type PublicStorefrontSettings,
 } from "@lkfashionmart/contracts";
-import {
-  DEFAULT_SEO_DESCRIPTION,
-  DEFAULT_SEO_KEYWORDS,
-  DEFAULT_SEO_TITLE,
-} from "./brand-info";
+import { defaultSeo } from "./brand-info";
 import { getPublicStorefrontBanners } from "./storefront-banners";
 import { getPublicStorefrontSettings } from "./storefront-settings";
 
@@ -66,12 +62,10 @@ export async function getStorefrontMetadataDefaults() {
     getPublicStorefrontSettings(),
     getPublicStorefrontBanners(STOREFRONT_BANNER_PLACEMENT_HOME_HERO),
   ]);
-  // Admin SEO fields win when set; otherwise the keyword defaults carry
-  // the Bangladesh clothing + cash-on-delivery positioning instead of a
-  // generic "Products" title.
-  const title = settings.seoTitle ?? DEFAULT_SEO_TITLE;
-  const description = settings.seoDescription ?? DEFAULT_SEO_DESCRIPTION;
-  const keywords = DEFAULT_SEO_KEYWORDS;
+  // Admin SEO fields win when set; otherwise defaults are generated from
+  // the settings site name (Bangladesh + cash-on-delivery positioning),
+  // never from hardcoded brand copy.
+  const { title, description, keywords } = defaultSeo(settings);
   const image = getStorefrontShareImage(settings, heroBanners?.banners[0]);
 
   return { settings, title, description, keywords, image };

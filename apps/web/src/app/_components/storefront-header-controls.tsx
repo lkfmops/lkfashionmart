@@ -3,7 +3,8 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { cn } from "cn";
-import { Menu, Phone, Search, Truck, UserRound } from "lucide-react";
+import { Menu, Phone, Search, ShoppingBag, Truck, UserRound } from "lucide-react";
+import dynamic from "next/dynamic";
 import type {
   CatalogCategoryOption,
   PublicStorefrontSettings,
@@ -20,8 +21,61 @@ import {
 } from "@/components/ui/sheet";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CartSheet } from "@/features/cart/cart-sheet";
+import { useCartSheet, useCartStore } from "@/features/cart/cart-provider";
 import { StorefrontSearchBar } from "@/features/catalog/storefront-search-bar";
+
+// The cart sheet (line items, quantity controls, quote links) is only
+// needed once a shopper shows cart intent, so its chunk — and the cart
+// fetch its mount effect triggers — stays out of every storefront page's
+// initial load. The header keeps a same-size trigger (no layout shift);
+// hover/focus prefetches by mounting, click opens, and AddToCart opening
+// the sheet via context mounts it too.
+const CartSheet = dynamic(
+  () =>
+    import("@/features/cart/cart-sheet").then((mod) => mod.CartSheet),
+  { ssr: false },
+);
+
+function CartTrigger() {
+  const { open, setOpen } = useCartSheet();
+  const cart = useCartStore((state) => state.cart);
+  const [mounted, setMounted] = useState(false);
+  const totalQuantity =
+    cart.lines.reduce((total, line) => total + line.quantity, 0) +
+    cart.combos.reduce((total, combo) => total + combo.quantity, 0);
+
+  useEffect(() => {
+    if (open) setMounted(true);
+  }, [open]);
+
+  return (
+    <>
+      <button
+        aria-haspopup="dialog"
+        aria-label={`Open cart, ${totalQuantity} ${totalQuantity === 1 ? "item" : "items"}`}
+        className="relative inline-flex size-11 items-center justify-center rounded-lg text-foreground outline-none hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
+        onClick={() => {
+          setMounted(true);
+          setOpen(true);
+        }}
+        onFocus={() => setMounted(true)}
+        onPointerEnter={() => setMounted(true)}
+        type="button"
+      >
+        <ShoppingBag aria-hidden="true" className="size-7" />
+        {totalQuantity > 0 && (
+          <span
+            aria-hidden="true"
+            className="absolute top-0.5 right-0.5 inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-xs leading-4 text-primary-foreground"
+          >
+            {totalQuantity}
+          </span>
+        )}
+      </button>
+      {mounted ? <CartSheet showTrigger={false} /> : null}
+    </>
+  );
+}
 
 type StorefrontHeaderControlsProps = {
   categories: CatalogCategoryOption[];
@@ -162,7 +216,7 @@ export function StorefrontHeaderControls({
         >
           <UserRound aria-hidden="true" className="size-7" />
         </Link>
-        <CartSheet />
+        <CartTrigger />
       </div>
 
       <div

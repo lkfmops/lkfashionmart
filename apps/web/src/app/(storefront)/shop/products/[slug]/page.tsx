@@ -8,15 +8,14 @@ import { ProductDescription } from "@/features/catalog/product-description";
 import { getPublishedProduct } from "@/features/catalog/catalog-queries";
 import { getStorefrontMetadataDefaults } from "@/features/storefront/storefront-metadata";
 import { getPublicStorefrontSettings } from "@/features/storefront/storefront-settings";
-import {
-  productDescriptionText,
-  type CatalogProductDetail,
-} from "@lkfashionmart/contracts";
+import type { CatalogProductDetail } from "@lkfashionmart/contracts";
+import { productDescriptionText } from "@lkfashionmart/contracts/product-description";
 import {
   breadcrumbJsonLd,
   merchantReturnPolicyJsonLd,
   offerSellerJsonLd,
   productBrandJsonLd,
+  productSeo,
 } from "@/features/storefront/brand-info";
 import { JsonLd } from "@/features/storefront/structured-data";
 import { getStorefrontOrigin } from "@/lib/storefront-origin";
@@ -50,7 +49,25 @@ export async function generateMetadata({
     };
   }
 
-  const description = plainDescription(result.product) || defaults.description;
+  const product = result.product;
+  // Live selling price only (combo price, else lowest variant price);
+  // compare-at prices are never used in metadata.
+  const variantPrices = product.variants.map(
+    (variant) => variant.price.amountBdt,
+  );
+  const priceBdt =
+    product.combo?.price.amountBdt ??
+    product.price?.amountBdt ??
+    (variantPrices.length > 0 ? Math.min(...variantPrices) : null);
+  const seo = productSeo({
+    name: product.name,
+    priceBdt,
+    priceVaries: new Set(variantPrices).size > 1 && !product.combo,
+    description: plainDescription(product),
+    categoryName: product.category?.name,
+    siteName: defaults.settings.siteName,
+  });
+  const { title, description, keywords } = seo;
   // Every gallery image, not just the lead, so image search and social
   // crawlers can discover the full set from the product page itself.
   const productImages = [
@@ -73,20 +90,33 @@ export async function generateMetadata({
   const canonical = `/shop/products/${result.product.slug}`;
 
   return {
-    title: result.product.name,
+    title: { absolute: title },
     description,
+    keywords,
     alternates: { canonical },
     openGraph: {
-      title: result.product.name,
+      title,
       description,
       siteName: defaults.settings.siteName,
       url: canonical,
-      type: "website",
+      // OG product type with live price/availability (BDT, from catalog).
+      type: "product",
       images,
     },
+    ...(priceBdt !== null
+      ? {
+          other: {
+            "product:price:amount": String(priceBdt),
+            "product:price:currency": "BDT",
+            "product:availability": product.inStock
+              ? "in stock"
+              : "out of stock",
+          },
+        }
+      : {}),
     twitter: {
       card: "summary_large_image",
-      title: result.product.name,
+      title,
       description,
       images: images.map(({ url, width, height, alt }) => ({
         url,
@@ -139,7 +169,7 @@ export default async function ProductPage({
   const initialColor = singleQueryValue(query.color);
   const initialSize = singleQueryValue(query.size);
   const origin = getStorefrontOrigin();
-  const jsonLd = createProductGroupJsonLd(product, origin);
+  const jsonLd = createProductGroupJsonLd(product, origin, storefrontSettings.siteName);
   const productUrl = new URL(
     `/shop/products/${product.slug}`,
     origin,
@@ -340,6 +370,7 @@ export default async function ProductPage({
 function createProductGroupJsonLd(
   product: CatalogProductDetail,
   origin: string,
+  siteName: string,
 ) {
   const canonicalUrl = new URL(
     `/shop/products/${product.slug}`,
@@ -361,10 +392,10 @@ function createProductGroupJsonLd(
   // Brand, seller, cash-on-delivery payment and the published 3-day
   // return window. No shippingDetails: no delivery charge or timeframe
   // is confirmed, so none is claimed in structured data.
-  const brand = productBrandJsonLd();
+  const brand = productBrandJsonLd(siteName);
   const category = product.category?.name;
   const offerExtras = {
-    seller: offerSellerJsonLd(origin),
+    seller: offerSellerJsonLd(origin, siteName),
     acceptedPaymentMethod: "Cash on delivery",
     hasMerchantReturnPolicy: merchantReturnPolicyJsonLd(origin),
   };

@@ -10,16 +10,12 @@ import { AuthorizationService } from "@nestjs/authorization";
 import type {
   CatalogProductDetailImage,
   CatalogProduct,
-  CatalogProductCreateInput,
-  CatalogProductDetail,
-  CatalogManagedProductDetail,
   CatalogProductListQuery,
   CatalogProductPage,
   CatalogProductFilterOptions,
   CatalogPublishedProductListQuery,
   CatalogPublishedProductPage,
   CatalogPublishedProductSort,
-  CatalogProductUpdateInput,
   CatalogProductVariantInput,
   CatalogCategoryReference,
   CatalogPrice,
@@ -35,14 +31,9 @@ import {
   CatalogProductIdSchema,
   getComboRegularPrice,
   summarizeCatalogCombo,
-  CatalogProductUpdateSchema,
   CatalogMediaDerivativesSchema,
   MAX_CATALOG_PRODUCT_MEDIA,
   CURRENCY,
-  productDescriptionFromText,
-  ProductDescriptionDocumentSchema,
-  productDescriptionText,
-  type ProductDescriptionDocument,
 } from "@lkfashionmart/contracts";
 import {
   invalidatePublishedFilterOptionsCache,
@@ -50,7 +41,22 @@ import {
   writePublishedFilterOptionsCache,
   type PublishedFilterOptionsCache,
 } from "./published-filter-cache.js";
-import { MAX_LIST_OFFSET } from "@lkfashionmart/contracts";
+import {
+  MAX_LIST_OFFSET,
+} from "@lkfashionmart/contracts";
+import {
+  productDescriptionFromText,
+  ProductDescriptionDocumentSchema,
+  productDescriptionText,
+  type ProductDescriptionDocument,
+} from "@lkfashionmart/contracts/product-description";
+import {
+  CatalogProductUpdateSchema,
+  type CatalogProductCreateInput,
+  type CatalogProductDetail,
+  type CatalogManagedProductDetail,
+  type CatalogProductUpdateInput,
+} from "@lkfashionmart/contracts/product-details";
 import {
   and,
   asc,

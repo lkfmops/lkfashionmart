@@ -1,27 +1,25 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
-  BRAND_NAME,
-  BRAND_TAGLINE,
-  PUBLIC_PHONE_DISPLAY,
-  PUBLIC_PHONE_E164,
-  SHOWROOM_ADDRESS_LINES,
-  SHOWROOM_HOURS_LINES,
+  addressLines,
+  openingHoursLines,
+  phoneDisplay,
 } from "@/features/storefront/brand-info";
 import { InfoPage, InfoSection } from "@/features/storefront/info-page";
 import { getStorefrontMetadataDefaults } from "@/features/storefront/storefront-metadata";
+import { getPublicStorefrontSettings } from "@/features/storefront/storefront-settings";
 
+// Trust page: every brand fact below is read from storefront settings.
 export async function generateMetadata(): Promise<Metadata> {
   const { settings, image } = await getStorefrontMetadataDefaults();
-  const title = `About ${BRAND_NAME} | Clothing Store in Narayanganj, Bangladesh`;
-  const description = `${BRAND_NAME} (${BRAND_TAGLINE}) sells everyday clothing and seasonal essentials online in Bangladesh with cash on delivery, and from our showroom in Bhuighar, Narayanganj.`;
+  const title = `About ${settings.siteName} | Clothing Store in Bangladesh`;
+  const description = `${settings.siteName}${settings.brandTagline ? ` (${settings.brandTagline})` : ""} sells everyday clothing and seasonal essentials online in Bangladesh with cash on delivery${settings.businessAddress ? `, and from our showroom at ${settings.businessAddress}` : ""}.`;
 
   return {
     title: { absolute: title },
     description,
     keywords: [
-      `about ${BRAND_NAME}`,
-      "clothing store Narayanganj",
+      `about ${settings.siteName}`,
       "clothing online Bangladesh",
       "cash on delivery",
     ],
@@ -43,14 +41,20 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default function AboutPage() {
+export default async function AboutPage() {
+  const settings = await getPublicStorefrontSettings();
+  const phone = phoneDisplay(settings.supportPhone);
+  const address = addressLines(settings.businessAddress);
+  const hours = openingHoursLines(settings.openingHours);
+
   return (
     <InfoPage
       intro={
         <p>
-          {BRAND_TAGLINE}. {BRAND_NAME} is a clothing store in Bhuighar,
-          Narayanganj, selling everyday fashion and seasonal essentials online
-          across Bangladesh and from our showroom.
+          {settings.brandTagline ? `${settings.brandTagline}. ` : ""}
+          {settings.siteName} sells everyday fashion and seasonal essentials
+          online across Bangladesh
+          {address.length > 0 ? " and from our showroom" : ""}.
         </p>
       }
       path="/about"
@@ -58,41 +62,50 @@ export default function AboutPage() {
     >
       <InfoSection title="What we sell">
         <p>
-          Our catalogue covers jackets, sweatshirts, T-shirts, trousers, combo
-          offers and kids sets. You can browse the current range, sizes, colours
-          and prices in the <Link href="/shop">shop</Link>, and see the latest
-          pieces under <Link href="/shop/new">new arrivals</Link>.
+          Browse the current range, sizes, colours and prices in the{" "}
+          <Link href="/shop">shop</Link>, and see the latest pieces under{" "}
+          <Link href="/shop/new">new arrivals</Link>.
         </p>
       </InfoSection>
 
       <InfoSection title="How to order">
         <p>
-          Order on this website and pay cash on delivery. If you need help
-          choosing a size or placing an order, call us on{" "}
-          <a href={`tel:${PUBLIC_PHONE_E164}`}>{PUBLIC_PHONE_DISPLAY}</a> during
-          showroom hours, or message us through the social links in the footer.
+          Order on this website and pay cash on delivery.
+          {settings.supportPhone && phone ? (
+            <>
+              {" "}
+              If you need help choosing a size or placing an order, call us on{" "}
+              <a href={`tel:${settings.supportPhone}`}>{phone}</a>
+              {hours.length > 0 ? " during showroom hours" : ""}, or message us
+              through the social links in the footer.
+            </>
+          ) : null}{" "}
           After ordering, you can follow your parcel on the{" "}
           <Link href="/track-order">track my order</Link> page.
         </p>
       </InfoSection>
 
-      <InfoSection title="Visit the showroom">
-        <address className="grid gap-1 not-italic">
-          <span className="font-medium">{BRAND_NAME}</span>
-          {SHOWROOM_ADDRESS_LINES.map((line) => (
-            <span key={line}>{line}</span>
-          ))}
-        </address>
-        <ul>
-          {SHOWROOM_HOURS_LINES.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-        <p>
-          For directions or any question before you visit, see our{" "}
-          <Link href="/contact">contact page</Link>.
-        </p>
-      </InfoSection>
+      {address.length > 0 && (
+        <InfoSection title="Visit the showroom">
+          <address className="grid gap-1 not-italic">
+            <span className="font-medium">{settings.siteName}</span>
+            {address.map((line) => (
+              <span key={line}>{line}</span>
+            ))}
+          </address>
+          {hours.length > 0 && (
+            <ul>
+              {hours.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          )}
+          <p>
+            For directions or any question before you visit, see our{" "}
+            <Link href="/contact">contact page</Link>.
+          </p>
+        </InfoSection>
+      )}
     </InfoPage>
   );
 }

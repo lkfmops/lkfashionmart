@@ -89,6 +89,9 @@ export function StorefrontSettingsManager({
     resolver: zodResolver(storefrontSettingsFormSchema),
     defaultValues: {
       siteName: "",
+      brandShortName: "",
+      brandTagline: "",
+      openingHoursText: "",
       brandColor: "",
       backgroundColor: "",
       seoTitle: "",
@@ -363,6 +366,9 @@ export function StorefrontSettingsManager({
       fields.some((field) =>
         [
           "siteName",
+          "brandShortName",
+          "brandTagline",
+          "openingHoursText",
           "announcementEnabled",
           "announcementText",
           "supportPhone",
@@ -677,6 +683,48 @@ export function StorefrontSettingsManager({
                       />
                       <FieldDescription>
                         Shown across your storefront.
+                      </FieldDescription>
+                    </Field>
+                    <div className="grid gap-5 md:grid-cols-2">
+                      <Field>
+                        <FieldLabel htmlFor="storefront-brand-short-name">
+                          Short name
+                        </FieldLabel>
+                        <Input
+                          id="storefront-brand-short-name"
+                          maxLength={80}
+                          placeholder="Short name"
+                          {...register("brandShortName")}
+                        />
+                        <FieldDescription>
+                          Used as the alternate name in search structured data.
+                        </FieldDescription>
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="storefront-brand-tagline">
+                          Tagline
+                        </FieldLabel>
+                        <Input
+                          id="storefront-brand-tagline"
+                          maxLength={160}
+                          placeholder="Your tagline"
+                          {...register("brandTagline")}
+                        />
+                      </Field>
+                    </div>
+                    <Field>
+                      <FieldLabel htmlFor="storefront-opening-hours">
+                        Opening hours
+                      </FieldLabel>
+                      <Textarea
+                        id="storefront-opening-hours"
+                        placeholder="Saturday-Thursday 10:00-21:00"
+                        {...register("openingHoursText")}
+                      />
+                      <FieldDescription>
+                        One line per schedule, e.g. Saturday-Thursday
+                        10:00-21:00. Days not listed show as closed. Leave
+                        blank to hide hours everywhere.
                       </FieldDescription>
                     </Field>
 

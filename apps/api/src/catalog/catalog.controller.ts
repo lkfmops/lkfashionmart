@@ -27,7 +27,6 @@ import {
   type UserSession,
 } from "@thallesp/nestjs-better-auth";
 import {
-  CatalogProductCreateSchema,
   CatalogProductIdSchema,
   CatalogProductListQuerySchema,
   CatalogMediaAltTextUpdateInputSchema,
@@ -36,19 +35,22 @@ import {
   CatalogMediaUploadInputSchema,
   CatalogPublishedProductListQuerySchema,
   CatalogProductSlugSchema,
-  CatalogProductSlugSuggestionQuerySchema,
-  CatalogProductUpdateSchema,
   MAX_CATALOG_MEDIA_UPLOAD_BYTES,
   type CatalogMediaAltTextUpdateInput,
   type CatalogMediaDeleteInput,
   type CatalogProductMediaOrderInput,
   type CatalogMediaUploadInput,
-  type CatalogProductCreateInput,
   type CatalogProductListQuery,
-  type CatalogProductSlugSuggestionQuery,
   type CatalogPublishedProductListQuery,
-  type CatalogProductUpdateInput,
 } from "@lkfashionmart/contracts";
+import {
+  CatalogProductCreateSchema,
+  CatalogProductSlugSuggestionQuerySchema,
+  CatalogProductUpdateSchema,
+  type CatalogProductCreateInput,
+  type CatalogProductSlugSuggestionQuery,
+  type CatalogProductUpdateInput,
+} from "@lkfashionmart/contracts/product-details";
 import { CookieMutationGuard } from "../platform/authorization/cookie-mutation.guard.js";
 import { CatalogService } from "./catalog.service.js";
 import {

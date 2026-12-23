@@ -1,32 +1,31 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
-  BRAND_NAME,
-  BRAND_SOCIAL_LINKS,
-  PUBLIC_EMAIL,
-  PUBLIC_PHONE_DISPLAY,
-  PUBLIC_PHONE_E164,
-  PUBLIC_WHATSAPP_URL,
-  SHOWROOM_ADDRESS_LINES,
-  SHOWROOM_HOURS_LINES,
+  addressLines,
+  openingHoursLines,
+  phoneDisplay,
+  socialLinkEntries,
+  whatsappUrl,
 } from "@/features/storefront/brand-info";
 import { InfoPage, InfoSection } from "@/features/storefront/info-page";
 import { getStorefrontMetadataDefaults } from "@/features/storefront/storefront-metadata";
+import { getPublicStorefrontSettings } from "@/features/storefront/storefront-settings";
 
-const socialLabels = ["Facebook", "Instagram", "TikTok", "YouTube"] as const;
-
+// Trust page: phone, WhatsApp, email, address, hours and social links are
+// all read from storefront settings; unset facts are simply not shown.
 export async function generateMetadata(): Promise<Metadata> {
   const { settings, image } = await getStorefrontMetadataDefaults();
-  const title = `Contact ${BRAND_NAME} | Bhuighar, Narayanganj Showroom`;
-  const description = `Contact ${BRAND_NAME}: call ${PUBLIC_PHONE_DISPLAY}, message us on WhatsApp, or visit our showroom at Zamzam Tower, Rupayan Town 2nd Gate, Bhuighar, Narayanganj. Open Saturday to Thursday, 10 AM to 9 PM.`;
+  const phone = phoneDisplay(settings.supportPhone);
+  const title = `Contact ${settings.siteName} | Clothing Store in Bangladesh`;
+  const description = `Contact ${settings.siteName}${phone ? `: call ${phone}, message us on WhatsApp` : ""}${settings.businessAddress ? `, or visit our showroom at ${settings.businessAddress}` : ""}. Cash on delivery across Bangladesh.`;
 
   return {
     title: { absolute: title },
     description,
     keywords: [
-      `contact ${BRAND_NAME}`,
-      "clothing store Bhuighar Narayanganj",
-      "LK Fashion Mart phone number",
+      `contact ${settings.siteName}`,
+      `${settings.siteName} phone number`,
+      "clothing store Bangladesh",
     ],
     alternates: { canonical: "/contact" },
     openGraph: {
@@ -46,72 +45,94 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default function ContactPage() {
+export default async function ContactPage() {
+  const settings = await getPublicStorefrontSettings();
+  const phone = phoneDisplay(settings.supportPhone);
+  const whatsapp = whatsappUrl(settings.supportPhone);
+  const address = addressLines(settings.businessAddress);
+  const hours = openingHoursLines(settings.openingHours);
+  const socials = socialLinkEntries(settings.socialLinks);
+
   return (
     <InfoPage
       intro={
         <p>
           Questions about a product, your order, or visiting the showroom? Reach{" "}
-          {BRAND_NAME} through any of the channels below.
+          {settings.siteName} through any of the channels below.
         </p>
       }
       path="/contact"
       title="Contact Us"
     >
-      <InfoSection title="Phone and WhatsApp">
-        <ul>
-          <li>
-            Call:{" "}
-            <a href={`tel:${PUBLIC_PHONE_E164}`}>{PUBLIC_PHONE_DISPLAY}</a>
-          </li>
-          <li>
-            WhatsApp: <a href={PUBLIC_WHATSAPP_URL}>{PUBLIC_PHONE_DISPLAY}</a>
-          </li>
-          <li>
-            Email: <a href={`mailto:${PUBLIC_EMAIL}`}>{PUBLIC_EMAIL}</a>
-          </li>
-        </ul>
-        <p>
-          We answer during showroom hours: Saturday to Thursday, 10:00 AM to
-          9:00 PM. The showroom is closed on Friday.
-        </p>
-      </InfoSection>
+      {(settings.supportPhone || settings.supportEmail) && (
+        <InfoSection title="Phone and WhatsApp">
+          <ul>
+            {settings.supportPhone && phone && (
+              <li>
+                Call: <a href={`tel:${settings.supportPhone}`}>{phone}</a>
+              </li>
+            )}
+            {whatsapp && phone && (
+              <li>
+                WhatsApp: <a href={whatsapp}>{phone}</a>
+              </li>
+            )}
+            {settings.supportEmail && (
+              <li>
+                Email:{" "}
+                <a href={`mailto:${settings.supportEmail}`}>
+                  {settings.supportEmail}
+                </a>
+              </li>
+            )}
+          </ul>
+          {hours.length > 0 && (
+            <p>We answer during showroom hours: {hours.join("; ")}.</p>
+          )}
+        </InfoSection>
+      )}
 
-      <InfoSection title="Showroom">
-        <address className="grid gap-1 not-italic">
-          <span className="font-medium">{BRAND_NAME}</span>
-          {SHOWROOM_ADDRESS_LINES.map((line) => (
-            <span key={line}>{line}</span>
-          ))}
-        </address>
-        <ul>
-          {SHOWROOM_HOURS_LINES.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-      </InfoSection>
+      {address.length > 0 && (
+        <InfoSection title="Showroom">
+          <address className="grid gap-1 not-italic">
+            <span className="font-medium">{settings.siteName}</span>
+            {address.map((line) => (
+              <span key={line}>{line}</span>
+            ))}
+          </address>
+          {hours.length > 0 && (
+            <ul>
+              {hours.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          )}
+        </InfoSection>
+      )}
 
       <InfoSection title="Orders">
         <p>
           You can order clothing online anywhere in Bangladesh and pay cash on
-          delivery. For the delivery charge for your area, ask us on the phone
-          or WhatsApp number above before ordering. To follow an order you have
+          delivery. The delivery charge depends on your area and is shown at
+          checkout before you place your order. To follow an order you have
           already placed, use the{" "}
           <Link href="/track-order">track my order</Link> page.
         </p>
       </InfoSection>
 
-      <InfoSection title="Follow us">
-        <ul>
-          {BRAND_SOCIAL_LINKS.map((href, index) => (
-            <li key={href}>
-              <a href={href} rel="noreferrer" target="_blank">
-                {socialLabels[index]}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </InfoSection>
+      {socials.length > 0 && (
+        <InfoSection title="Follow us">
+          <ul>
+            {socials.map(({ label, href }) => (
+              <li key={href}>
+                <a href={href} rel="noreferrer" target="_blank">
+                  {label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </InfoSection>
+      )}
     </InfoPage>
   );
 }

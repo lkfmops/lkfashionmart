@@ -2,17 +2,21 @@ import {
   CatalogAudienceSchema,
   CatalogComboConfigurationInputSchema,
   CatalogComboSelectionModeSchema,
-  CatalogProductCreateSchema,
-  CatalogProductUpdateSchema,
   MAX_COMBO_COMPONENTS,
-  type CatalogManagedProductDetail,
-  type ProductDescriptionDocument,
-  type CatalogProductCreateInput,
-  type CatalogProductUpdateInput,
   type CatalogComboConfigurationInput,
   type CatalogComboSelectionMode,
   type CatalogSizeGuideSummary,
 } from "@lkfashionmart/contracts";
+import {
+  type ProductDescriptionDocument,
+} from "@lkfashionmart/contracts/product-description";
+import {
+  CatalogProductCreateSchema,
+  CatalogProductUpdateSchema,
+  type CatalogManagedProductDetail,
+  type CatalogProductCreateInput,
+  type CatalogProductUpdateInput,
+} from "@lkfashionmart/contracts/product-details";
 import { parseBdtPrice, formatBdtInput } from "@/features/catalog/price";
 import { z } from "zod";
 

@@ -2,12 +2,14 @@
 
 import { useEffect, useEffectEvent, useId, useState } from "react";
 import {
-  CatalogManagedProductDetailSchema,
   MAX_CART_QUANTITY_PER_VARIANT,
   type CatalogCombo,
-  type CatalogManagedProductDetail,
   type ManualOrderInput,
 } from "@lkfashionmart/contracts";
+import {
+  CatalogManagedProductDetailSchema,
+  type CatalogManagedProductDetail,
+} from "@lkfashionmart/contracts/product-details";
 import { Minus, Plus, X } from "lucide-react";
 import { SearchableSelect } from "@/components/searchable-select";
 import { Button } from "@/components/ui/button";

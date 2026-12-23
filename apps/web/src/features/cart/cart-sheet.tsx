@@ -19,7 +19,7 @@ import {
 import { formatBdtPrice } from "@/lib/currency";
 import { useCartSheet, useCartStore } from "./cart-provider";
 
-export function CartSheet() {
+export function CartSheet({ showTrigger = true }: { showTrigger?: boolean } = {}) {
   const { open, setOpen } = useCartSheet();
   const cart = useCartStore((state) => state.cart);
   const isReady = useCartStore((state) => state.isReady);
@@ -50,6 +50,7 @@ export function CartSheet() {
 
   return (
     <Sheet onOpenChange={setOpen} open={open}>
+      {showTrigger ? (
       <SheetTrigger
         aria-label={`Open cart, ${totalQuantity} ${totalQuantity === 1 ? "item" : "items"}`}
         className="relative inline-flex size-11 items-center justify-center rounded-lg text-foreground outline-none hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
@@ -64,6 +65,7 @@ export function CartSheet() {
           </span>
         )}
       </SheetTrigger>
+      ) : null}
 
       <SheetContent className="w-full gap-0 p-0 sm:max-w-lg">
         <SheetHeader className="border-b border-border p-6 pr-14">

@@ -4,6 +4,7 @@ import {
   DEFAULT_PUBLIC_CATALOG_PAGE_SIZE,
   type CatalogPublishedProductListQuery,
 } from "@lkfashionmart/contracts";
+import { CATALOG_CACHE_TAG } from "@/lib/public-data-cache";
 
 export function productParams(query: CatalogPublishedProductListQuery) {
   const params = new URLSearchParams();
@@ -37,12 +38,33 @@ export function productPageHref(
 
 export async function fetchPublishedProducts(
   query: CatalogPublishedProductListQuery,
-  { origin = "", signal }: { origin?: string; signal?: AbortSignal } = {},
+  {
+    origin = "",
+    signal,
+    revalidateSeconds,
+  }: {
+    origin?: string;
+    signal?: AbortSignal;
+    /**
+     * Server-only: share the response through the Next.js Data Cache for
+     * this many seconds. Browser callers (infinite scroll) omit it and keep
+     * `no-store`, so paging never serves a stale page from the HTTP cache.
+     */
+    revalidateSeconds?: number;
+  } = {},
 ) {
   try {
     const response = await fetch(
       `${origin}${API_V1_BASE_PATH}/catalog/products?${productParams(query)}`,
-      { cache: "no-store", signal },
+      revalidateSeconds === undefined
+        ? { cache: "no-store", signal }
+        : {
+            next: {
+              revalidate: revalidateSeconds,
+              tags: [CATALOG_CACHE_TAG],
+            },
+            signal,
+          },
     );
     if (!response.ok) return null;
 

@@ -1,0 +1,271 @@
+import {
+  CURRENCY,
+  type CatalogPrice,
+  type CatalogProductDetail,
+} from "@lkfashionmart/contracts";
+import { productDescriptionText } from "@lkfashionmart/contracts/product-description";
+
+/**
+ * Shared mapper behind the Meta, Google and TikTok product feeds. Channel
+ * serializers stay thin: they only rename/reformat these items, so a field
+ * fixed here is fixed in every feed.
+ *
+ * Row ids must equal the item_id the storefront sends in ecommerce events,
+ * so each channel can match pixel/Conversions API events to catalog items.
+ */
+export interface ProductFeedItem {
+  id: string;
+  itemGroupId: string;
+  title: string;
+  description: string;
+  inStock: boolean;
+  condition: "new";
+  /** Full price; `salePrice` is set only when strictly lower. */
+  price: string;
+  salePrice: string;
+  link: string;
+  imageLink: string;
+  /** Up to 10: the strictest channel cap (Google/TikTok); Meta allows more. */
+  additionalImageLinks: string[];
+  brand: string;
+  color: string;
+  size: string;
+  /** Variant SKU. Empty for combos, which have no SKU of their own. */
+  mpn: string;
+  /**
+   * No GTIN is stored in the catalog today, so this is always null and
+   * serializers that support it emit `identifier_exists: no`. Wire a real
+   * GTIN source here if one is ever added; never invent a value.
+   */
+  gtin: string | null;
+  gender: "male" | "female" | "unisex" | "";
+  ageGroup: "adult" | "kids" | "";
+  /** Merchant taxonomy: the catalog category name, when categorized. */
+  productType: string;
+  /** Fabric composition as entered in admin; empty when not recorded. */
+  material: string;
+}
+
+/**
+ * An item dropped from every feed. Channels reject imageless items, so they
+ * are excluded rather than emitted broken — but never silently: callers log
+ * these so a missing product is diagnosable instead of just absent.
+ */
+export interface ProductFeedExclusion {
+  productId: string;
+  productSlug: string;
+  variantId: string | null;
+  sku: string;
+  reason: "no_eligible_image" | "missing_combo";
+}
+
+export interface ProductFeed {
+  items: ProductFeedItem[];
+  excluded: ProductFeedExclusion[];
+}
+
+/** Meta and TikTok reject catalog images smaller than 500 x 500 pixels. */
+const MIN_IMAGE_SIZE = 500;
+const MAX_ADDITIONAL_IMAGES = 10;
+
+export function mapProductFeed(
+  products: readonly CatalogProductDetail[],
+  options: { origin: string; brand: string },
+): ProductFeed {
+  const feed: ProductFeed = { items: [], excluded: [] };
+  for (const product of products) {
+    const mapped = toItems(product, options);
+    feed.items.push(...mapped.items);
+    feed.excluded.push(...mapped.excluded);
+  }
+  return feed;
+}
+
+function toItems(
+  product: CatalogProductDetail,
+  { origin, brand }: { origin: string; brand: string },
+): ProductFeed {
+  const productUrl = new URL(`/shop/products/${product.slug}`, origin);
+  const shared = {
+    description: collapseWhitespace(
+      (product.descriptionDocument &&
+        productDescriptionText(product.descriptionDocument)) ||
+        product.name,
+    ),
+    condition: "new" as const,
+    brand,
+    gtin: null,
+    ...audienceFields(product.audience),
+    productType: product.category?.name ?? "",
+    material: collapseWhitespace(product.fabricComposition ?? ""),
+  };
+  const images = product.images.filter(
+    ({ detail }) =>
+      detail.width >= MIN_IMAGE_SIZE && detail.height >= MIN_IMAGE_SIZE,
+  );
+  // Additional images stay variant-true: product-wide shots plus this
+  // variant's own, never another variant's colorway.
+  const imageUrls = (
+    primary: (typeof images)[number],
+    variantId: string | null = null,
+  ) => {
+    const additional = [
+      ...new Set(
+        images
+          .filter(
+            (image) =>
+              image.id !== primary.id &&
+              (variantId === null ||
+                image.variantId === null ||
+                image.variantId === variantId),
+          )
+          .map((image) => jpegImageUrl(image.detail.src, origin)),
+      ),
+    ].slice(0, MAX_ADDITIONAL_IMAGES);
+    return {
+      imageLink: jpegImageUrl(primary.detail.src, origin),
+      additionalImageLinks: additional.filter(
+        (url) => url !== jpegImageUrl(primary.detail.src, origin),
+      ),
+    };
+  };
+
+  if (product.productType === "combo") {
+    const image = images[0];
+    if (!product.combo || !image) {
+      return {
+        items: [],
+        excluded: [
+          {
+            productId: product.id,
+            productSlug: product.slug,
+            variantId: null,
+            sku: "",
+            reason: product.combo ? "no_eligible_image" : "missing_combo",
+          },
+        ],
+      };
+    }
+    return {
+      items: [
+        {
+          ...shared,
+          id: product.id,
+          itemGroupId: "",
+          title: product.name,
+          inStock: product.inStock,
+          ...prices(product.combo.price, product.compareAtPrice),
+          link: productUrl.toString(),
+          ...imageUrls(image),
+          color: "",
+          size: "",
+          mpn: "",
+        },
+      ],
+      excluded: [],
+    };
+  }
+
+  // Same image fallback as the product page's structured data.
+  const productWideImage =
+    images.find(({ variantId }) => variantId === null) ?? images[0];
+  const feed: ProductFeed = { items: [], excluded: [] };
+  for (const variant of product.variants) {
+    const image =
+      images.find(({ variantId }) => variantId === variant.id) ??
+      productWideImage;
+    if (!image) {
+      feed.excluded.push({
+        productId: product.id,
+        productSlug: product.slug,
+        variantId: variant.id,
+        sku: variant.sku,
+        reason: "no_eligible_image",
+      });
+      continue;
+    }
+    const link = new URL(productUrl);
+    link.searchParams.set("color", variant.color);
+    link.searchParams.set("size", variant.sizeLabel);
+    const size = sizeValue(variant.sizeLabel);
+    feed.items.push({
+      ...shared,
+      id: variant.id,
+      itemGroupId: product.id,
+      // Variant suffix so grouped rows are distinguishable in catalogs that
+      // list variants flat; the base name stays the customer-facing title.
+      title: `${product.name} - ${variant.color} / ${size}`,
+      inStock: variant.inStock,
+      ...prices(variant.price, variant.compareAtPrice),
+      link: link.toString(),
+      ...imageUrls(image, variant.id),
+      color: variant.color,
+      size,
+      mpn: variant.sku,
+    });
+  }
+  return feed;
+}
+
+/**
+ * Audience is the only gender/age signal stored. Kids products carry no
+ * gender (a baby-girls set and a boys set are both just "kids" here), so
+ * gender stays empty rather than claiming unisex; age_group still says kids.
+ */
+function audienceFields(audience: CatalogProductDetail["audience"]): {
+  gender: ProductFeedItem["gender"];
+  ageGroup: ProductFeedItem["ageGroup"];
+} {
+  switch (audience) {
+    case "men":
+      return { gender: "male", ageGroup: "adult" };
+    case "women":
+      return { gender: "female", ageGroup: "adult" };
+    case "unisex":
+      return { gender: "unisex", ageGroup: "adult" };
+    case "kids":
+      return { gender: "", ageGroup: "kids" };
+    case null:
+      return { gender: "", ageGroup: "" };
+  }
+}
+
+/** Channels want the full price in `price` and a strictly lower sale price. */
+function prices(price: CatalogPrice, regularPrice: CatalogPrice | null) {
+  return regularPrice && regularPrice.amountBdt > price.amountBdt
+    ? { price: money(regularPrice), salePrice: money(price) }
+    : { price: money(price), salePrice: "" };
+}
+
+function money({ amountBdt }: CatalogPrice): string {
+  return `${amountBdt.toFixed(2)} ${CURRENCY}`;
+}
+
+/** Meta/TikTok accept only JPEG or PNG; the media route serves a JPEG twin. */
+function jpegImageUrl(webpPath: string, origin: string): string {
+  return new URL(webpPath.replace(/\.webp$/, ".jpg"), origin).toString();
+}
+
+/** Channels ask not to include the word "size" in the size value. */
+function sizeValue(sizeLabel: string): string {
+  return collapseWhitespace(sizeLabel.replace(/\bsize\b/gi, "")) || sizeLabel;
+}
+
+function collapseWhitespace(value: string): string {
+  return value.replace(/\s+/g, " ").trim();
+}
+
+/** Shared CSV writer for the Meta and TikTok serializers. */
+export function toCsv(
+  columns: readonly string[],
+  rows: readonly (readonly string[])[],
+): string {
+  return `${[
+    columns.join(","),
+    ...rows.map((row) => row.map(csvField).join(",")),
+  ].join("\n")}\n`;
+}
+
+function csvField(value: string): string {
+  return `"${value.replaceAll('"', '""')}"`;
+}

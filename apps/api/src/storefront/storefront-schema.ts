@@ -12,6 +12,7 @@ import {
   STOREFRONT_BANNER_PLACEMENTS,
   type StorefrontFooterLinkGroups,
   type StorefrontHeaderNavigationItem,
+  type StorefrontOpeningHours,
 } from "@lkfashionmart/contracts";
 import {
   check,
@@ -197,6 +198,12 @@ export const storefrontConfiguration = storefrontSchema.table(
   {
     id: text("id").primaryKey().default("default"),
     siteName: text("site_name").notNull().default("LK Fashion Mart"),
+    brandShortName: text("brand_short_name"),
+    brandTagline: text("brand_tagline"),
+    openingHours: jsonb("opening_hours")
+      .$type<StorefrontOpeningHours>()
+      .notNull()
+      .default([]),
     brandColor: text("brand_color")
       .notNull()
       .default(DEFAULT_STOREFRONT_BRAND_COLOR),
@@ -281,6 +288,18 @@ export const storefrontConfiguration = storefrontSchema.table(
     check(
       "configuration_site_name_check",
       sql`${table.siteName} = btrim(${table.siteName}) and length(${table.siteName}) between 1 and 80`,
+    ),
+    check(
+      "configuration_brand_short_name_check",
+      sql`${table.brandShortName} is null or (${table.brandShortName} = btrim(${table.brandShortName}) and length(${table.brandShortName}) between 1 and 80)`,
+    ),
+    check(
+      "configuration_brand_tagline_check",
+      sql`${table.brandTagline} is null or (${table.brandTagline} = btrim(${table.brandTagline}) and length(${table.brandTagline}) between 1 and 160)`,
+    ),
+    check(
+      "configuration_opening_hours_check",
+      sql`jsonb_typeof(${table.openingHours}) = 'array'`,
     ),
     check(
       "configuration_brand_color_check",

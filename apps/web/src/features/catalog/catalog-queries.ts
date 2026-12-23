@@ -2,14 +2,18 @@ import "server-only";
 
 import { fetchPublishedProducts } from "./published-products";
 
+import { cache } from "react";
 import { headers } from "next/headers";
+import {
+  PUBLIC_DATA_REVALIDATE_SECONDS,
+  CATALOG_CACHE_TAG,
+  catalogProductCacheTag,
+} from "@/lib/public-data-cache";
 import { getApiInternalUrl } from "@/lib/api-internal-url.mjs";
 import {
   API_V1_BASE_PATH,
   DEFAULT_PUBLIC_CATALOG_PAGE_SIZE,
   CatalogProductListQuerySchema,
-  CatalogProductDetailSchema,
-  CatalogManagedProductDetailSchema,
   CatalogProductIdSchema,
   CatalogProductSlugSchema,
   CatalogProductPageSchema,
@@ -27,8 +31,6 @@ import {
   type CatalogPublishedProductListQuery,
   type CatalogPublishedProductPage,
   type CatalogProductFilterOptions,
-  type CatalogProductDetail,
-  type CatalogManagedProductDetail,
   type CatalogCategoryOption,
   type CatalogCategoryManagementListQuery,
   type CatalogCategoryPage,
@@ -36,6 +38,12 @@ import {
   type CatalogSizeGuideListQuery,
   type CatalogSizeGuidePage,
 } from "@lkfashionmart/contracts";
+import {
+  CatalogManagedProductDetailSchema,
+  CatalogProductDetailSchema,
+  type CatalogManagedProductDetail,
+  type CatalogProductDetail,
+} from "@lkfashionmart/contracts/product-details";
 
 export type CatalogPageSearchParams = {
   limit?: string | string[];
@@ -201,25 +209,35 @@ function apiBaseUrl(): string {
 export async function getPublishedProducts(
   query: CatalogPublishedProductListQuery,
 ): Promise<CatalogPublishedProductPage | null> {
-  return fetchPublishedProducts(query, { origin: apiBaseUrl() });
+  return fetchPublishedProducts(query, {
+    origin: apiBaseUrl(),
+    revalidateSeconds: PUBLIC_DATA_REVALIDATE_SECONDS,
+  });
 }
 
-export async function getPublishedProductFilterOptions(): Promise<CatalogProductFilterOptions | null> {
-  try {
-    const response = await fetch(
-      `${apiBaseUrl()}${API_V1_BASE_PATH}/catalog/products/filters`,
-      { cache: "no-store" },
-    );
+export const getPublishedProductFilterOptions = cache(
+  async (): Promise<CatalogProductFilterOptions | null> => {
+    try {
+      const response = await fetch(
+        `${apiBaseUrl()}${API_V1_BASE_PATH}/catalog/products/filters`,
+        {
+          next: {
+            revalidate: PUBLIC_DATA_REVALIDATE_SECONDS,
+            tags: [CATALOG_CACHE_TAG],
+          },
+        },
+      );
     if (!response.ok) return null;
 
     const result = CatalogProductFilterOptionsSchema.safeParse(
       await response.json(),
     );
-    return result.success ? result.data : null;
-  } catch {
-    return null;
-  }
-}
+      return result.success ? result.data : null;
+    } catch {
+      return null;
+    }
+  },
+);
 
 export async function getStorefrontCategoryBySlug(
   slug: string,
@@ -255,11 +273,12 @@ export async function getStorefrontCategoryBySlug(
     : { kind: "not-found" as const };
 }
 
-export async function getPublishedProduct(
-  slug: string,
-): Promise<
-  { product: CatalogProductDetail } | { kind: "not-found" | "unavailable" }
-> {
+export const getPublishedProduct = cache(
+  async (
+    slug: string,
+  ): Promise<
+    { product: CatalogProductDetail } | { kind: "not-found" | "unavailable" }
+  > => {
   if (!CatalogProductSlugSchema.safeParse(slug).success) {
     return { kind: "not-found" };
   }
@@ -267,7 +286,12 @@ export async function getPublishedProduct(
   try {
     const response = await fetch(
       `${apiBaseUrl()}${API_V1_BASE_PATH}/catalog/products/${encodeURIComponent(slug)}`,
-      { cache: "no-store" },
+      {
+        next: {
+          revalidate: PUBLIC_DATA_REVALIDATE_SECONDS,
+          tags: [CATALOG_CACHE_TAG, catalogProductCacheTag(slug)],
+        },
+      },
     );
     if (response.status === 404) return { kind: "not-found" };
     if (!response.ok) return { kind: "unavailable" };
@@ -277,7 +301,8 @@ export async function getPublishedProduct(
   } catch {
     return { kind: "unavailable" };
   }
-}
+  },
+);
 
 export type ManagedSizeGuidesResult =
   | { page: CatalogSizeGuidePage }
@@ -348,26 +373,29 @@ async function getCatalogCategoryList(path: "manage" | "options/manage") {
   }
 }
 
-export async function getPublicCatalogCategories(): Promise<
-  CatalogCategoryOption[]
-> {
-  try {
-    const response = await fetch(
-      `${apiBaseUrl()}${API_V1_BASE_PATH}/catalog/categories`,
-      {
-        cache: "no-store",
-      },
-    );
+export const getPublicCatalogCategories = cache(
+  async (): Promise<CatalogCategoryOption[]> => {
+    try {
+      const response = await fetch(
+        `${apiBaseUrl()}${API_V1_BASE_PATH}/catalog/categories`,
+        {
+          next: {
+            revalidate: PUBLIC_DATA_REVALIDATE_SECONDS,
+            tags: [CATALOG_CACHE_TAG],
+          },
+        },
+      );
     if (!response.ok) return [];
 
     const result = CatalogCategoryOptionsSchema.safeParse(
       await response.json(),
     );
-    return result.success ? result.data.categories : [];
-  } catch {
-    return [];
-  }
-}
+      return result.success ? result.data.categories : [];
+    } catch {
+      return [];
+    }
+  },
+);
 
 export async function getManagedSizeGuides(
   query: CatalogSizeGuideListQuery,

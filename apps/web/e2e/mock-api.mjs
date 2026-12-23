@@ -1,10 +1,7 @@
 import { createServer } from "node:http";
 import { createHash, randomUUID } from "node:crypto";
 import {
-  CatalogProductCreateSchema,
-  CatalogProductSlugSuggestionQuerySchema,
   CatalogPublishedProductListQuerySchema,
-  CatalogProductUpdateSchema,
   CatalogMediaAltTextUpdateInputSchema,
   CatalogMediaUploadInputSchema,
   MAX_CATALOG_MEDIA_UPLOAD_BYTES,
@@ -29,9 +26,16 @@ import {
   MAX_LIST_PAGE_SIZE,
   getComboRegularPrice,
   summarizeCatalogCombo,
+} from "@lkfashionmart/contracts";
+import {
   productDescriptionFromText,
   productDescriptionText,
-} from "@lkfashionmart/contracts";
+} from "@lkfashionmart/contracts/product-description";
+import {
+  CatalogProductCreateSchema,
+  CatalogProductSlugSuggestionQuerySchema,
+  CatalogProductUpdateSchema,
+} from "@lkfashionmart/contracts/product-details";
 
 /** As the API: a formatted description replaces the text, which becomes its plain text. */
 function descriptionFields(body, current) {

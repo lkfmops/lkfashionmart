@@ -1,5 +1,6 @@
 import {
   StorefrontHeaderNavigationItemSchema,
+  type StorefrontOpeningHours,
   StorefrontFooterLinkGroupsSchema,
   StorefrontSettingsUpdateSchema,
   type StorefrontSettings,
@@ -19,8 +20,75 @@ export const socialFields = [
   readonly [keyof StorefrontSocialLinks, string]
 >;
 
+const WEEK_DAYS = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+] as const;
+type WeekDay = (typeof WEEK_DAYS)[number];
+
+/**
+ * Opening hours are edited as one line per schedule, e.g.
+ * "Saturday-Thursday 10:00-21:00" or "Friday,Saturday 10:00-14:00".
+ * Stored structured so JSON-LD and trust pages share one source.
+ */
+export function parseOpeningHoursText(
+  text: string,
+): StorefrontOpeningHours | null {
+  const lines = text.split(/\n+/).map((line) => line.trim()).filter(Boolean);
+  const result: StorefrontOpeningHours = [];
+  for (const line of lines) {
+    const match = line.match(/^(.+?)\s+([0-9]{2}:[0-9]{2})-([0-9]{2}:[0-9]{2})$/);
+    if (!match) return null;
+    const days: WeekDay[] = [];
+    for (const part of match[1].split(",").map((part) => part.trim())) {
+      const range = part.split("-").map((part) => part.trim());
+      if (range.length === 1 && WEEK_DAYS.includes(range[0] as WeekDay)) {
+        days.push(range[0] as WeekDay);
+      } else if (
+        range.length === 2 &&
+        WEEK_DAYS.includes(range[0] as WeekDay) &&
+        WEEK_DAYS.includes(range[1] as WeekDay)
+      ) {
+        let index = WEEK_DAYS.indexOf(range[0] as WeekDay);
+        for (;;) {
+          days.push(WEEK_DAYS[index]);
+          if (WEEK_DAYS[index] === range[1]) break;
+          index = (index + 1) % WEEK_DAYS.length;
+        }
+      } else {
+        return null;
+      }
+    }
+    result.push({
+      dayOfWeek: [...new Set(days)],
+      opens: match[2],
+      closes: match[3],
+    });
+  }
+  return result;
+}
+
+export function formatOpeningHoursText(
+  openingHours: StorefrontOpeningHours,
+): string {
+  return openingHours
+    .map(
+      ({ dayOfWeek, opens, closes }) =>
+        `${dayOfWeek.join(",")} ${opens}-${closes}`,
+    )
+    .join("\n");
+}
+
 const storefrontSettingsDraftSchema = z.strictObject({
   siteName: z.string(),
+  brandShortName: z.string(),
+  brandTagline: z.string(),
+  openingHoursText: z.string(),
   brandColor: z.string(),
   backgroundColor: z.string(),
   seoTitle: z.string(),
@@ -75,6 +143,11 @@ function toStorefrontSettingsUpdate(
 
   return {
     siteName: values.siteName,
+    brandShortName: values.brandShortName.trim() || null,
+    brandTagline: values.brandTagline.trim() || null,
+    // Invalid lines are reported by the form schema below; never save [] silently.
+    openingHours: parseOpeningHoursText(values.openingHoursText) ?? [],
+
     brandColor: values.brandColor.trim(),
     backgroundColor: values.backgroundColor.trim(),
     seoTitle: values.seoTitle.trim() || null,
@@ -98,6 +171,15 @@ function toStorefrontSettingsUpdate(
 
 export const storefrontSettingsFormSchema = storefrontSettingsDraftSchema
   .superRefine((values, context) => {
+    if (parseOpeningHoursText(values.openingHoursText) === null) {
+      context.addIssue({
+        code: "custom",
+        path: ["openingHoursText"],
+        message:
+          "Use one line per schedule, e.g. Saturday-Thursday 10:00-21:00.",
+      });
+      return;
+    }
     const validation = StorefrontSettingsUpdateSchema.safeParse(
       toStorefrontSettingsUpdate(values),
     );
@@ -122,6 +204,9 @@ export function toStorefrontSettingsDraft(
 ): StorefrontSettingsDraft {
   return {
     siteName: settings.siteName,
+    brandShortName: settings.brandShortName ?? "",
+    brandTagline: settings.brandTagline ?? "",
+    openingHoursText: formatOpeningHoursText(settings.openingHours),
     brandColor: settings.brandColor,
     backgroundColor: settings.backgroundColor,
     seoTitle: settings.seoTitle ?? "",

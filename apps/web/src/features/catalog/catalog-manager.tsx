@@ -5,18 +5,20 @@ import {
   CatalogProductSlugSuggestionSchema,
   CatalogProductPageSchema,
   CatalogProductSchema,
-  CatalogManagedProductDetailSchema,
   CatalogSizeGuidePageSchema,
   CatalogComboManageSchema,
   CatalogComboCandidatesSchema,
   type CatalogComboConfigurationInput,
   type CatalogCategory,
   type CatalogComboCandidate,
-  type CatalogManagedProductDetail,
   type CatalogProductListQuery,
   type CatalogProductPage,
   MAX_COMBO_COMPONENTS,
 } from "@lkfashionmart/contracts";
+import {
+  CatalogManagedProductDetailSchema,
+  type CatalogManagedProductDetail,
+} from "@lkfashionmart/contracts/product-details";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   AdminPageHeader,

@@ -95,6 +95,17 @@ export class StorefrontSettingsService {
         )
           ? current.homepageCategoryIds
           : (input.homepageCategoryIds ?? current.homepageCategoryIds);
+      // Optional in the update contract: omitted means keep current value,
+      // so older admin clients cannot clear the brand profile.
+      const nextBrandShortName =
+        input.brandShortName === undefined
+          ? current.brandShortName
+          : input.brandShortName;
+      const nextBrandTagline =
+        input.brandTagline === undefined
+          ? current.brandTagline
+          : input.brandTagline;
+      const nextOpeningHours = input.openingHours ?? current.openingHours;
       const nextLinkedinUrl =
         input.socialLinks.linkedin === undefined
           ? current.linkedinUrl
@@ -152,6 +163,16 @@ export class StorefrontSettingsService {
 
       const changedFields = [
         ...(current.siteName !== input.siteName ? ["siteName"] : []),
+        ...(current.brandShortName !== nextBrandShortName
+          ? ["brandShortName"]
+          : []),
+        ...(current.brandTagline !== nextBrandTagline
+          ? ["brandTagline"]
+          : []),
+        ...(JSON.stringify(current.openingHours) !==
+        JSON.stringify(nextOpeningHours)
+          ? ["openingHours"]
+          : []),
         ...(current.brandColor !== input.brandColor ? ["brandColor"] : []),
         ...(current.backgroundColor !== input.backgroundColor
           ? ["backgroundColor"]
@@ -213,6 +234,9 @@ export class StorefrontSettingsService {
         .update(storefrontConfiguration)
         .set({
           siteName: input.siteName,
+          brandShortName: nextBrandShortName,
+          brandTagline: nextBrandTagline,
+          openingHours: nextOpeningHours,
           brandColor: input.brandColor,
           backgroundColor: input.backgroundColor,
           seoTitle: input.seoTitle,
@@ -356,6 +380,9 @@ export class StorefrontSettingsService {
 
     return {
       siteName: configuration.siteName,
+      brandShortName: configuration.brandShortName,
+      brandTagline: configuration.brandTagline,
+      openingHours: configuration.openingHours,
       brandColor: configuration.brandColor,
       backgroundColor: configuration.backgroundColor,
       seoTitle: configuration.seoTitle,
