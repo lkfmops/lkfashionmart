@@ -220,9 +220,7 @@ export class CatalogService {
           inArray(catalogProductVariant.id, [...new Set(variantIds)]),
           eq(catalogProductVariant.isActive, true),
           isNotNull(catalogProductVariant.priceBdt),
-          ...this.publishedProductEligibilityConditions(
-            options.allowZeroPrice,
-          ),
+          ...this.publishedProductEligibilityConditions(options.allowZeroPrice),
         ),
       )
       .for("share");
@@ -282,9 +280,7 @@ export class CatalogService {
         and(
           inArray(catalogProduct.id, [...new Set(productIds)]),
           eq(catalogProduct.productType, "combo"),
-          ...this.publishedProductEligibilityConditions(
-            options.allowZeroPrice,
-          ),
+          ...this.publishedProductEligibilityConditions(options.allowZeroPrice),
         ),
       );
     if (products.length === 0) return [];
