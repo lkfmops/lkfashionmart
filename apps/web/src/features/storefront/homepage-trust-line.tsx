@@ -13,7 +13,11 @@ const linkClassName =
  * it adds no promise. Delivery charge and time are left out because the
  * policies give neither.
  */
-export function HomepageTrustLine() {
+export function HomepageTrustLine({
+  businessAddress,
+}: {
+  businessAddress?: string | null;
+}) {
   return (
     <ul
       aria-label="Shopping with LK Fashion Mart"
@@ -36,7 +40,9 @@ export function HomepageTrustLine() {
       <li className="flex items-start gap-2">
         <MapPin aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
         <Link className={linkClassName} href="/contact">
-          Showroom in Bhuighar, Narayanganj
+          {businessAddress
+            ? `Showroom: ${businessAddress}`
+            : "Showroom in Bhuighar, Narayanganj"}
         </Link>
       </li>
     </ul>
