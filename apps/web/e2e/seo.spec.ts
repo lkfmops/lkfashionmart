@@ -205,7 +205,22 @@ test("product schema carries brand, seller and the published return window", asy
     expect(offer.hasMerchantReturnPolicy?.merchantReturnDays).toBe(3);
     expect(offer.hasMerchantReturnPolicy?.applicableCountry).toBe("BD");
     expect(offer.hasMerchantReturnPolicy?.url).toContain("/refund-policy");
-    // No invented delivery rate or timeframe.
+    expect(offer.hasMerchantReturnPolicy?.merchantReturnLink).toContain(
+      "/refund-policy",
+    );
+    expect(offer.hasMerchantReturnPolicy?.returnFees).toBe(
+      "https://schema.org/ReturnFeesCustomerResponsibility",
+    );
+    expect(offer.hasMerchantReturnPolicy?.itemDefectReturnFees).toBe(
+      "https://schema.org/FreeReturn",
+    );
+    expect(offer.hasMerchantReturnPolicy?.returnMethod).toBe(
+      "https://schema.org/ReturnByMail",
+    );
+    expect(offer.itemCondition).toBe("https://schema.org/NewCondition");
+    // No invented delivery rate/timeframe or fake reviews.
     expect(offer.shippingDetails).toBeUndefined();
+    expect(product?.review).toBeUndefined();
+    expect(product?.aggregateRating).toBeUndefined();
   }
 });
