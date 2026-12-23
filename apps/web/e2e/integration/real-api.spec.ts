@@ -1344,14 +1344,20 @@ test("catalog operator configures a product through to storefront visibility", a
     /<head>([\s\S]*?)<\/head>/,
   )?.[1];
   expect(productHead).toBeTruthy();
+  // PDP meta is product-specific from live catalog data: name + selling
+  // price in the title, the product's own copy plus variant facts in the
+  // description — never the generic site description.
   expect(productHead).toContain(
-    `<title>${storefrontSettings.siteName} | ${productName}</title>`,
+    `<title>${productName} from ৳2,450 | COD in Bangladesh | ${storefrontSettings.siteName}</title>`,
   );
   expect(productHead).toContain(
-    `<meta property="og:title" content="${productName}"`,
+    `<meta property="og:title" content="${productName} from ৳2,450 | COD in Bangladesh | ${storefrontSettings.siteName}"`,
   );
   expect(productHead).toContain(
-    '<meta property="og:description" content="A product configured in a real browser and database flow."',
+    '<meta name="description" content="A product configured in a real browser and database flow. from ৳2,450. Sizes: S, M. Colours: Black, Red. Fabric: 100% cotton. Cash on delivery in Bangladesh."',
+  );
+  expect(productHead).toContain(
+    '<meta property="og:description" content="A product configured in a real browser and database flow. from ৳2,450. Sizes: S, M. Colours: Black, Red. Fabric: 100% cotton. Cash on delivery in Bangladesh."',
   );
   expect(productHead).toContain(
     `rel="canonical" href="http://127.0.0.1:3180/shop/products/${slug}"`,

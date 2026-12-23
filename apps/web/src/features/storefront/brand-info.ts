@@ -186,11 +186,15 @@ export function categorySeo(
 }
 
 /**
- * Product (PDP) SEO from live product data only: name and the current
- * selling price (lowest variant / combo price) lead the title, followed
- * by Bangladesh + cash on delivery; the description is the product's own
- * plain-text description truncated to snippet length, with price/COD
- * first so truncation can never cut them. No compare-at price is used.
+ * Product (PDP) SEO from live product data only. The title leads with the
+ * product name and current selling price (lowest variant / combo price,
+ * never compare-at) and adds Bangladesh/COD/brand only while it stays
+ * snippet length, so long names are not buried under generic boilerplate.
+ * The description leads with the product's own copy (generic COD/size/
+ * showroom sentences removed, since those facts are appended from live
+ * variant data instead) and ends with price, sizes, colours and fabric
+ * from the catalog, so sibling products never share a duplicate meta
+ * description even when their written copy is thin or missing.
  */
 export function productSeo({
   name,
@@ -198,33 +202,228 @@ export function productSeo({
   priceVaries,
   description,
   categoryName,
+  audience,
+  colors = [],
+  sizes = [],
+  fabric,
+  fit,
   siteName,
+  brandShortName,
 }: {
   name: string;
   priceBdt: number | null;
   priceVaries?: boolean;
   description?: string | null;
   categoryName?: string | null;
+  audience?: string | null;
+  colors?: string[];
+  sizes?: string[];
+  fabric?: string | null;
+  fit?: string | null;
   siteName: string;
+  brandShortName?: string | null;
 }) {
   const price =
     priceBdt === null
       ? null
       : `${priceVaries ? "from " : ""}${formatBdt(priceBdt)}`;
-  const title = `${name}${price ? ` ${price}` : ""} | Buy Online in Bangladesh with Cash on Delivery | ${siteName}`;
-  const lead = `${name}${price ? ` ${price}` : ""} at ${siteName}. Order online in Bangladesh with cash on delivery.`;
-  const body = description?.trim();
+  const baseTitle = `${name}${price ? ` ${price}` : ""}`;
+  const shortName = brandShortName?.trim() || siteName;
+  const title =
+    [
+      `${baseTitle} | Cash on Delivery in Bangladesh | ${siteName}`,
+      `${baseTitle} | COD in Bangladesh | ${siteName}`,
+      `${baseTitle} | COD in Bangladesh | ${shortName}`,
+      `${baseTitle} | ${siteName}`,
+      `${baseTitle} | ${shortName}`,
+    ].find((candidate) => candidate.length <= 70) ?? baseTitle;
+
+  const uniqueColors = uniqueValues(colors);
+  const uniqueSizes = sortSizes(uniqueValues(sizes));
+  const excerpt = productExcerpt(name, description);
+  const facts: string[] = [];
+  if (price) facts.push(price);
+  if (uniqueSizes.length > 0) facts.push(`Sizes: ${uniqueSizes.join(", ")}`);
+  const newColors = uniqueColors.filter(
+    (color) => !containsValue(name, color) && !containsValue(excerpt, color),
+  );
+  if (newColors.length > 0) facts.push(`Colours: ${newColors.join(", ")}`);
+  const optionalFacts: string[] = [];
+  const fabricText = fabric?.trim();
+  if (fabricText && !containsValue(excerpt, fabricText)) {
+    optionalFacts.push(`Fabric: ${fabricText}`);
+  }
+  // Fit names adult cuts; a kids "Regular fit" says nothing to a parent.
+  const fitText = fit?.trim();
+  if (
+    fitText &&
+    audience !== "kids" &&
+    !containsValue(excerpt, fitText) &&
+    !containsValue(name, fitText)
+  ) {
+    optionalFacts.push(`${fitText} fit`);
+  }
+  facts.push("Cash on delivery in Bangladesh");
+  // Fabric/fit join only when the product's own copy still fits whole;
+  // they never push the excerpt into a mid-sentence truncation.
+  for (const fact of optionalFacts) {
+    const candidate = `${[...facts.slice(0, -1), fact, facts.at(-1)].join(". ")}.`;
+    if (excerpt.length + 1 + candidate.length <= 160) {
+      facts.splice(facts.length - 1, 0, fact);
+    }
+  }
+  const suffix = `${facts.join(". ")}.`;
+
+  const fallback = [
+    name,
+    categoryName && !containsValue(name, categoryName)
+      ? `(${categoryName})`
+      : null,
+    audience &&
+    audience !== "unisex" &&
+    !containsValue(name, audience) &&
+    !(categoryName && containsValue(categoryName, audience))
+      ? `for ${audience}`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const leadRaw = excerpt || fallback;
+  const lead = /[.!?…]$/.test(leadRaw) ? leadRaw : `${leadRaw}.`;
+  const budget = 160 - suffix.length - 1;
+  const descriptionText =
+    budget >= 40
+      ? `${fitExcerpt(lead, budget)} ${suffix}`
+      : truncateText(`${lead} ${suffix}`);
+
   return {
     title,
-    description: truncateText(body ? `${lead} ${body}` : lead),
+    description: descriptionText,
     keywords: [
-      `${name} Bangladesh`,
+      `${name} price in Bangladesh`,
       ...(categoryName ? [`${categoryName} Bangladesh`] : []),
-      "buy clothes online Bangladesh",
-      "cash on delivery",
+      ...uniqueColors.map((color) => `${name} ${color}`),
+      "cash on delivery Bangladesh",
       siteName,
     ],
   };
+}
+
+function uniqueValues(values: string[]): string[] {
+  const seen = new Set<string>();
+  return values.flatMap((value) => {
+    const clean = value.replace(/\s+/g, " ").trim();
+    const key = clean.toLocaleLowerCase("en-US");
+    if (!clean || seen.has(key)) return [];
+    seen.add(key);
+    return [clean];
+  });
+}
+
+const SIZE_ORDER = [
+  "XXS",
+  "XS",
+  "S",
+  "M",
+  "L",
+  "XL",
+  "XXL",
+  "2XL",
+  "3XL",
+  "4XL",
+];
+
+function sortSizes(sizes: string[]): string[] {
+  return [...sizes].sort((a, b) => {
+    const rank = (size: string) => {
+      const index = SIZE_ORDER.indexOf(size.toLocaleUpperCase("en-US"));
+      return index === -1 ? SIZE_ORDER.length : index;
+    };
+    if (rank(a) !== rank(b)) return rank(a) - rank(b);
+    const numeric = (size: string) =>
+      Number.parseFloat(size.replace(/[^\d.]/g, ""));
+    const [left, right] = [numeric(a), numeric(b)];
+    if (!Number.isNaN(left) && !Number.isNaN(right) && left !== right) {
+      return left - right;
+    }
+    return a.localeCompare(b, "en-US", { numeric: true });
+  });
+}
+
+function containsValue(text: string, value: string): boolean {
+  const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(
+    `(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`,
+    "iu",
+  ).test(text);
+}
+
+/**
+ * Fit the excerpt to the snippet budget at a sentence or clause boundary
+ * where possible, so it never ends mid-phrase ("featuring an…").
+ */
+function fitExcerpt(lead: string, budget: number): string {
+  if (lead.length <= budget) return lead;
+  const sentences = lead.match(/[^.!?]+[.!?]+/g) ?? [lead];
+  let fitted = "";
+  for (const sentence of sentences) {
+    const clean = sentence.trim();
+    const candidate = fitted ? `${fitted} ${clean}` : clean;
+    if (candidate.length <= budget) {
+      fitted = candidate;
+      continue;
+    }
+    const remaining = budget - (fitted ? fitted.length + 1 : 0);
+    if (remaining < 25) break;
+    const clause = clean.slice(0, remaining);
+    const cut = Math.max(clause.lastIndexOf(","), clause.lastIndexOf(";"));
+    if (cut > remaining / 2) {
+      const partial = `${clause.slice(0, cut).trimEnd()}.`;
+      return fitted ? `${fitted} ${partial}` : partial;
+    }
+    // A complete opening sentence beats a dangling fragment of the next.
+    if (fitted.length >= 70) break;
+    return truncateText(candidate, budget);
+  }
+  return fitted || truncateText(lead, budget);
+}
+
+/**
+ * The product's own opening copy, cleaned for a snippet: first paragraph
+ * only (detail bullets repeat the structured facts), generic ordering
+ * sentences dropped, a leading repetition of the product name shortened,
+ * and the migrated AARAJ brand token removed so meta never advertises
+ * another brand.
+ */
+function productExcerpt(name: string, description?: string | null): string {
+  if (!description?.trim()) return "";
+  const firstParagraph = description.split(/\n\s*\n/)[0] ?? "";
+  const sentences = firstParagraph
+    .replace(/\s+/g, " ")
+    .trim()
+    .match(/[^.!?]+[.!?]+/g) ?? [firstParagraph.replace(/\s+/g, " ").trim()];
+  const kept = sentences
+    .map((sentence) => sentence.trim())
+    .filter(
+      (sentence) =>
+        sentence.length > 0 &&
+        !/cash on delivery|\bCOD\b|visit our showroom|available in sizes|please choose|order online|available from/i.test(
+          sentence,
+        ),
+    );
+  let excerpt = (kept.length > 0 ? kept : sentences).join(" ");
+  excerpt = excerpt
+    .replace(/\bAARAJ\s+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  excerpt = excerpt.replace(
+    new RegExp(`^${escapedName}\\s+(?:is|are)\\s+(?:a|an|the)\\s+`, "i"),
+    "",
+  );
+  return excerpt
+    ? excerpt[0]!.toLocaleUpperCase("en-US") + excerpt.slice(1)
+    : "";
 }
 
 export type BreadcrumbItem = { name: string; path: string };
@@ -299,6 +498,7 @@ export function storefrontJsonLd({
         "@type": "Organization",
         "@id": `${origin}/#organization`,
         ...identity,
+        hasMerchantReturnPolicy: merchantReturnPolicyJsonLd(origin),
       },
       {
         "@type": "ClothingStore",
@@ -413,17 +613,35 @@ export function productBrandJsonLd(siteName: string) {
 }
 
 /**
- * Return policy for product offers, from the published Refund Policy
- * (3-day window). Return method/fees and shipping details are omitted
- * until confirmed, rather than inventing terms for structured data.
+ * Return policy from the published Refund Policy (/refund-policy,
+ * updated 20 Dec 2026): contact within 3 days, unused/unwashed with
+ * tags, refund or exchange; the customer pays return/exchange delivery
+ * except for a defective item, where we cover it; the original delivery
+ * charge is not refunded. No shippingDetails is emitted anywhere: no
+ * fixed delivery rate or timeframe is confirmed, and Google requires
+ * both shippingRate and deliveryTime for that enhancement, so a
+ * partial block would be invalid rather than minimal.
  */
 export function merchantReturnPolicyJsonLd(origin: string) {
+  const refundPolicyUrl = new URL("/refund-policy", origin).toString();
   return {
     "@type": "MerchantReturnPolicy",
     applicableCountry: "BD",
+    returnPolicyCountry: "BD",
     returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
     merchantReturnDays: 3,
-    url: new URL("/refund-policy", origin).toString(),
+    itemCondition: "https://schema.org/NewCondition",
+    returnMethod: "https://schema.org/ReturnByMail",
+    returnFees: "https://schema.org/ReturnFeesCustomerResponsibility",
+    customerRemorseReturnFees:
+      "https://schema.org/ReturnFeesCustomerResponsibility",
+    itemDefectReturnFees: "https://schema.org/FreeReturn",
+    refundType: [
+      "https://schema.org/FullRefund",
+      "https://schema.org/ExchangeRefund",
+    ],
+    merchantReturnLink: refundPolicyUrl,
+    url: refundPolicyUrl,
   };
 }
 

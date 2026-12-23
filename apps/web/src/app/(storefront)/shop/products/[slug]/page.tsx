@@ -59,13 +59,51 @@ export async function generateMetadata({
     product.combo?.price.amountBdt ??
     product.price?.amountBdt ??
     (variantPrices.length > 0 ? Math.min(...variantPrices) : null);
+  // Colours/sizes from live variants; combos carry them on components,
+  // and a combo size only counts when every component offers it.
+  const comboComponents = product.combo?.components ?? [];
+  const colors =
+    comboComponents.length > 0
+      ? comboComponents.flatMap((component) =>
+          component.fixedColor
+            ? [component.fixedColor]
+            : component.variants.map((variant) => variant.color),
+        )
+      : product.variants.map((variant) => variant.color);
+  const comboSizes =
+    comboComponents.length > 0
+      ? comboComponents
+          .map(
+            (component) =>
+              new Set(component.variants.map((variant) => variant.sizeLabel)),
+          )
+          .reduce((shared, sizes) =>
+            shared.size === 0
+              ? sizes
+              : new Set([...shared].filter((size) => sizes.has(size))),
+          )
+      : new Set<string>();
+  const sizes =
+    comboSizes.size > 0
+      ? [...comboSizes]
+      : comboComponents.length > 0
+        ? comboComponents.flatMap((component) =>
+            component.variants.map((variant) => variant.sizeLabel),
+          )
+        : product.variants.map((variant) => variant.sizeLabel);
   const seo = productSeo({
     name: product.name,
     priceBdt,
     priceVaries: new Set(variantPrices).size > 1 && !product.combo,
     description: plainDescription(product),
     categoryName: product.category?.name,
+    audience: product.audience,
+    colors,
+    sizes,
+    fabric: product.fabricComposition,
+    fit: product.fit,
     siteName: defaults.settings.siteName,
+    brandShortName: defaults.settings.brandShortName,
   });
   const { title, description, keywords } = seo;
   // Every gallery image, not just the lead, so image search and social
@@ -395,13 +433,16 @@ function createProductGroupJsonLd(
   ];
 
   const productImages = imageJsonLd(product.images, origin);
-  // Brand, seller, cash-on-delivery payment and the published 3-day
-  // return window. No shippingDetails: no delivery charge or timeframe
-  // is confirmed, so none is claimed in structured data.
+  // Brand on every product/variant, seller, new condition, COD payment
+  // and the complete published return policy. No shippingDetails and no
+  // review/aggregateRating: no delivery rate/timeframe is confirmed and
+  // there are no genuine reviews to mark up, so none are invented.
   const brand = productBrandJsonLd(siteName);
   const category = product.category?.name;
+  const material = product.fabricComposition?.trim() || undefined;
   const offerExtras = {
     seller: offerSellerJsonLd(origin, siteName),
+    itemCondition: "https://schema.org/NewCondition",
     acceptedPaymentMethod: "Cash on delivery",
     hasMerchantReturnPolicy: merchantReturnPolicyJsonLd(origin),
   };
@@ -412,6 +453,7 @@ function createProductGroupJsonLd(
       name: product.name,
       description: plainDescription(product),
       brand,
+      ...(material ? { material } : {}),
       ...(category ? { category } : {}),
       image: productImages,
       url: canonicalUrl,
@@ -435,6 +477,7 @@ function createProductGroupJsonLd(
       name: product.name,
       description: plainDescription(product),
       brand,
+      ...(material ? { material } : {}),
       ...(category ? { category } : {}),
       image: productImages,
       url: canonicalUrl,
@@ -462,6 +505,7 @@ function createProductGroupJsonLd(
     name: product.name,
     description: plainDescription(product),
     brand,
+    ...(material ? { material } : {}),
     ...(category ? { category } : {}),
     image: productImages,
     url: canonicalUrl,
@@ -486,6 +530,7 @@ function createProductGroupJsonLd(
         name: `${product.name} — ${variant.color} — ${variant.sizeLabel}`,
         description: plainDescription(product),
         brand,
+        ...(material ? { material } : {}),
         ...(category ? { category } : {}),
         image: imageJsonLd(images, origin),
         sku: variant.sku,
