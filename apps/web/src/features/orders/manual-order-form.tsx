@@ -18,7 +18,15 @@ import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { searchManualOrderAccounts } from "@/features/customers/customers-client";
 import { formatBdtPrice } from "@/lib/currency";
 import { CustomerHistoryNote } from "./customer-history-note";
@@ -59,6 +67,14 @@ const manualComboLineFormSchema =
     productName: z.string().min(1),
     unitPriceBdt: z.number().int().nonnegative(),
   });
+
+const orderChannelLabels: Record<OrderChannel, string> = {
+  whatsapp: "WhatsApp",
+  messenger: "Messenger",
+  phone: "Phone call",
+  website: "Website",
+  other: "Other",
+};
 
 const manualOrderFormSchema = z.object({
   channel: OrderChannelSchema,
@@ -375,31 +391,41 @@ export function ManualOrderForm({
               Order.
             </p>
           </div>
-          <label className="grid gap-2 text-sm font-medium">
-            Order channel (required)
-            <select
-              className="min-h-11 rounded-lg border border-border bg-background px-3 text-sm"
-              required
-              value={channel ?? ""}
-              onChange={(event) =>
-                setValue("channel", event.target.value as OrderChannel, {
-                  shouldValidate: true,
-                })
+          <Field>
+            <FieldLabel htmlFor="order-channel">
+              Order channel (required)
+            </FieldLabel>
+            <Select
+              itemToStringLabel={(value: OrderChannel) =>
+                orderChannelLabels[value]
               }
+              onValueChange={(value) => {
+                if (value) {
+                  setValue("channel", value, { shouldValidate: true });
+                }
+              }}
+              required
+              value={channel || null}
             >
-              <option value="">Select where this order came from</option>
-              <option value="whatsapp">WhatsApp</option>
-              <option value="messenger">Messenger</option>
-              <option value="phone">Phone call</option>
-              <option value="website">Website</option>
-              <option value="other">Other</option>
-            </select>
+              <SelectTrigger
+                aria-invalid={Boolean(errors.channel)}
+                aria-label="Order channel"
+                id="order-channel"
+              >
+                <SelectValue placeholder="Select where this order came from" />
+              </SelectTrigger>
+              <SelectContent>
+                {OrderChannelSchema.options.map((option) => (
+                  <SelectItem key={option} value={option}>
+                    {orderChannelLabels[option]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             {errors.channel && (
-              <span className="text-destructive" role="alert">
-                Select where this order came from.
-              </span>
+              <FieldError>Select where this order came from.</FieldError>
             )}
-          </label>
+          </Field>
           {selectedCustomer ? (
             <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
               <div className="min-w-0">

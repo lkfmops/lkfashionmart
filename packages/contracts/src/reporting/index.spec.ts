@@ -59,6 +59,12 @@ describe("capture contracts", () => {
     ).toMatchObject({ reasonCode: "C2" });
     expect(
       OrderStatusUpdateInputSchema.parse({
+        status: "cancelled",
+        reasonCode: "C2",
+      }),
+    ).toMatchObject({ reasonCode: "C2" });
+    expect(
+      OrderStatusUpdateInputSchema.parse({
         status: "on_hold",
         reasonCode: "H2",
       }),

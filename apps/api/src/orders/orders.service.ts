@@ -19,6 +19,7 @@ import {
   CheckoutDraftPreviewSchema,
   ManualOrderPreviewSchema,
   CURRENCY,
+  CANCEL_REASON_LABELS,
   CustomerDirectoryIdSchema,
   ManualOrderCustomerSearchSchema,
   ManagedCustomerDirectorySchema,
@@ -4163,7 +4164,7 @@ export class OrdersService implements OrdersPathaoPort {
   async cancelBeforeDispatch(
     orderId: string,
     staffId: string,
-    reason: string,
+    reason: string | undefined,
     reasonCode: "C1" | "C2" | "C3" | "C4" | "C5" = "C2",
   ): Promise<Order> {
     await this.database.db.transaction(async (transaction) => {
@@ -4237,7 +4238,9 @@ export class OrdersService implements OrdersPathaoPort {
         subjectType: "order",
         subjectId: row.id,
         occurredAt: cancelled.cancelledAt,
-        reason,
+        reason:
+          reason?.trim() ||
+          `${reasonCode} — ${CANCEL_REASON_LABELS[reasonCode]}`,
         metadata: {
           cancellationReason: reasonCode,
           reservationId: row.reservationId,

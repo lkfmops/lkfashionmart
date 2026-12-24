@@ -2123,15 +2123,17 @@ test("catalog operator configures a product through to storefront visibility", a
   ).toBeVisible();
   await updateStatusButton.click();
   await page.getByRole("menuitem", { name: "Cancel" }).click();
-  const cancellationReason = page.getByLabel("Cancellation reason");
+  const cancellationReason = page.getByLabel("Cancellation reason (optional)");
   await expect(cancellationReason).toBeVisible();
   const cancelOrderButton = page.getByRole("button", {
     name: "Cancel order",
   });
   await expect(cancelOrderButton).toBeDisabled();
-  await cancellationReason.fill("Customer changed their mind");
-  await expect(cancelOrderButton).toBeDisabled();
-  await page.getByLabel("Reason code").selectOption("C2");
+  await chooseSelectOption(
+    page,
+    "Reason code",
+    "C2 — Changed mind / mistake / duplicate",
+  );
   await expect(cancelOrderButton).toBeEnabled();
   await page.getByRole("button", { name: "Keep order" }).click();
   await orderDetailsSheet
@@ -2147,7 +2149,7 @@ test("catalog operator configures a product through to storefront visibility", a
   await page.getByRole("menuitem", { name: "Hold" }).click();
   const putOnHoldButton = page.getByRole("button", { name: "Put on hold" });
   await expect(putOnHoldButton).toBeDisabled();
-  await page.getByLabel("Reason code").selectOption("H1");
+  await chooseSelectOption(page, "Reason code", /^H1 — /);
   await putOnHoldButton.click();
   await expect(
     page.getByRole("heading", { name: "Order on hold" }),
@@ -2166,7 +2168,7 @@ test("catalog operator configures a product through to storefront visibility", a
   await expect(page.getByText("Confirmed", { exact: true })).toBeVisible();
   await reviewStatusButton.click();
   await page.getByRole("menuitem", { name: "Cancel" }).click();
-  await expect(page.getByLabel("Cancellation reason")).toBeVisible();
+  await expect(page.getByLabel("Cancellation reason (optional)")).toBeVisible();
   await page.getByRole("button", { name: "Keep order" }).click();
 
   await page.getByRole("button", { name: "Add advance" }).click();
