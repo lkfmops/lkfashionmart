@@ -210,15 +210,11 @@ for (const viewport of [
     await page.keyboard.press("Enter");
     await expect(district).toHaveText(/ঢাকা জেলা/);
 
-    const upazila = page.getByRole("combobox", { name: /^Upazila/ });
-    await upazila.click();
-    await page
-      .getByRole("combobox", { name: "Search upazilas..." })
-      .fill("savar");
-    await expect(page.getByRole("option", { name: /সাভার/ })).toBeVisible();
-    await expect(page.getByRole("option", { name: /ধামরাই/ })).toHaveCount(0);
-    await page.getByRole("option", { name: /সাভার/ }).click();
-    await expect(upazila).toHaveText(/সাভার উপজেলা/);
+    // Upazila selection is hidden for customers (feature-flagged off);
+    // district alone drives the delivery quote.
+    await expect(
+      page.getByRole("combobox", { name: /^Upazila/ }),
+    ).toHaveCount(0);
 
     await page.getByRole("button", { name: "Get delivery quote" }).click();
     await expect(
@@ -230,9 +226,8 @@ for (const viewport of [
         geographyVersion: BANGLADESH_GEOGRAPHY_VERSION,
         divisionId: dhakaDivision.id,
         districtId: dhakaDistrict.id,
-        upazilaId: savarUpazila.id,
       },
     ]);
-    await expect(page.getByText("ঢাকা জেলা · সাভার উপজেলা")).toBeVisible();
+    await expect(page.getByText(/ঢাকা জেলা · valid until/)).toBeVisible();
   });
 }

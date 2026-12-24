@@ -6,6 +6,7 @@ import {
   UnprocessableEntityException,
 } from "@nestjs/common";
 import { AuthorizationService } from "@nestjs/authorization";
+import { UPAZILA_SELECTION_ENABLED } from "@lkfashionmart/contracts";
 import type {
   DeliveryTariffManagement,
   DeliveryTariffPlan,
@@ -134,7 +135,12 @@ export class DeliveryService {
         (rule) => rule.level === "upazila" && rule.parentId === districtId,
       );
 
+      // While customer upazila selection is disabled, a district-only
+      // destination prices at the district zone instead of blocking
+      // checkout. An explicitly provided upazila (staff orders) still
+      // prices at its own zone below.
       if (
+        UPAZILA_SELECTION_ENABLED &&
         !upazilaId &&
         upazilaRules.some((rule) => rule.zone !== districtZone)
       ) {
