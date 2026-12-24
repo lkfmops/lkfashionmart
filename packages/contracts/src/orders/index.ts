@@ -144,7 +144,7 @@ export const OrderStatusUpdateInputSchema = z.discriminatedUnion("status", [
   z.strictObject({
     status: z.literal("cancelled"),
     reasonCode: CancelReasonCodeSchema,
-    reason: z.string().trim().min(3).max(500),
+    reason: z.string().trim().max(500).optional(),
   }),
 ]);
 export type OrderStatusUpdateInput = z.infer<

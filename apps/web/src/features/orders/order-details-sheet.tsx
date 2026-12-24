@@ -3,24 +3,10 @@
 import { useEffect, useState, type SubmitEvent } from "react";
 import Link from "next/link";
 import { FileText, Pencil } from "lucide-react";
-import {
-  CANCEL_REASON_LABELS,
-  HOLD_REASON_LABELS,
-  type CancelReasonCode,
-  type HoldReasonCode,
-  type OrderManagementDetail,
-  type OrderStatusUpdateInput,
+import type {
+  OrderManagementDetail,
+  OrderStatusUpdateInput,
 } from "@lkfashionmart/contracts";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -44,6 +30,7 @@ import type { OrderItems } from "./order-item-card";
 import { OrderItemsEditor } from "./order-items-editor";
 import { OrderRestockPanel } from "./order-restock-panel";
 import { OrderStatusMenu } from "./order-status-menu";
+import { CancelOrderDialog, HoldOrderDialog } from "./order-status-dialogs";
 import {
   fetchManagedOrder,
   updateOrderItems,
@@ -107,11 +94,6 @@ function OrderDetailsSheetContent({
     orderId: string;
     message: string;
   } | null>(null);
-  const [cancelReason, setCancelReason] = useState("");
-  const [cancelReasonCode, setCancelReasonCode] = useState<
-    CancelReasonCode | ""
-  >("");
-  const [holdReasonCode, setHoldReasonCode] = useState<HoldReasonCode | "">("");
   const [holdFormOpen, setHoldFormOpen] = useState(false);
   const [cancelFormOpen, setCancelFormOpen] = useState(false);
   const [itemsDraft, setItemsDraft] = useState<OrderItems | null>(null);
@@ -158,10 +140,7 @@ function OrderDetailsSheetContent({
       const updatedOrder = await updateOrderStatus(order.id, input);
       applyUpdatedOrder(updatedOrder);
       setCancelFormOpen(false);
-      setCancelReason("");
-      setCancelReasonCode("");
       setHoldFormOpen(false);
-      setHoldReasonCode("");
     } catch (reason) {
       setStatusError({
         orderId: order.id,
@@ -412,12 +391,9 @@ function OrderDetailsSheetContent({
                   onSelect={(action) => {
                     if (action === "cancelled") {
                       setStatusError(null);
-                      setCancelReason("");
-                      setCancelReasonCode("");
                       setCancelFormOpen(true);
                     } else if (action === "on_hold") {
                       setStatusError(null);
-                      setHoldReasonCode("");
                       setHoldFormOpen(true);
                     } else {
                       void updateStatus({ status: action });
@@ -425,149 +401,36 @@ function OrderDetailsSheetContent({
                   }}
                 />
               </div>
-              <AlertDialog
-                open={cancelFormOpen && canCancelOrder}
+              <CancelOrderDialog
+                error={
+                  statusError?.orderId === order.id ? statusError.message : null
+                }
+                onConfirm={(input) =>
+                  void updateStatus({ status: "cancelled", ...input })
+                }
                 onOpenChange={(open) => {
                   if (open) return;
-                  if (statusPending) return;
                   setCancelFormOpen(false);
-                  setCancelReason("");
                   setStatusError(null);
                 }}
-              >
-                <AlertDialogContent size="sm">
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Cancel this order?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      Cancelling releases the reserved stock and closes the
-                      order. Orders can only be cancelled before courier booking
-                      or handoff.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <label className="grid gap-2 text-sm font-medium">
-                    Reason code (required)
-                    <select
-                      className="min-h-11 rounded-lg border border-border bg-background px-3 text-sm"
-                      required
-                      value={cancelReasonCode}
-                      onChange={(event) =>
-                        setCancelReasonCode(
-                          event.target.value as CancelReasonCode,
-                        )
-                      }
-                    >
-                      <option value="">Select a reason</option>
-                      {Object.entries(CANCEL_REASON_LABELS).map(
-                        ([code, label]) => (
-                          <option key={code} value={code}>
-                            {code} — {label}
-                          </option>
-                        ),
-                      )}
-                    </select>
-                  </label>
-                  <label className="grid gap-2 text-sm font-medium">
-                    Cancellation reason
-                    <Textarea
-                      autoFocus
-                      maxLength={500}
-                      minLength={3}
-                      required
-                      value={cancelReason}
-                      onChange={(event) => setCancelReason(event.target.value)}
-                    />
-                  </label>
-                  {statusError?.orderId === order.id && (
-                    <p className="text-sm text-destructive" role="alert">
-                      {statusError.message}
-                    </p>
-                  )}
-                  <AlertDialogFooter>
-                    <AlertDialogCancel disabled={statusPending}>
-                      Keep order
-                    </AlertDialogCancel>
-                    <AlertDialogAction
-                      disabled={
-                        statusPending ||
-                        cancelReason.trim().length < 3 ||
-                        cancelReasonCode === ""
-                      }
-                      onClick={() =>
-                        cancelReasonCode &&
-                        void updateStatus({
-                          status: "cancelled",
-                          reasonCode: cancelReasonCode,
-                          reason: cancelReason.trim(),
-                        })
-                      }
-                      variant="destructive"
-                    >
-                      {statusPending ? "Cancelling…" : "Cancel order"}
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-              <AlertDialog
-                open={holdFormOpen}
+                open={cancelFormOpen && canCancelOrder}
+                pending={statusPending}
+              />
+              <HoldOrderDialog
+                error={
+                  statusError?.orderId === order.id ? statusError.message : null
+                }
+                onConfirm={(reasonCode) =>
+                  void updateStatus({ status: "on_hold", reasonCode })
+                }
                 onOpenChange={(open) => {
-                  if (open || statusPending) return;
+                  if (open) return;
                   setHoldFormOpen(false);
-                  setHoldReasonCode("");
                   setStatusError(null);
                 }}
-              >
-                <AlertDialogContent size="sm">
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Put this order on hold?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      Select why this order is being held so the daily report
-                      stays accurate.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <label className="grid gap-2 text-sm font-medium">
-                    Reason code (required)
-                    <select
-                      className="min-h-11 rounded-lg border border-border bg-background px-3 text-sm"
-                      required
-                      value={holdReasonCode}
-                      onChange={(event) =>
-                        setHoldReasonCode(event.target.value as HoldReasonCode)
-                      }
-                    >
-                      <option value="">Select a reason</option>
-                      {Object.entries(HOLD_REASON_LABELS).map(
-                        ([code, label]) => (
-                          <option key={code} value={code}>
-                            {code} — {label}
-                          </option>
-                        ),
-                      )}
-                    </select>
-                  </label>
-                  {statusError?.orderId === order.id && (
-                    <p className="text-sm text-destructive" role="alert">
-                      {statusError.message}
-                    </p>
-                  )}
-                  <AlertDialogFooter>
-                    <AlertDialogCancel disabled={statusPending}>
-                      Keep current status
-                    </AlertDialogCancel>
-                    <AlertDialogAction
-                      disabled={statusPending || holdReasonCode === ""}
-                      onClick={() =>
-                        holdReasonCode &&
-                        void updateStatus({
-                          status: "on_hold",
-                          reasonCode: holdReasonCode,
-                        })
-                      }
-                    >
-                      {statusPending ? "Saving…" : "Put on hold"}
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
+                open={holdFormOpen}
+                pending={statusPending}
+              />
               {pathaoBookingLocksChanges && (
                 <p
                   className="text-sm text-muted-foreground"

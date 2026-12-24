@@ -323,7 +323,7 @@ test("manual order confirms the server total before creating a COD order", async
 
   await page.goto("/admin/orders");
   await page.getByRole("link", { name: "Create order" }).click();
-  await page.getByLabel("Order channel (required)").selectOption("whatsapp");
+  await chooseSelectOption(page, "Order channel", "WhatsApp");
   await page.getByLabel("Recipient name").fill("Manual Guest Recipient");
   await page.getByLabel("Bangladesh mobile number").fill("01712345678");
   await chooseSelectOption(page, "Division", "Dhaka");
@@ -486,14 +486,15 @@ async function mockManualComboProduct(
 }
 
 async function chooseOrderChannel(page: Page) {
-  const channel = page.getByLabel("Order channel");
-  await channel.selectOption("whatsapp");
-  await expect(channel).toHaveValue("whatsapp");
+  await chooseSelectOption(page, "Order channel", "WhatsApp");
+  await expect(
+    page.getByRole("combobox", { name: "Order channel" }),
+  ).toContainText("WhatsApp");
 }
 
 async function openManualComboPicker(page: Page) {
   await page.goto("/admin/orders/create");
-  await page.getByLabel("Order channel (required)").selectOption("whatsapp");
+  await chooseSelectOption(page, "Order channel", "WhatsApp");
   await page.getByLabel("Recipient name").fill("Manual Combo Recipient");
   await page.getByLabel("Bangladesh mobile number").fill("01712345678");
   await chooseSelectOption(page, "Division", "Dhaka");

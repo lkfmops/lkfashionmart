@@ -17,7 +17,15 @@ import {
   createDataTableColumnHelper,
 } from "@/components/admin/admin-data-table";
 import { Button } from "@/components/ui/button";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { SearchableSelect } from "@/components/searchable-select";
 import {
   filterLocationOption,
@@ -42,6 +50,15 @@ import {
 } from "./checkout-drafts-client";
 
 type DraftRow = CheckoutDraftList["rows"][number];
+type CallOutcome = CheckoutDraftOutcomeInput["outcome"];
+
+const callOutcomeLabels: Record<CallOutcome, string> = {
+  interested: "Interested",
+  no_answer: "No answer",
+  call_back: "Call back",
+  declined: "Declined",
+  do_not_contact: "Do not contact",
+};
 const columns = createDataTableColumnHelper<DraftRow>();
 
 export function CheckoutDraftsManager({
@@ -428,21 +445,34 @@ function CheckoutDraftSheet({
             </section>
             <section className="grid gap-3 border-t pt-5">
               <h3 className="font-semibold">Record call</h3>
-              <select
-                className="h-10 rounded-md border border-input bg-background px-3"
-                value={outcome}
-                onChange={(event) =>
-                  setOutcome(
-                    event.target.value as CheckoutDraftOutcomeInput["outcome"],
-                  )
-                }
-              >
-                <option value="interested">Interested</option>
-                <option value="no_answer">No answer</option>
-                <option value="call_back">Call back</option>
-                <option value="declined">Declined</option>
-                <option value="do_not_contact">Do not contact</option>
-              </select>
+              <Field>
+                <FieldLabel htmlFor="call-outcome">Call outcome</FieldLabel>
+                <Select
+                  itemToStringLabel={(value: CallOutcome) =>
+                    callOutcomeLabels[value]
+                  }
+                  onValueChange={(value) => {
+                    if (value) setOutcome(value);
+                  }}
+                  value={outcome}
+                >
+                  <SelectTrigger aria-label="Call outcome" id="call-outcome">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(
+                      Object.entries(callOutcomeLabels) as [
+                        CallOutcome,
+                        string,
+                      ][]
+                    ).map(([value, label]) => (
+                      <SelectItem key={value} value={value}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
               {outcome === "call_back" && (
                 <Input
                   aria-label="Callback time"
