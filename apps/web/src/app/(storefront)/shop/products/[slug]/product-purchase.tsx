@@ -5,7 +5,6 @@ import type { CatalogProductDetail } from "@lkfashionmart/contracts/product-deta
 import Image from "next/image";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { AddToCart } from "@/features/cart/add-to-cart";
-import { PurchaseAssurance } from "@/features/catalog/purchase-assurance";
 import { CURRENCY } from "@lkfashionmart/contracts";
 import { ProductPrice } from "@/features/catalog/product-price";
 import { useSearchParams } from "next/navigation";
@@ -363,7 +362,6 @@ export function ProductPurchase({
           Sold out
         </Button>
       )}
-      <PurchaseAssurance />
       {whatsappHref && (
         <a
           className={buttonVariants({

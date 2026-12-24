@@ -25,7 +25,9 @@ import {
 } from "@/features/storefront/brand-info";
 import { JsonLd } from "@/features/storefront/structured-data";
 import { getStorefrontOrigin } from "@/lib/storefront-origin";
+import { PurchaseAssurance } from "@/features/catalog/purchase-assurance";
 import { ProductGallery } from "./product-gallery";
+import { SizeGuideTable } from "./size-guide-table";
 import { ProductPurchase } from "./product-purchase";
 import { ComboPurchase } from "./combo-purchase";
 import { RelatedProductsSection } from "./related-products-section";
@@ -366,6 +368,22 @@ export default async function ProductPage({
                 live admin/server data: description, fabric, care and the
                 admin delivery tariff. Nothing is hardcoded here. */}
             <div className="mt-8 border-t border-border">
+              {product.sizeGuide && (
+                <details className="group border-b border-border">
+                  <summary className="flex cursor-pointer list-none items-center justify-between py-4 text-sm font-semibold tracking-wide uppercase [&::-webkit-details-marker]:hidden">
+                    Size chart
+                    <span
+                      aria-hidden="true"
+                      className="text-muted-foreground transition-transform group-open:rotate-45"
+                    >
+                      +
+                    </span>
+                  </summary>
+                  <div className="overflow-x-auto pb-5">
+                    <SizeGuideTable sizeGuide={product.sizeGuide} />
+                  </div>
+                </details>
+              )}
               {product.descriptionDocument && (
                 <details className="group border-b border-border" open>
                   <summary className="flex cursor-pointer list-none items-center justify-between py-4 text-sm font-semibold tracking-wide uppercase [&::-webkit-details-marker]:hidden">
@@ -455,6 +473,9 @@ export default async function ProductPage({
                   </p>
                 </div>
               </details>
+            </div>
+            <div className="mt-6">
+              <PurchaseAssurance />
             </div>
           </section>
         </div>
