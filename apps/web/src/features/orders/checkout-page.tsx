@@ -108,6 +108,7 @@ function SinglePageCheckout({
   const [quotePending, setQuotePending] = useState(Boolean(initialQuoteId));
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const checkoutEventSent = useRef(false);
+  const quotedEventIds = useRef(new Set<string>());
   const checkoutAttempt = useRef<{ quoteId: string; key: string } | null>(null);
   const draftVersion = useRef<number | null>(null);
   const draftSaveChain = useRef<Promise<void>>(Promise.resolve());
@@ -242,6 +243,27 @@ function SinglePageCheckout({
     });
     if (sent) checkoutEventSent.current = true;
   }, [cart, ready]);
+
+  // A quote means the customer chose a delivery location and the COD
+  // payment step is shown with its total: report both once per quote.
+  // Changing district creates a new quote and reports the update.
+  useEffect(() => {
+    if (!quote || quotedEventIds.current.has(quote.id)) return;
+    const snapshot = createCheckoutPurchaseSnapshot(quote);
+    const sentShipping = sendEcommerceEvent("add_shipping_info", {
+      currency: quote.currency,
+      value: snapshot.value,
+      shipping_tier: quote.delivery.zone ?? "delivery",
+      items: snapshot.items,
+    });
+    const sentPayment = sendEcommerceEvent("add_payment_info", {
+      currency: quote.currency,
+      value: snapshot.value,
+      payment_type: "cash_on_delivery",
+      items: snapshot.items,
+    });
+    if (sentShipping && sentPayment) quotedEventIds.current.add(quote.id);
+  }, [quote]);
 
   const receiveCurrentQuote = useCallback((next: AuthoritativeQuote | null) => {
     setQuote(next);

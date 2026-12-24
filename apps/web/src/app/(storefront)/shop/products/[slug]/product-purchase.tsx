@@ -167,8 +167,28 @@ export function ProductPurchase({
             ],
       )
     : null;
+  function trackMessengerClick() {
+    sendEcommerceEvent("generate_lead", {
+      method: "messenger",
+      currency: CURRENCY,
+      value: selectedVariant?.price.amountBdt,
+      items: [
+        selectedVariant
+          ? variantEcommerceItem({
+              variantId: selectedVariant.id,
+              itemName: productName,
+              color: selectedVariant.color,
+              sizeLabel: selectedVariant.sizeLabel,
+              price: selectedVariant.price.amountBdt,
+              quantity: 1,
+            })
+          : { item_id: productId, item_name: productName, quantity: 1 },
+      ],
+    });
+  }
   function trackWhatsappClick() {
     sendEcommerceEvent("generate_lead", {
+      method: "whatsapp",
       currency: CURRENCY,
       value: selectedVariant?.price.amountBdt,
       items: [
@@ -418,6 +438,7 @@ export function ProductPurchase({
               className: "w-full rounded-full text-white hover:brightness-90",
             })}
             href="https://www.facebook.com/lkfashionmart.official"
+            onClick={trackMessengerClick}
             style={{
               backgroundColor: "#0084ff",
             }}
