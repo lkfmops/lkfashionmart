@@ -1,14 +1,16 @@
 "use client";
 
+import { usePathname } from "next/navigation";
+
 import { sendContactClickEvent } from "@/features/analytics/gtm-ecommerce";
 
 export function WhatsAppFloat({
   supportPhone,
   siteName,
 }: Readonly<{ supportPhone: string | null; siteName: string }>) {
-  // Number comes only from storefront settings; no number, no button.
-  if (!supportPhone) return null;
-  // On phones it rises above a product page's buy bar instead of covering it.
+  const pathname = usePathname();
+  // Homepage only; number comes only from storefront settings.
+  if (!supportPhone || pathname !== "/") return null;
   return (
     <a
       href={`https://wa.me/${supportPhone.replace(/\D/g, "")}`}
@@ -19,7 +21,7 @@ export function WhatsAppFloat({
         sendContactClickEvent({ channel: "whatsapp", location: "floating" })
       }
       title="Chat on WhatsApp"
-      className="fixed left-2 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 max-sm:size-10 max-sm:[body:has([data-buy-bar])_&]:bottom-[calc(5rem+env(safe-area-inset-bottom))] flex size-11 items-center justify-center rounded-full bg-[#25D366] text-white shadow-lg shadow-black/25 transition duration-200 hover:scale-105 hover:bg-[#1ebe5b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#25D366] sm:left-4 sm:bottom-[max(1.5rem,env(safe-area-inset-bottom))]"
+      className="fixed left-2 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 max-sm:size-10 flex size-11 items-center justify-center rounded-full bg-[#25D366] text-white shadow-lg shadow-black/25 transition duration-200 hover:scale-105 hover:bg-[#1ebe5b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#25D366] sm:left-4 sm:bottom-[max(1.5rem,env(safe-area-inset-bottom))]"
     >
       <svg
         viewBox="0 0 32 32"
