@@ -82,10 +82,37 @@ export function sendEcommerceEvent(
   if (typeof window === "undefined") return false;
 
   const stableEventId = eventId ?? window.crypto.randomUUID();
-  sendGTMEvent({ ecommerce: null });
+  // Explicit top-level Meta catalog fields, derived from the same items, so
+  // GTM maps them with plain Data Layer variables. Building them in GTM
+  // needs a Custom JavaScript variable, which the storefront CSP blocks
+  // (no 'unsafe-eval'), and Meta then receives events with no content_ids.
+  const contents = ecommerce.items.flatMap((item) =>
+    item.item_id
+      ? [
+          {
+            id: item.item_id,
+            quantity: item.quantity,
+            ...(item.price === undefined ? {} : { item_price: item.price }),
+          },
+        ]
+      : [],
+  );
+  sendGTMEvent({
+    ecommerce: null,
+    content_ids: null,
+    contents: null,
+    content_type: null,
+    value: null,
+    currency: null,
+  });
   sendGTMEvent({
     event,
     event_id: stableEventId,
+    content_ids: contents.map((content) => content.id),
+    contents,
+    content_type: "product",
+    ...(ecommerce.value === undefined ? {} : { value: ecommerce.value }),
+    currency: ecommerce.currency,
     ecommerce,
   });
   return true;
