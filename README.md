@@ -468,7 +468,7 @@ deploy user, the single command its key may run, the directories and the
 
 ```bash
 OPS=/srv/sites/lkfashionmart/repo/infrastructure/docker
-$OPS/init-server.sh 'ssh-ed25519 AAAA... lkfashionmart-github-deploy'
+bash $OPS/init-server.sh 'ssh-ed25519 AAAA... lkfashionmart-github-deploy'
 ```
 
 **4. Nginx and the HTTPS certificate.** One new site file; the existing site's
@@ -500,7 +500,7 @@ dc run --rm migrate bootstrap-admin <user-id> --reason "Initial owner setup"
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | Release                               | Push to `main`                                                                                                                               |
 | Change a setting (R2, Pathao, GTM, …) | Update it in the GitHub environment, then **Actions → Release → Run workflow**                                                               |
-| Roll back                             | Re-run the **deploy** job of an earlier successful Release run, or on the server `$OPS/deploy.sh rollback` (database changes are not undone) |
+| Roll back                             | Re-run the **deploy** job of an earlier successful Release run, or on the server `bash $OPS/deploy.sh rollback` (database changes are not undone) |
 | Status                                | `dc ps` (shortcuts from step 6)                                                                                                              |
 | Logs                                  | `dc logs -f --tail 100 api-blue` (or `web-blue`, `api-green`, `web-green`, `postgres`, `redis`; `cat /srv/sites/lkfashionmart/active-slot` shows the live slot)                                                                                  |
 | Backups                               | Every 6 hours and before each release, in `/srv/sites/lkfashionmart/backups`, kept 14 days                                                   |

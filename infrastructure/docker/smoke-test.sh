@@ -62,7 +62,7 @@ render
 pass "render-config.sh wrote the configuration and certificates"
 
 # 2. First release: database, migrations, application.
-"$OPS/deploy.sh" "$(printf '0%.0s' {1..40})"
+bash "$OPS/deploy.sh" "$(printf '0%.0s' {1..40})"
 pass "first deploy"
 
 # 3. The stack answers.
@@ -104,7 +104,7 @@ if [[ "${SMOKE_LITE:-}" == 1 ]]; then echo "ALL SMOKE TESTS PASSED (lite)"; exit
 
 # 7. Rendering again and redeploying the same release is a safe no-op.
 render
-"$OPS/deploy.sh" "$(printf '0%.0s' {1..40})" >/dev/null
+bash "$OPS/deploy.sh" "$(printf '0%.0s' {1..40})" >/dev/null
 curl -fsS http://127.0.0.1:$(active_port)/api/health/ready >/dev/null || fail "unhealthy after redeploy"
 pass "redeploy is idempotent"
 # The redeploy must have flipped blue -> green: Nginx upstream points at the
@@ -118,7 +118,7 @@ dc ps --status running --format '{{.Service}}' | grep -qx web-blue \
 pass "blue/green switch flipped Nginx and stopped the old slot"
 
 # 8. Backup and restore into a scratch database.
-"$OPS/backup.sh" smoke >/dev/null
+bash "$OPS/backup.sh" smoke >/dev/null
 dump="$(ls "$SITE_DIR"/backups/*-smoke.dump | head -n1)"
 dc exec -T postgres createdb -U lkfashionmart_admin restore_check
 dc exec -T postgres pg_restore -U lkfashionmart_admin -d restore_check --no-owner < "$dump"

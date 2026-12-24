@@ -21,4 +21,4 @@ git -C "$REPO" checkout --quiet --detach "$commit"
 
 # deploy.sh deletes the configuration file once it has been read.
 trap - EXIT
-exec "$REPO/infrastructure/docker/deploy.sh" "$commit" "$config"
+exec bash "$REPO/infrastructure/docker/deploy.sh" "$commit" "$config"
