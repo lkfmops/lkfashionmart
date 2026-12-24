@@ -26,7 +26,7 @@ test.describe("combo product cards", () => {
     await request.delete(mockApiUrl(baseURL, "/__e2e/product-grid"));
   });
 
-  test("tell similar combos apart by count, colors and how items are chosen", async ({
+  test("show only the combo badge, with no variant detail under it", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -34,24 +34,20 @@ test.describe("combo product cards", () => {
 
     const fixed = card(page, "Classic Polo Combo 1");
     await expect(fixed.getByText("Combo of 3", { exact: true })).toBeVisible();
+    await expect(fixed.locator("[data-combo-detail]")).toHaveCount(0);
     await expect(
       fixed.getByText("Navy, Black, White", { exact: true }),
-    ).toBeVisible();
+    ).toHaveCount(0);
 
-    // Sold-out colors are not counted for a flexible combo.
     const oneSize = card(page, "Classic Polo Combo 2");
     await expect(
       oneSize.getByText("Combo of 2", { exact: true }),
     ).toBeVisible();
-    await expect(
-      oneSize.getByText("2 colors, one size for all", { exact: true }),
-    ).toBeVisible();
+    await expect(oneSize.locator("[data-combo-detail]")).toHaveCount(0);
 
     const mixed = card(page, "Classic Polo Combo 3");
     await expect(mixed.getByText("Combo of 4", { exact: true })).toBeVisible();
-    await expect(
-      mixed.getByText("5 colors, mix sizes", { exact: true }),
-    ).toBeVisible();
+    await expect(mixed.locator("[data-combo-detail]")).toHaveCount(0);
 
     // Single products keep their plain card.
     await page.goto("/shop?search=Grid+Tee+1");
