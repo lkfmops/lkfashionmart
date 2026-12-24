@@ -6,7 +6,7 @@ This checklist describes the storefront events emitted by the app and the minima
 
 ## Event contract
 
-- The app emits `page_view`, `view_item`, `view_cart`, `add_to_cart`, `begin_checkout`, and `purchase` as semantic data-layer events.
+- The app emits `page_view`, `view_item`, `view_cart`, `add_to_cart`, `begin_checkout`, and `purchase` as semantic data-layer events. Every ecommerce event also carries explicit top-level Meta catalog fields (`content_ids`, `contents`, `content_type`, `value`, `currency`) so GTM needs only Data Layer variables, never Custom JavaScript, to map them.
 - `view_item` is sent once per product page visit for single products and combos. A combo's item is its product ID at the combo price, matching the catalog feed; choosing options on the page does not send another view.
 - `purchase` means the backend created a COD order. It is not collected revenue. `value` is merchandise value, `shipping` is separate, `transaction_id` is the order reference, and the app's stable `event_id` is the order ID.
 - Purchase tags use only the exact `purchase` Custom Event trigger and fire once per event. There is no reload condition, exception trigger, click rule, URL rule, or manual Event Setup Tool rule on the purchase path.
@@ -36,6 +36,6 @@ The storefront policy ([`content-security-policy.ts`](../../apps/web/src/lib/con
 
 The API serves the catalog feed at `https://<storefront>/api/v1/storefront/feeds/meta-catalog.csv`. Feed `id` is the variant ID (a combo's product ID), the same value the app sends as `item_id`, which is what Meta needs to match events to catalog items.
 
-1. In the Pixel and CAPI tags for `ViewContent`, `AddToCart`, `InitiateCheckout`, and `Purchase`, send `content_ids` from `ecommerce.items[].item_id`, `contents` as `{id, quantity, item_price}`, `content_type` = `product`, `value`, and `currency`.
+1. The app pushes explicit top-level `content_ids`, `contents` (`{id, quantity, item_price}`), `content_type` = `product`, `value`, and `currency` beside `ecommerce` on every ecommerce event, derived from the same items. In the web Pixel tags for `ViewContent`, `AddToCart`, `InitiateCheckout`, and `Purchase`, map each Meta parameter from the Data Layer variable of the same name (`content_ids`, `contents`, `content_type`, `value`, `currency`). Never build these with a Custom JavaScript variable: the CSP blocks `eval`, the variable fails, and Meta receives the event with no `content_ids` — the catalogue match rate fell to 28.7% this way (71.3% of events missing `content_ids`, 0% unmatched IDs, checked 24 December 2026). In the server CAPI tags, map the same fields from the incoming event data and verify both copies in Meta Test Events.
 2. In Commerce Manager, create an E-commerce catalog, add the feed URL as an hourly scheduled data feed, turn on feed error notifications, and connect the Pixel under Event sources.
 3. Before launching ads, Catalog Diagnostics must show no errors and no "content ID doesn't match" warnings for ViewContent, AddToCart, and Purchase.

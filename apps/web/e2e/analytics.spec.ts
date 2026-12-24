@@ -47,6 +47,10 @@ test("product views push ecommerce data and an event ID to GTM", async ({
 
   expect(viewItemEvent).toMatchObject({
     event: "view_item",
+    content_ids: ["6bdb0de0-08da-497d-8c95-173875a9eaa5"],
+    contents: [{ id: "6bdb0de0-08da-497d-8c95-173875a9eaa5", quantity: 1 }],
+    content_type: "product",
+    currency: "BDT",
     ecommerce: {
       currency: "BDT",
       items: [
