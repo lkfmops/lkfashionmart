@@ -167,13 +167,22 @@ stop_legacy() {
   [[ -n "${ids// /}" ]] && docker rm $ids >/dev/null 2>&1 || true
 }
 
+# Capture the body before matching: piping curl into `grep -q` lets grep
+# exit on the first match and close the pipe, so curl fails with
+# "(23) Failure writing output to destination" on the large homepage and
+# pipefail then reports a healthy slot as failed.
+url_contains() { # url needle max_time
+  local body
+  body="$(curl -fsS --max-time "$3" "$1")" || return 1
+  grep -q "$2" <<<"$body"
+}
+
 start_slot() { # slot; waits for both health checks
   dc up -d --wait "api-$1" "web-$1"
   local port; port="$(slot_port "$1")"
   for attempt in 1 2 3 4 5 6; do
-    if curl -fsS --max-time 10 "http://127.0.0.1:$port/api/health/ready" \
-      | grep -q '"status":"ok"' \
-      && curl -fsS --max-time 15 "http://127.0.0.1:$port/" | grep -q "LK Fashion Mart"; then
+    if url_contains "http://127.0.0.1:$port/api/health/ready" '"status":"ok"' 10 \
+      && url_contains "http://127.0.0.1:$port/" "LK Fashion Mart" 15; then
       return 0
     fi
     sleep 5
@@ -355,7 +364,7 @@ if [[ "${SKIP_PUBLIC_CHECK:-}" != 1 ]]; then
   [[ -n "$origin" ]] || die "CLIENT_URL is missing from $ETC_DIR/web.env."
   ok=""
   for attempt in 1 2 3 4 5 6; do
-    if curl -fsS --max-time 10 "$origin/api/health/ready" | grep -q '"status":"ok"'; then ok=1; break; fi
+    if url_contains "$origin/api/health/ready" '"status":"ok"' 10; then ok=1; break; fi
     sleep 5
   done
   [[ "$ok" == 1 ]] || die "$origin did not report healthy."
