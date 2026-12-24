@@ -44,7 +44,7 @@ export function HomepageCategoryGrid({
   return (
     // Phones get one swipeable row so products show on the first screen;
     // wider screens keep the wrapped cards.
-    <ul className="-mx-5 flex snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto px-5 py-1 sm:mx-0 sm:flex-wrap sm:justify-center sm:gap-4 sm:overflow-visible sm:px-0 sm:py-0">
+    <ul className="-mx-5 flex snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden py-1 sm:mx-0 sm:flex-wrap sm:justify-center sm:gap-4 sm:overflow-visible sm:px-0 sm:py-0">
       {categories.map((category) => (
         <li
           className="w-22 shrink-0 snap-start sm:w-[calc((100%_-_2rem)/3)] sm:max-w-[12.5rem] lg:w-[calc((100%_-_3rem)/4)] xl:w-[calc((100%_-_5rem)/6)]"

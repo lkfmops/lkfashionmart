@@ -12,11 +12,11 @@ export function WhatsAppFloat({
       rel="noopener noreferrer"
       aria-label={`Chat with ${siteName} on WhatsApp`}
       title="Chat on WhatsApp"
-      className="fixed left-3 bottom-[max(1rem,env(safe-area-inset-bottom))] z-50 max-sm:[body:has([data-buy-bar])_&]:bottom-[calc(5rem+env(safe-area-inset-bottom))] flex size-11 items-center justify-center rounded-full bg-[#25D366] text-white shadow-lg shadow-black/25 transition duration-200 hover:scale-105 hover:bg-[#1ebe5b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#25D366] sm:left-4 sm:bottom-[max(1.5rem,env(safe-area-inset-bottom))]"
+      className="fixed left-2 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 max-sm:size-10 max-sm:[body:has([data-buy-bar])_&]:bottom-[calc(5rem+env(safe-area-inset-bottom))] flex size-11 items-center justify-center rounded-full bg-[#25D366] text-white shadow-lg shadow-black/25 transition duration-200 hover:scale-105 hover:bg-[#1ebe5b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#25D366] sm:left-4 sm:bottom-[max(1.5rem,env(safe-area-inset-bottom))]"
     >
       <svg
         viewBox="0 0 32 32"
-        className="size-6"
+        className="size-5 sm:size-6"
         fill="currentColor"
         aria-hidden="true"
         focusable="false"
