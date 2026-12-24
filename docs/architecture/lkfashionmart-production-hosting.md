@@ -12,7 +12,8 @@ two images, publish them, and deploy them with the settings stored in the GitHub
 environment `lkfashionmart-production`.
 
 ```text
-Internet -> host Nginx (80/443, Let's Encrypt) -> 127.0.0.1:3100
+Internet -> host Nginx (80/443, Let's Encrypt) -> 127.0.0.1:3100 (blue) or
+              127.0.0.1:3101 (green), whichever slot is active
               -> web (Next.js) -> api (NestJS) -> postgres 16 (verified TLS, own volume)
                                               \-> redis 7    (ACL user, own volume)
 ```
@@ -47,7 +48,7 @@ and no container is privileged.
 | `/srv/sites/lkfashionmart/backups/`        | Database dumps                                                                                                                                                        |
 | `/etc/sites/lkfashionmart/`                | `runtime.env`, `migration.env`, `web.env`, `redis.acl`, `secrets/` (written from the GitHub environment on each deploy), `pki/` (database certificates, created once) |
 | `/etc/nginx/sites-available/lkfashionmart` | The one Nginx site file                                                                                                                                               |
-| Docker volumes                             | `lkfashionmart_postgres_data`, `lkfashionmart_redis_data`, `lkfashionmart_next_cache`                                                                                 |
+| Docker volumes                             | `lkfashionmart_postgres_data`, `lkfashionmart_redis_data`, `lkfashionmart_next_cache_blue`, `lkfashionmart_next_cache_green`                                                                                 |
 
 ## Release flow
 
@@ -58,13 +59,19 @@ and no container is privileged.
    settings. The entry point checks out that commit (only commits on `main`) and
    runs its `deploy.sh`, which writes the env files.
 3. The script pulls both images, checks they belong to that commit, records their
-   digests, starts PostgreSQL and Redis, takes a database backup, runs the one-time
-   order-address protection step if needed (stopping the application only then),
-   applies Drizzle migrations as the owning role, reconciles the runtime role's
-   grants, starts the application, and checks the public health endpoint.
-4. If any step after the swap fails, the previous release is restored
-   automatically. Migrations are not reversed, so schema changes must stay
-   backward compatible (add first, remove later).
+   digests against the idle slot, starts PostgreSQL and Redis, takes a database
+   backup, runs the one-time order-address protection step if needed (stopping
+   the application only then), applies Drizzle migrations as the owning role,
+   and reconciles the runtime role's grants — all while the live slot keeps
+   serving. It then starts the new slot beside the live one, waits for its
+   health checks, switches the Nginx upstream to it with a graceful reload
+   (old slot kept as backup upstream), checks the public health endpoint, and
+   only then drains and stops the old slot.
+4. If any step before the old slot is stopped fails, Nginx is switched back
+   (or never switched), the new slot is stopped, and the previous release
+   keeps serving with no downtime. `deploy.sh rollback` switches back to the
+   stopped slot's pinned images. Migrations are not reversed, so schema
+   changes must stay backward compatible (add first, remove later).
 
 ## Database
 

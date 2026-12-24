@@ -378,15 +378,20 @@ the GitHub environment `lkfashionmart-production` and logs in to the server as
 `lkfashionmart-deploy`, whose SSH key can run exactly one command: the deploy
 entry point. That command checks out the commit (only commits on `main`), writes
 the settings into the server's env files, pulls the exact images by digest with
-the job's short-lived token, backs up the database, migrates, restarts, and
-checks the public site.
+the job's short-lived token, backs up the database, and migrates while the live
+release keeps serving. The application runs in two slots, blue (port 3100) and
+green (port 3101): the new release starts in the idle slot, and only once it
+passes its health checks does the deploy switch Nginx to it with a graceful
+reload, check the public site, and stop the old slot. A failed release never
+takes the site down, and deploys cause no 502 window.
 
 ```text
-Internet -> host Nginx (80/443) -> 127.0.0.1:3100 -> web -> api -> postgres (TLS)
-                                                              \-> redis
+Internet -> host Nginx (80/443) -> 127.0.0.1:3100 or 3101 (active slot)
+              -> web -> api -> postgres (TLS)
+                          \-> redis
 ```
 
-Only the storefront publishes a port, on loopback. The API, database and Redis
+Only the storefront slots publish ports, on loopback. The API, database and Redis
 stay on a private container network. Containers run as non-root users with all
 capabilities dropped and read-only filesystems. Everything is named
 `lkfashionmart`, and nothing touches the other site on the server.
@@ -497,16 +502,17 @@ dc run --rm migrate bootstrap-admin <user-id> --reason "Initial owner setup"
 | Change a setting (R2, Pathao, GTM, …) | Update it in the GitHub environment, then **Actions → Release → Run workflow**                                                               |
 | Roll back                             | Re-run the **deploy** job of an earlier successful Release run, or on the server `$OPS/deploy.sh rollback` (database changes are not undone) |
 | Status                                | `dc ps` (shortcuts from step 6)                                                                                                              |
-| Logs                                  | `dc logs -f --tail 100 api` (or `web`, `postgres`, `redis`)                                                                                  |
+| Logs                                  | `dc logs -f --tail 100 api-blue` (or `web-blue`, `api-green`, `web-green`, `postgres`, `redis`; `cat /srv/sites/lkfashionmart/active-slot` shows the live slot)                                                                                  |
 | Backups                               | Every 6 hours and before each release, in `/srv/sites/lkfashionmart/backups`, kept 14 days                                                   |
 
 #### Restoring a backup
 
 ```bash
-dc stop web api
+dc stop web-blue api-blue web-green api-green
 dc exec -T postgres pg_restore -U lkfashionmart_admin -d lkfashionmart_production \
   --clean --if-exists --no-owner < /srv/sites/lkfashionmart/backups/<file>.dump
-dc start api web
+# Start only the active slot again (see active-slot above), e.g.:
+dc start api-green web-green
 ```
 
 Copy backups off the server regularly; a backup on the same disk does not
