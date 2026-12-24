@@ -76,7 +76,7 @@ const productMedia = new Map();
 const publicStorefrontSettings = {
   siteName: "LK Fashion Mart",
   brandColor: "#7b2220",
-  backgroundColor: "#fafafafa",
+  backgroundColor: "#ffffff",
   seoTitle: null,
   seoDescription: null,
   announcementEnabled: false,

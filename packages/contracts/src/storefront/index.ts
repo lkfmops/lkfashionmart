@@ -7,7 +7,7 @@ import {
 } from "../common/pagination.js";
 
 export const STOREFRONT_SETTINGS_ID = "default" as const;
-export const DEFAULT_STOREFRONT_BACKGROUND_COLOR = "#fafafafa";
+export const DEFAULT_STOREFRONT_BACKGROUND_COLOR = "#ffffff";
 export const DEFAULT_STOREFRONT_BRAND_COLOR = "#7b2220";
 const StoreNameSchema = z.string().trim().min(1).max(80);
 const StorefrontHexColorSchema = z

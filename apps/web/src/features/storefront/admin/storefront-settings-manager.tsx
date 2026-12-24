@@ -603,13 +603,13 @@ export function StorefrontSettingsManager({
                           autoComplete="off"
                           maxLength={9}
                           pattern="#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?"
-                          placeholder="#fafafafa"
+                          placeholder="#ffffff"
                           required
                           spellCheck={false}
                           {...register("backgroundColor")}
                         />
                         <FieldDescription>
-                          Hex value such as #fafafa.
+                          Hex value such as #ffffff.
                         </FieldDescription>
                       </Field>
                     </div>

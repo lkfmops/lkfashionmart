@@ -659,6 +659,13 @@
       "when": 1798101551976,
       "tag": "0093_whatsapp_coexistence",
       "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1798107910233,
+      "tag": "0094_storefront_white_background",
+      "breakpoints": true
     }
   ]
 }

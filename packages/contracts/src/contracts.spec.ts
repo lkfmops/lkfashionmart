@@ -111,7 +111,7 @@ describe("Contracts Schema Validation", () => {
     const publicSettings = {
       siteName: "LK Fashion Mart",
       brandColor: "#7b2220",
-      backgroundColor: "#fafafafa",
+      backgroundColor: "#ffffff",
       seoTitle: "LK Fashion Mart | Everyday style",
       seoDescription: "Thoughtfully selected clothing for every day.",
       socialImageAlt: "LK Fashion Mart latest collection",
