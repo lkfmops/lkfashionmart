@@ -1,7 +1,3 @@
-"use client";
-
-import { useState } from "react";
-import { Pause, Play } from "lucide-react";
 import type {
   StorefrontAnnouncementMode,
   StorefrontAnnouncementTheme,
@@ -50,12 +46,11 @@ function Segment({
 }
 
 export function AnnouncementBar(props: AnnouncementBarProps) {
-  const [paused, setPaused] = useState(false);
   const base = `relative flex min-h-10 items-center overflow-hidden text-[13px] font-medium tracking-[0.08em] uppercase ${themeClasses[props.theme]}`;
 
   if (props.mode === "static") {
     return (
-      <div className={base}>
+      <aside aria-label="Store announcement" className={base}>
         <p className="mx-auto flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-4 py-2 text-center">
           <span>{props.text}</span>
           {props.ctaLabel && props.ctaUrl ? (
@@ -67,7 +62,7 @@ export function AnnouncementBar(props: AnnouncementBarProps) {
             </a>
           ) : null}
         </p>
-      </div>
+      </aside>
     );
   }
 
@@ -89,27 +84,13 @@ export function AnnouncementBar(props: AnnouncementBarProps) {
   );
 
   return (
-    <div className={`${base} group`}>
+    <aside aria-label="Store announcement" className={`${base} group`}>
       <div
-        className={`announcement-marquee-track flex w-max items-center py-2 pr-12 group-hover:[animation-play-state:paused] group-focus-within:[animation-play-state:paused] motion-reduce:w-full motion-reduce:justify-center motion-reduce:pr-4 ${
-          paused ? "[animation-play-state:paused]" : ""
-        }`}
+        className="announcement-marquee-track flex w-max items-center py-2 group-hover:[animation-play-state:paused] group-focus-within:[animation-play-state:paused] motion-reduce:w-full motion-reduce:justify-center"
       >
         {half(false)}
         {half(true)}
       </div>
-      <button
-        type="button"
-        onClick={() => setPaused((value) => !value)}
-        aria-label={paused ? "Play announcement" : "Pause announcement"}
-        className={`absolute top-1/2 right-2 -translate-y-1/2 rounded-full p-1.5 motion-reduce:hidden ${themeClasses[props.theme]}`}
-      >
-        {paused ? (
-          <Play className="size-3.5" aria-hidden="true" />
-        ) : (
-          <Pause className="size-3.5" aria-hidden="true" />
-        )}
-      </button>
-    </div>
+    </aside>
   );
 }
