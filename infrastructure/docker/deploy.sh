@@ -5,7 +5,7 @@
 #   deploy.sh <full-commit-sha> [config]   pull, back up, migrate, start the
 #                                          idle blue/green slot, switch Nginx
 #                                          to it once healthy, stop the old slot
-#   sudo ./deploy.sh rollback              switch back to the previous slot
+#   sudo bash deploy.sh rollback              switch back to the previous slot
 #
 # Zero downtime: the live slot keeps serving while the new slot starts beside
 # it on the other loopback port (blue 3100, green 3101). Nginx is switched
@@ -260,7 +260,7 @@ config="${2:-}"
 registry_user=""; registry_token=""; domain=""
 if [[ -n "$config" ]]; then
   step "Writing configuration from the GitHub environment"
-  "$OPS/render-config.sh" "$config"
+  bash "$OPS/render-config.sh" "$config"
   registry_user="$(sed -n 's/^REGISTRY_USER=//p' "$config" | head -n1)"
   registry_token="$(sed -n 's/^REGISTRY_TOKEN=//p' "$config" | head -n1)"
   domain="$(sed -n 's/^DOMAIN=//p' "$config" | head -n1)"
@@ -319,7 +319,7 @@ step "Starting database and cache"
 dc up -d --wait postgres redis
 
 step "Backing up the database before changes"
-"$OPS/backup.sh" pre-deploy
+bash "$OPS/backup.sh" pre-deploy
 
 step "Checking order-address protection"
 protect="$(status_of protect-check)"

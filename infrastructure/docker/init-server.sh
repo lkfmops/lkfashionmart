@@ -4,7 +4,7 @@
 # and the scheduled database backups. It stores no secrets: those arrive from the
 # GitHub environment on every deploy.
 #
-#   sudo ./init-server.sh '<deploy public key: ssh-ed25519 ...>'
+#   sudo bash init-server.sh '<deploy public key: ssh-ed25519 ...>'
 set -euo pipefail
 
 pubkey="${1:-}"
@@ -39,7 +39,7 @@ install -d -m 0700 "$SITE_DIR/backups"
 
 cat > /etc/cron.d/lkfashionmart-backup <<CRON
 # Database backup every 6 hours; the script keeps 14 days.
-17 */6 * * * root $OPS/backup.sh 2>&1 | logger -t lkfashionmart-backup
+17 */6 * * * root /bin/bash $OPS/backup.sh 2>&1 | logger -t lkfashionmart-backup
 CRON
 chmod 0644 /etc/cron.d/lkfashionmart-backup
 
