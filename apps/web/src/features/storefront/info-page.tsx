@@ -29,7 +29,10 @@ export function InfoPage({
         ])}
       />
       <article className="mx-auto max-w-2xl text-sm leading-6">
-        <nav aria-label="Breadcrumb" className="mb-6 text-muted-foreground">
+        <nav
+          aria-label="Breadcrumb"
+          className="hidden text-muted-foreground sm:mb-6 sm:block"
+        >
           <ol className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <li>
               <Link className="hover:text-foreground" href="/">

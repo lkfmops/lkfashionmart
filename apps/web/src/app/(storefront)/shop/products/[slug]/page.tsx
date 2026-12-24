@@ -264,7 +264,7 @@ export default async function ProductPage({
       <article className="container mx-auto space-y-3 sm:space-y-8 lg:space-y-10">
         <nav
           aria-label="Breadcrumb"
-          className="text-xs text-muted-foreground sm:text-sm"
+          className="hidden text-muted-foreground sm:block sm:text-sm"
         >
           <ol className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <li>
