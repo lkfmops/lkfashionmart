@@ -65,7 +65,7 @@ function CartTrigger() {
         onPointerEnter={() => setIntent(true)}
         type="button"
       >
-        <ShoppingBag aria-hidden="true" className="size-7" />
+        <ShoppingBag aria-hidden="true" className="size-6" />
         {totalQuantity > 0 && (
           <span
             aria-hidden="true"
@@ -111,7 +111,7 @@ export function StorefrontHeaderControls({
           aria-label="Open navigation menu"
           className={buttonVariants({
             className:
-              "col-start-1 row-start-1 size-11 justify-self-start xl:hidden",
+              "col-start-1 row-start-1 -ml-2 size-11 justify-self-start xl:hidden",
             size: "icon",
             variant: "ghost",
           })}
@@ -187,7 +187,7 @@ export function StorefrontHeaderControls({
 
       {/* Phones: no gap, and 40px buttons under 360px, so the three icons
           never run into the centred logo (they overlapped it at 320px). */}
-      <div className="col-start-3 row-start-1 flex items-center justify-self-end sm:gap-1 lg:gap-3">
+      <div className="col-start-3 row-start-1 -mr-2 flex items-center justify-self-end">
         <Link
           className={cn(
             buttonVariants({ variant: "ghost" }),
@@ -208,7 +208,7 @@ export function StorefrontHeaderControls({
           type="button"
           variant="ghost"
         >
-          <Search aria-hidden="true" className="size-7" />
+          <Search aria-hidden="true" className="size-6" />
         </Button>
         <Link
           aria-label="Account"
@@ -219,7 +219,7 @@ export function StorefrontHeaderControls({
           })}
           href="/account"
         >
-          <UserRound aria-hidden="true" className="size-7" />
+          <UserRound aria-hidden="true" className="size-6" />
         </Link>
         <CartTrigger />
       </div>
