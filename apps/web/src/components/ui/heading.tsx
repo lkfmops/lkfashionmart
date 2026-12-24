@@ -7,7 +7,7 @@ type HeadingVariant = "page" | "section" | "subsection" | "compact";
 const variants: Record<HeadingVariant, string> = {
   page: "text-3xl font-bold tracking-tight sm:text-4xl",
   section:
-    "text-center text-2xl font-bold uppercase tracking-tight sm:text-3xl",
+    "text-left text-2xl font-bold uppercase tracking-tight sm:text-center sm:text-3xl",
   subsection: "text-xl font-bold tracking-tight sm:text-2xl",
   compact: "text-sm font-bold",
 };
