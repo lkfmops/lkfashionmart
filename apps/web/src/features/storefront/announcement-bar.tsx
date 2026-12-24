@@ -85,9 +85,7 @@ export function AnnouncementBar(props: AnnouncementBarProps) {
 
   return (
     <aside aria-label="Store announcement" className={`${base} group`}>
-      <div
-        className="announcement-marquee-track flex w-max items-center py-2 group-hover:[animation-play-state:paused] group-focus-within:[animation-play-state:paused] motion-reduce:w-full motion-reduce:justify-center"
-      >
+      <div className="announcement-marquee-track flex w-max items-center py-2 group-hover:[animation-play-state:paused] group-focus-within:[animation-play-state:paused] motion-reduce:w-full motion-reduce:justify-center">
         {half(false)}
         {half(true)}
       </div>
