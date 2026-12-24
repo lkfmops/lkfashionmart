@@ -9,6 +9,7 @@ import { storefrontJsonLd } from "@/features/storefront/brand-info";
 import { getStorefrontShareImage } from "@/features/storefront/storefront-metadata";
 import { getPublicStorefrontSettings } from "@/features/storefront/storefront-settings";
 import { AnnouncementBar } from "@/features/storefront/announcement-bar";
+import { isAnnouncementVisible } from "@/features/storefront/announcement-visibility";
 import { JsonLd } from "@/features/storefront/structured-data";
 import { getStorefrontOrigin } from "@/lib/storefront-origin";
 import { getGtmIdForRequestHost } from "@/lib/gtm-config";
@@ -25,14 +26,7 @@ export default async function StorefrontLayout({
   const nonce = requestHeaders.get("x-nonce") ?? undefined;
   const gtmId = getGtmIdForRequestHost(requestHeaders.get("host"));
   const origin = getStorefrontOrigin();
-  const now = Date.now();
-  const announcementVisible =
-    settings.announcementEnabled &&
-    settings.announcementText &&
-    (!settings.announcementStartsAt ||
-      Date.parse(settings.announcementStartsAt) <= now) &&
-    (!settings.announcementEndsAt ||
-      Date.parse(settings.announcementEndsAt) > now);
+  const announcementVisible = isAnnouncementVisible(settings);
   const organizationJsonLd = storefrontJsonLd({
     origin,
     settings,
