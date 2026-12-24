@@ -36,6 +36,7 @@ export const PermissionSchema = z.enum([
   "inventory.manage",
   "orders.manage",
   "reviews.manage",
+  "whatsapp.manage",
   "checkout_drafts.manage",
   "delivery.tariff.manage",
   "storefront.settings.manage",
