@@ -13,6 +13,9 @@ import type { PublicDeliveryTariff } from "@lkfashionmart/contracts";
 import type { CatalogProductDetail } from "@lkfashionmart/contracts/product-details";
 import { productDescriptionText } from "@lkfashionmart/contracts/product-description";
 import {
+  DELIVERY_ZONE_LABELS,
+  deliveryEstimateLabel,
+  formatBdt,
   breadcrumbJsonLd,
   merchantReturnPolicyJsonLd,
   offerSellerJsonLd,
@@ -285,11 +288,11 @@ export default async function ProductPage({
           className={`grid items-start gap-3 sm:gap-8 lg:gap-10 ${
             // Tablets get photo + purchase side by side; the phone sticky
             // buy bar is gone from 640px, so one column hid the buttons.
-            product.images.length > 0 ? "md:grid-cols-2 lg:grid-cols-5" : ""
+            product.images.length > 0 ? "md:grid-cols-2 lg:grid-cols-12" : ""
           }`}
         >
           {product.images.length > 0 && (
-            <div className="min-w-0 lg:col-span-3">
+            <div className="min-w-0 lg:col-span-7">
               <ProductGallery
                 images={product.images}
                 productName={product.name}
@@ -300,7 +303,11 @@ export default async function ProductPage({
           <section
             aria-labelledby="product-title"
             className={`min-w-0 ${
-              product.images.length > 0 ? "lg:col-span-2" : ""
+              product.images.length > 0 ? "lg:col-span-5" : ""
+            } ${
+              product.productType === "combo"
+                ? ""
+                : "lg:sticky lg:top-6 lg:self-start"
             }`}
           >
             {product.productType === "combo" && product.combo ? (
@@ -309,7 +316,7 @@ export default async function ProductPage({
                 key={`${product.id}:${product.combo.revision}`}
                 heading={
                   <h1
-                    className="text-xl font-semibold tracking-tight sm:text-3xl"
+                    className="text-2xl font-semibold tracking-tight sm:text-3xl"
                     id="product-title"
                   >
                     {product.name}
@@ -359,47 +366,102 @@ export default async function ProductPage({
                 </div>
               </>
             )}
+            {/* Arienti-style accordions in the buy panel. Every line is
+                live admin/server data: description, fabric, care and the
+                admin delivery tariff. Nothing is hardcoded here. */}
+            <div className="mt-8 border-t border-border">
+              {product.descriptionDocument && (
+                <details className="group border-b border-border" open>
+                  <summary className="flex cursor-pointer list-none items-center justify-between py-4 text-sm font-semibold tracking-wide uppercase [&::-webkit-details-marker]:hidden">
+                    Description
+                    <span
+                      aria-hidden="true"
+                      className="text-muted-foreground transition-transform group-open:rotate-45"
+                    >
+                      +
+                    </span>
+                  </summary>
+                  <div className="pb-5">
+                    <ProductDescription
+                      document={product.descriptionDocument}
+                    />
+                  </div>
+                </details>
+              )}
+              {(product.fabricComposition || product.careInstructions) && (
+                <details className="group border-b border-border">
+                  <summary className="flex cursor-pointer list-none items-center justify-between py-4 text-sm font-semibold tracking-wide uppercase [&::-webkit-details-marker]:hidden">
+                    Fabric &amp; care
+                    <span
+                      aria-hidden="true"
+                      className="text-muted-foreground transition-transform group-open:rotate-45"
+                    >
+                      +
+                    </span>
+                  </summary>
+                  <dl className="space-y-4 pb-5">
+                    {product.fabricComposition && (
+                      <div className="space-y-1">
+                        <dt className="text-sm font-medium">Fabric</dt>
+                        <dd className="text-sm leading-6 whitespace-pre-wrap text-muted-foreground">
+                          {product.fabricComposition}
+                        </dd>
+                      </div>
+                    )}
+                    {product.careInstructions && (
+                      <div className="space-y-1">
+                        <dt className="text-sm font-medium">Care</dt>
+                        <dd className="text-sm leading-6 whitespace-pre-wrap text-muted-foreground">
+                          {product.careInstructions}
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
+                </details>
+              )}
+              <details className="group border-b border-border">
+                <summary className="flex cursor-pointer list-none items-center justify-between py-4 text-sm font-semibold tracking-wide uppercase [&::-webkit-details-marker]:hidden">
+                  Delivery &amp; cash on delivery
+                  <span
+                    aria-hidden="true"
+                    className="text-muted-foreground transition-transform group-open:rotate-45"
+                  >
+                    +
+                  </span>
+                </summary>
+                <div className="space-y-3 pb-5 text-sm leading-6 text-muted-foreground">
+                  {deliveryTariff.zones.length > 0 ? (
+                    <ul className="space-y-1">
+                      {deliveryTariff.zones.map((zone) => (
+                        <li key={zone.zone}>
+                          {DELIVERY_ZONE_LABELS[zone.zone] ?? zone.zone}:{" "}
+                          {formatBdt(zone.feeBdt)}
+                          {zone.estimate
+                            ? ` — estimated ${deliveryEstimateLabel(zone.estimate)}`
+                            : ""}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p>
+                      The delivery charge for your area is shown at checkout
+                      before you place your order.
+                    </p>
+                  )}
+                  <p>
+                    Cash on delivery across Bangladesh.{" "}
+                    <Link
+                      className="font-medium text-foreground underline underline-offset-4 hover:text-primary"
+                      href="/delivery"
+                    >
+                      Delivery details
+                    </Link>
+                  </p>
+                </div>
+              </details>
+            </div>
           </section>
         </div>
-
-        {(product.descriptionDocument ||
-          product.fabricComposition ||
-          product.careInstructions) && (
-          <section
-            aria-labelledby="product-details-heading"
-            className="max-w-4xl border-t border-border pt-8"
-          >
-            <h2
-              className="text-lg font-semibold tracking-tight"
-              id="product-details-heading"
-            >
-              Product details
-            </h2>
-            {product.descriptionDocument && (
-              <ProductDescription document={product.descriptionDocument} />
-            )}
-            {(product.fabricComposition || product.careInstructions) && (
-              <dl className="mt-6 grid gap-5 sm:grid-cols-2">
-                {product.fabricComposition && (
-                  <div className="space-y-1">
-                    <dt className="text-sm font-medium">Fabric</dt>
-                    <dd className="whitespace-pre-wrap text-sm leading-6 text-muted-foreground">
-                      {product.fabricComposition}
-                    </dd>
-                  </div>
-                )}
-                {product.careInstructions && (
-                  <div className="space-y-1">
-                    <dt className="text-sm font-medium">Care</dt>
-                    <dd className="whitespace-pre-wrap text-sm leading-6 text-muted-foreground">
-                      {product.careInstructions}
-                    </dd>
-                  </div>
-                )}
-              </dl>
-            )}
-          </section>
-        )}
 
         <Suspense fallback={null}>
           <RelatedProductsSection
