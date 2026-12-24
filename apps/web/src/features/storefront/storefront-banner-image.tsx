@@ -12,7 +12,7 @@ export function StorefrontBannerImage({
   fetchPriority?: "high" | "low" | "auto";
 }) {
   const image = (
-    <picture className="block w-full overflow-hidden">
+    <picture className="block aspect-[4/3] max-h-[70svh] w-full overflow-hidden bg-muted sm:aspect-[16/7]">
       {banner.mobile && (
         <source
           media="(max-width: 639px)"
@@ -23,7 +23,7 @@ export function StorefrontBannerImage({
       )}
       <Image
         alt={banner.altText}
-        className="block h-auto w-full"
+        className="block h-full w-full object-cover object-center"
         fetchPriority={fetchPriority}
         height={banner.desktop.height}
         loading={loading}
