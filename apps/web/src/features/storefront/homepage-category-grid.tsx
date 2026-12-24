@@ -43,7 +43,7 @@ export function HomepageCategoryGrid({
 }) {
   return (
     // Phones get one swipeable row so products show on the first screen;
-    // wider screens keep the wrapped cards.
+    // wider screens wrap the same clean circles.
     <ul className="-mx-5 flex snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden py-1 sm:mx-0 sm:flex-wrap sm:justify-center sm:gap-4 sm:overflow-visible sm:px-0 sm:py-0">
       {categories.map((category) => (
         <li
@@ -51,7 +51,7 @@ export function HomepageCategoryGrid({
           key={category.id}
         >
           <Link
-            className="group flex h-full flex-col items-center gap-2 rounded-xl text-center transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none sm:min-h-56 sm:justify-center sm:gap-3 sm:border sm:border-border sm:bg-card sm:px-4 sm:py-4 sm:hover:-translate-y-0.5 sm:hover:border-primary/35 sm:hover:bg-muted/30 sm:hover:shadow-sm"
+            className="group flex h-full flex-col items-center gap-2 rounded-xl text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:gap-3 sm:py-1"
             href={`/shop/categories/${category.slug}`}
           >
             <CategoryImage category={category} />
