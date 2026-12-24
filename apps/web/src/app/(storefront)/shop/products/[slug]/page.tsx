@@ -304,11 +304,7 @@ export default async function ProductPage({
             aria-labelledby="product-title"
             className={`min-w-0 ${
               product.images.length > 0 ? "lg:col-span-5" : ""
-            } ${
-              product.productType === "combo"
-                ? ""
-                : "lg:sticky lg:top-6 lg:self-start"
-            }`}
+            } lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)] lg:self-start lg:overflow-y-auto lg:pr-1 lg:[scrollbar-width:none] lg:[&::-webkit-scrollbar]:hidden`}
           >
             {product.productType === "combo" && product.combo ? (
               // The combo block puts its live price under the title.
