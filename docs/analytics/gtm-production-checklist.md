@@ -24,6 +24,16 @@ This checklist describes the storefront events emitted by the app and the minima
 5. If the server Purchase needs to appear in Meta Test Events, set that session's current test event code temporarily in the server workspace, verify the event, then remove the code before production publishing.
 6. Publish both containers only after the preview checks pass. Confirm GA4 events appear in the intended property and CSP allows the GTM, GA4, Pixel, and Stape requests.
 
+## GA4 ecommerce and property settings
+
+The app already sends GA4-shaped `ecommerce` (`currency`, `value`, `shipping`, `transaction_id`, `items[]` with `item_id`, `item_name`, `item_variant`, `price`, `quantity`) on `view_item`, `view_cart`, `add_to_cart`, `begin_checkout`, and `purchase`. If GA4 shows these events without items or value, the GA4 tag in GTM is not forwarding the ecommerce object; do not change the app payload or rebuild items with a Custom JavaScript variable (the CSP blocks it).
+
+1. In each GA4 Event tag for the events above, enable **Send Ecommerce data** with source **Data Layer**. GTM then forwards `ecommerce.items`, `value`, and `currency` as GA4 ecommerce parameters. Do not also add `items` as a manual event parameter.
+2. Add event parameters only from Data Layer variables: `value` ← `value`, `currency` ← `currency`, and for `purchase` also `transaction_id` ← `ecommerce.transaction_id` and `shipping` ← `ecommerce.shipping`.
+3. Verify in GTM Preview and GA4 DebugView: one `view_item` with the variant `item_id` and BDT value, one `add_to_cart`, and a fresh COD test `purchase` with items, value, shipping, and transaction ID. Confirm no CSP errors in the console.
+4. Property settings (Admin, signed in as the store's Google account): time zone **Asia/Dhaka**, currency **BDT**, data retention **14 months** (Admin → Data settings → Data retention), and enhanced-measurement history-based page views off in the web stream. Enable Google Signals only after a consent review.
+5. Product links (Admin → Product links): link the Search Console domain property `lkfashionmart.com` and Merchant Center; link Google Ads when an LKFM Ads account exists. Verify every linked account belongs to LK Fashion Mart, not another store, before saving.
+
 ## Content Security Policy
 
 The storefront policy ([`content-security-policy.ts`](../../apps/web/src/lib/content-security-policy.ts)) allows GTM, GA4, Google, Meta, Stape (`in.stape.io`) and Microsoft Clarity hosts on storefront pages that load the store's own container. It never allows `'unsafe-eval'` or `'unsafe-inline'` scripts, and the production browser suite fails on any new script, connection or style element violation.
