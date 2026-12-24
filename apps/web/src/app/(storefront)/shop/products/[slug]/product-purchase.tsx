@@ -16,6 +16,7 @@ import {
 import { formatBdtPrice } from "@/lib/currency";
 import { whatsappLink } from "@/lib/whatsapp";
 import { OutOfStockStatus } from "@/features/catalog/out-of-stock-status";
+import { MessageCircle } from "lucide-react";
 import { SizeGuideSheet } from "./size-guide-table";
 
 type ProductVariant = CatalogProductDetail["variants"][number];
@@ -363,26 +364,41 @@ export function ProductPurchase({
         </Button>
       )}
       {whatsappHref && (
-        <a
-          className={buttonVariants({
-            size: "lg",
-            className:
-              "w-full bg-whatsapp text-white hover:bg-whatsapp hover:brightness-90",
-          })}
-          href={whatsappHref}
-          onClick={trackWhatsappClick}
-          rel="noopener noreferrer"
-          target="_blank"
-        >
-          <Image
-            alt=""
-            aria-hidden="true"
-            height={16}
-            src="/whatsapp-glyph-white.svg"
-            width={16}
-          />
-          {whatsappSoldOut ? "Ask On WhatsApp" : "Order On WhatsApp"}
-        </a>
+        <div className="grid grid-cols-2 gap-3">
+          <a
+            className={buttonVariants({
+              size: "lg",
+              className:
+                "w-full bg-whatsapp text-white hover:bg-whatsapp hover:brightness-90",
+            })}
+            href={whatsappHref}
+            onClick={trackWhatsappClick}
+            rel="noopener noreferrer"
+            target="_blank"
+          >
+            <Image
+              alt=""
+              aria-hidden="true"
+              height={16}
+              src="/whatsapp-glyph-white.svg"
+              width={16}
+            />
+            {whatsappSoldOut ? "Ask WhatsApp" : "WhatsApp"}
+          </a>
+          <a
+            className={buttonVariants({
+              size: "lg",
+              className:
+                "w-full bg-[#0084ff] text-white hover:bg-[#0084ff] hover:brightness-90",
+            })}
+            href="https://m.me/lkfashionmart.official"
+            rel="noopener noreferrer"
+            target="_blank"
+          >
+            <MessageCircle aria-hidden="true" />
+            Messenger
+          </a>
+        </div>
       )}
     </div>
   );
