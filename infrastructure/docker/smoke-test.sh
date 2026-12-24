@@ -8,7 +8,22 @@ api_image="${1:?api image}"; web_image="${2:?web image}"
 OPS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 work="$(mktemp -d)"
 export ETC_DIR="$work/etc" SITE_DIR="$work/site"
-export ALLOW_NON_ROOT=1 SKIP_PUBLIC_CHECK=1
+export ALLOW_NON_ROOT=1 SKIP_PUBLIC_CHECK=1 DRAIN_SECONDS=0
+# Fake host Nginx so deploy.sh exercises its blue/green switch: a site file
+# still pointing at the blue port, an enabled symlink, and a stub binary
+# that answers -T/-t/-s reload like the real one.
+mkdir -p "$work/nginx"
+export NGINX_SITE_FILE="$work/nginx/site" NGINX_ENABLED_FILE="$work/nginx/enabled"
+export NGINX_UPSTREAM_FILE="$work/nginx/upstream.conf" NGINX_BIN="$work/nginx/fake-nginx"
+printf 'server { location / { proxy_pass http://127.0.0.1:3100; } }\n' > "$NGINX_SITE_FILE"
+ln -s "$NGINX_SITE_FILE" "$NGINX_ENABLED_FILE"
+cat > "$NGINX_BIN" <<'FAKE'
+#!/usr/bin/env bash
+if [[ "$1" == -T ]]; then cat "$NGINX_SITE_FILE" "$NGINX_UPSTREAM_FILE"; fi
+exit 0
+FAKE
+chmod +x "$NGINX_BIN"
+active_port() { [[ "$(cat "$SITE_DIR/active-slot")" == green ]] && echo 3101 || echo 3100; }
 export DEPLOY_API_IMAGE="$api_image" DEPLOY_WEB_IMAGE="$web_image"
 runner=postgres:16-bookworm   # has bash, openssl and coreutils
 
@@ -51,20 +66,20 @@ pass "render-config.sh wrote the configuration and certificates"
 pass "first deploy"
 
 # 3. The stack answers.
-health="$(curl -fsS http://127.0.0.1:3100/api/health/ready)"
+health="$(curl -fsS http://127.0.0.1:$(active_port)/api/health/ready)"
 echo "$health" | grep -q '"status":"ok"' && echo "$health" | grep -q '"database":"ok"' && echo "$health" | grep -q '"redis":"ok"' \
   || fail "health check returned: $health"
 pass "API, database and Redis are healthy through the storefront"
-page="$(curl -fsS http://127.0.0.1:3100/)"
+page="$(curl -fsS http://127.0.0.1:$(active_port)/)"
 grep -q "LK Fashion Mart" <<<"$page" || fail "storefront did not render the store name"
 pass "storefront renders"
-headers="$(curl -fsSI http://127.0.0.1:3100/)"
+headers="$(curl -fsSI http://127.0.0.1:$(active_port)/)"
 grep -qi '^x-accel-buffering: no' <<<"$headers" || fail "streaming header missing"
 pass "streaming header present"
 
 # 4. Sign-up works (exercises Redis ACL, rate limiting, sessions, database writes).
 code="$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: https://lkfashionmart.invalid' -H 'content-type: application/json' \
-  -d '{"email":"smoke@example.test","password":"smoke-test-password-123","name":"Smoke"}' http://127.0.0.1:3100/api/auth/sign-up/email)"
+  -d '{"email":"smoke@example.test","password":"smoke-test-password-123","name":"Smoke"}' http://127.0.0.1:$(active_port)/api/auth/sign-up/email)"
 [[ "$code" == 200 ]] || fail "sign-up returned HTTP $code"
 pass "sign-up works"
 
@@ -76,7 +91,7 @@ pass "API connects to PostgreSQL over verified TLS"
 published="$(dc ps --format '{{.Service}} {{.Publishers}}' | grep -E 'postgres|redis|api' | grep -c '0.0.0.0' || true)"
 [[ "$published" == 0 ]] || fail "a database or API port is published"
 pass "only the storefront publishes a port"
-[[ "$(dc exec -T web id -u)" == 61002 && "$(dc exec -T api id -u)" == 61001 ]] || fail "containers are not running as the expected users"
+[[ "$(dc exec -T web-blue id -u)" == 61002 && "$(dc exec -T api-blue id -u)" == 61001 ]] || fail "containers are not running as the expected users"
 pass "containers run as unprivileged users"
 
 # 6. Admin bootstrap.
@@ -90,8 +105,17 @@ if [[ "${SMOKE_LITE:-}" == 1 ]]; then echo "ALL SMOKE TESTS PASSED (lite)"; exit
 # 7. Rendering again and redeploying the same release is a safe no-op.
 render
 "$OPS/deploy.sh" "$(printf '0%.0s' {1..40})" >/dev/null
-curl -fsS http://127.0.0.1:3100/api/health/ready >/dev/null || fail "unhealthy after redeploy"
+curl -fsS http://127.0.0.1:$(active_port)/api/health/ready >/dev/null || fail "unhealthy after redeploy"
 pass "redeploy is idempotent"
+# The redeploy must have flipped blue -> green: Nginx upstream points at the
+# green port with blue as backup, and the blue slot is stopped.
+[[ "$(cat "$SITE_DIR/active-slot")" == green ]] || fail "active slot did not flip to green"
+grep -q 'server 127.0.0.1:3101' "$NGINX_UPSTREAM_FILE" || fail "upstream does not point at green"
+grep -q 'server 127.0.0.1:3100 backup' "$NGINX_UPSTREAM_FILE" || fail "upstream has no blue backup"
+grep -q 'proxy_pass http://lkfashionmart_web;' "$NGINX_SITE_FILE" || fail "site not switched to managed upstream"
+dc ps --status running --format '{{.Service}}' | grep -qx web-blue \
+  && fail "blue slot still running after switch" || true
+pass "blue/green switch flipped Nginx and stopped the old slot"
 
 # 8. Backup and restore into a scratch database.
 "$OPS/backup.sh" smoke >/dev/null
