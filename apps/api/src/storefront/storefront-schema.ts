@@ -217,6 +217,16 @@ export const storefrontConfiguration = storefrontSchema.table(
       .notNull()
       .default(false),
     announcementText: text("announcement_text"),
+    announcementCtaLabel: text("announcement_cta_label"),
+    announcementCtaUrl: text("announcement_cta_url"),
+    announcementTheme: text("announcement_theme").notNull().default("black"),
+    announcementMode: text("announcement_mode").notNull().default("static"),
+    announcementStartsAt: timestamp("announcement_starts_at", {
+      withTimezone: true,
+    }),
+    announcementEndsAt: timestamp("announcement_ends_at", {
+      withTimezone: true,
+    }),
     supportPhone: text("support_phone"),
     supportEmail: text("support_email"),
     businessAddress: text("business_address"),
@@ -328,6 +338,30 @@ export const storefrontConfiguration = storefrontSchema.table(
     check(
       "configuration_announcement_enabled_check",
       sql`not ${table.announcementEnabled} or ${table.announcementText} is not null`,
+    ),
+    check(
+      "configuration_announcement_cta_label_check",
+      sql`${table.announcementCtaLabel} is null or (${table.announcementCtaLabel} = btrim(${table.announcementCtaLabel}) and length(${table.announcementCtaLabel}) between 1 and 40)`,
+    ),
+    check(
+      "configuration_announcement_cta_url_check",
+      sql`${table.announcementCtaUrl} is null or (${table.announcementCtaUrl} = btrim(${table.announcementCtaUrl}) and length(${table.announcementCtaUrl}) between 1 and 2048 and ${table.announcementCtaUrl} !~ '[[:cntrl:]]' and position(E'\\\\' in ${table.announcementCtaUrl}) = 0 and ((left(${table.announcementCtaUrl}, 1) = '/' and left(${table.announcementCtaUrl}, 2) <> '//') or ${table.announcementCtaUrl} ~* '^https://[^/@?#]+(:[0-9]+)?([/?#].*)?$'))`,
+    ),
+    check(
+      "configuration_announcement_cta_pair_check",
+      sql`(${table.announcementCtaLabel} is null) = (${table.announcementCtaUrl} is null)`,
+    ),
+    check(
+      "configuration_announcement_theme_check",
+      sql`${table.announcementTheme} in ('black', 'burgundy', 'white')`,
+    ),
+    check(
+      "configuration_announcement_mode_check",
+      sql`${table.announcementMode} in ('static', 'marquee')`,
+    ),
+    check(
+      "configuration_announcement_schedule_check",
+      sql`${table.announcementStartsAt} is null or ${table.announcementEndsAt} is null or ${table.announcementEndsAt} > ${table.announcementStartsAt}`,
     ),
     check(
       "configuration_support_phone_check",

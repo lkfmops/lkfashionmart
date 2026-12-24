@@ -45,6 +45,7 @@ import {
   type StorefrontSettingsDraft,
   type StorefrontSettingsFormValues,
 } from "./storefront-settings-form";
+import { AnnouncementBar } from "@/features/storefront/announcement-bar";
 import {
   useFieldArray,
   useForm,
@@ -99,6 +100,12 @@ export function StorefrontSettingsManager({
       socialImageAlt: "",
       announcementEnabled: false,
       announcementText: "",
+      announcementCtaLabel: "",
+      announcementCtaUrl: "",
+      announcementTheme: "black",
+      announcementMode: "static",
+      announcementStartsAt: "",
+      announcementEndsAt: "",
       supportPhone: "",
       supportEmail: "",
       businessAddress: "",
@@ -145,6 +152,16 @@ export function StorefrontSettingsManager({
     useWatch({ control, name: "headerNavigation" }) ?? [];
   const announcementEnabled =
     useWatch({ control, name: "announcementEnabled" }) ?? false;
+  const announcementText =
+    useWatch({ control, name: "announcementText" }) ?? "";
+  const announcementCtaLabel =
+    useWatch({ control, name: "announcementCtaLabel" }) ?? "";
+  const announcementCtaUrl =
+    useWatch({ control, name: "announcementCtaUrl" }) ?? "";
+  const announcementTheme =
+    useWatch({ control, name: "announcementTheme" }) ?? "black";
+  const announcementMode =
+    useWatch({ control, name: "announcementMode" }) ?? "static";
   const siteName = useWatch({ control, name: "siteName" }) ?? "";
   const brandColor = useWatch({ control, name: "brandColor" }) ?? "";
   const backgroundColor = useWatch({ control, name: "backgroundColor" }) ?? "";
@@ -371,6 +388,12 @@ export function StorefrontSettingsManager({
           "openingHoursText",
           "announcementEnabled",
           "announcementText",
+          "announcementCtaLabel",
+          "announcementCtaUrl",
+          "announcementTheme",
+          "announcementMode",
+          "announcementStartsAt",
+          "announcementEndsAt",
           "supportPhone",
           "supportEmail",
           "businessAddress",
@@ -755,12 +778,130 @@ export function StorefrontSettingsManager({
                             id="storefront-announcement-text"
                             aria-label="Announcement text"
                             maxLength={160}
-                            placeholder="Step into the festive season with LK Fashion Mart"
+                            placeholder="Cash on delivery across Bangladesh"
                             {...register("announcementText")}
                           />
                           <FieldDescription>
                             Plain text · up to 160 characters.
                           </FieldDescription>
+                          <div className="grid gap-4 md:grid-cols-2">
+                            <Field>
+                              <FieldLabel htmlFor="storefront-announcement-cta-label">
+                                Call to action
+                              </FieldLabel>
+                              <Input
+                                id="storefront-announcement-cta-label"
+                                maxLength={40}
+                                placeholder="Shop now"
+                                {...register("announcementCtaLabel")}
+                              />
+                            </Field>
+                            <Field>
+                              <FieldLabel htmlFor="storefront-announcement-cta-url">
+                                Call-to-action link
+                              </FieldLabel>
+                              <Input
+                                id="storefront-announcement-cta-url"
+                                maxLength={2048}
+                                placeholder="/shop/categories/kids"
+                                {...register("announcementCtaUrl")}
+                              />
+                            </Field>
+                            <Field>
+                              <FieldLabel htmlFor="storefront-announcement-theme">
+                                Style
+                              </FieldLabel>
+                              <Select
+                                value={announcementTheme}
+                                onValueChange={(value) => {
+                                  if (value)
+                                    setValue(
+                                      "announcementTheme",
+                                      value as typeof announcementTheme,
+                                      {
+                                        shouldDirty: true,
+                                        shouldValidate: true,
+                                      },
+                                    );
+                                }}
+                              >
+                                <SelectTrigger id="storefront-announcement-theme">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="black">
+                                    Black / white
+                                  </SelectItem>
+                                  <SelectItem value="burgundy">
+                                    Burgundy / white
+                                  </SelectItem>
+                                  <SelectItem value="white">
+                                    White / black
+                                  </SelectItem>
+                                </SelectContent>
+                              </Select>
+                            </Field>
+                            <Field>
+                              <FieldLabel htmlFor="storefront-announcement-mode">
+                                Display
+                              </FieldLabel>
+                              <Select
+                                value={announcementMode}
+                                onValueChange={(value) => {
+                                  if (value)
+                                    setValue(
+                                      "announcementMode",
+                                      value as typeof announcementMode,
+                                      {
+                                        shouldDirty: true,
+                                        shouldValidate: true,
+                                      },
+                                    );
+                                }}
+                              >
+                                <SelectTrigger id="storefront-announcement-mode">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="static">Static</SelectItem>
+                                  <SelectItem value="marquee">
+                                    Scrolling
+                                  </SelectItem>
+                                </SelectContent>
+                              </Select>
+                            </Field>
+                            <Field>
+                              <FieldLabel htmlFor="storefront-announcement-starts-at">
+                                Starts (Asia/Dhaka)
+                              </FieldLabel>
+                              <Input
+                                id="storefront-announcement-starts-at"
+                                type="datetime-local"
+                                {...register("announcementStartsAt")}
+                              />
+                            </Field>
+                            <Field>
+                              <FieldLabel htmlFor="storefront-announcement-ends-at">
+                                Ends (Asia/Dhaka)
+                              </FieldLabel>
+                              <Input
+                                id="storefront-announcement-ends-at"
+                                type="datetime-local"
+                                {...register("announcementEndsAt")}
+                              />
+                            </Field>
+                          </div>
+                          {announcementText.trim() ? (
+                            <div className="overflow-hidden rounded-lg border border-border">
+                              <AnnouncementBar
+                                text={announcementText.trim()}
+                                ctaLabel={announcementCtaLabel.trim() || null}
+                                ctaUrl={announcementCtaUrl.trim() || null}
+                                theme={announcementTheme}
+                                mode={announcementMode}
+                              />
+                            </div>
+                          ) : null}
                         </>
                       )}
                     </Field>
