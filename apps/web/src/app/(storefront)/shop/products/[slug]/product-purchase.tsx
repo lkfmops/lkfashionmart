@@ -16,7 +16,6 @@ import {
 import { formatBdtPrice } from "@/lib/currency";
 import { whatsappLink } from "@/lib/whatsapp";
 import { OutOfStockStatus } from "@/features/catalog/out-of-stock-status";
-import { SizeGuideSheet } from "./size-guide-table";
 
 type ProductVariant = CatalogProductDetail["variants"][number];
 
@@ -277,7 +276,6 @@ export function ProductPurchase({
                 </span>
               )}
             </p>
-            {sizeGuide && <SizeGuideSheet sizeGuide={sizeGuide} />}
           </div>
         ) : sizeOptions.length > 1 ? (
           <div className="space-y-2">
@@ -285,7 +283,6 @@ export function ProductPurchase({
               <p className="text-sm font-medium" id="size-options-label">
                 Size
               </p>
-              {sizeGuide && <SizeGuideSheet sizeGuide={sizeGuide} />}
             </div>
             <div
               aria-labelledby="size-options-label"
@@ -387,10 +384,13 @@ export function ProductPurchase({
           <a
             className={buttonVariants({
               size: "lg",
-              className:
-                "w-full bg-[linear-gradient(135deg,#00b2ff,#006aff_35%,#a033ff_65%,#ff5280_85%,#ff7061)] text-white hover:brightness-90",
+              className: "w-full text-white hover:brightness-90",
             })}
-            href="https://m.me/lkfashionmart.official"
+            href="https://www.facebook.com/lkfashionmart.official"
+            style={{
+              backgroundImage:
+                "linear-gradient(135deg,#00b2ff,#006aff 35%,#a033ff 65%,#ff5280 85%,#ff7061)",
+            }}
             rel="noopener noreferrer"
             target="_blank"
           >

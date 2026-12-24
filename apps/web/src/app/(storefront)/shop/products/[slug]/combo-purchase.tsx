@@ -837,10 +837,13 @@ export function ComboPurchase({
           <a
             className={buttonVariants({
               size: "lg",
-              className:
-                "w-full bg-[linear-gradient(135deg,#00b2ff,#006aff_35%,#a033ff_65%,#ff5280_85%,#ff7061)] text-white hover:brightness-90",
+              className: "w-full text-white hover:brightness-90",
             })}
-            href="https://m.me/lkfashionmart.official"
+            href="https://www.facebook.com/lkfashionmart.official"
+            style={{
+              backgroundImage:
+                "linear-gradient(135deg,#00b2ff,#006aff 35%,#a033ff 65%,#ff5280 85%,#ff7061)",
+            }}
             rel="noopener noreferrer"
             target="_blank"
           >
