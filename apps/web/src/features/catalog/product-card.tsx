@@ -97,6 +97,7 @@ export function ProductCard({
           {product.matchedVariantPrice && (
             <p className="mt-1">
               <ProductPrice
+                compareAtPrice={product.matchedVariantCompareAtPrice}
                 price={product.matchedVariantPrice}
                 startingAt={product.priceVaries}
               />
