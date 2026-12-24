@@ -29,8 +29,6 @@ import { ProductPrice } from "@/features/catalog/product-price";
 import { sendEcommerceEvent } from "@/features/analytics/gtm-ecommerce";
 import { formatBdtPrice } from "@/lib/currency";
 import { whatsappLink } from "@/lib/whatsapp";
-import { SizeGuideTable } from "./size-guide-table";
-import { PurchaseAssurance } from "@/features/catalog/purchase-assurance";
 import { OutOfStockStatus } from "@/features/catalog/out-of-stock-status";
 
 type ComboComponent = CatalogCombo["components"][number];
@@ -865,13 +863,6 @@ export function ComboPurchase({
         >
           {isLoading ? "Loading your cart…" : "Retry cart load"}
         </Button>
-      )}
-      <PurchaseAssurance />
-      {sizeGuide && (
-        <div className="space-y-2 border-t border-border pt-5">
-          <h3 className="text-sm font-medium">Size guide</h3>
-          <SizeGuideTable sizeGuide={sizeGuide} />
-        </div>
       )}
       <div
         aria-label="Quick combo purchase"
