@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import type { CatalogProductDetail } from "@lkfashionmart/contracts/product-details";
-import { Expand, ImageOff } from "lucide-react";
+import { Expand, ImageOff, ZoomIn } from "lucide-react";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
 import { Button } from "@/components/ui/button";
 import {
@@ -124,141 +124,188 @@ export function ProductGallery({
   if (!selectedImage) return null;
 
   return (
-    <section className="flex min-w-0 gap-2 lg:gap-3">
-      {visibleImages.length > 1 && (
-        // The strip takes the main image's height and scrolls within it.
-        <div className="relative w-14 shrink-0 lg:w-20">
-          <ul
-            aria-label="Choose a product image"
-            className="no-scrollbar absolute inset-0 flex flex-col gap-2 overflow-y-auto lg:gap-3"
-          >
-            {visibleImages.map((image, index) => (
-              <li className="shrink-0" key={image.id}>
-                <button
-                  aria-label={`Show image ${index + 1}: ${image.altText}`}
-                  aria-pressed={selectedImage.id === image.id}
-                  className={`block aspect-square w-14 overflow-hidden lg:w-20 rounded-md border bg-muted/30 outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 ${
-                    selectedImage.id === image.id
-                      ? "border-primary"
-                      : "border-border hover:border-foreground/40"
-                  }`}
-                  onClick={() =>
-                    setManualSelection({ selectionKey, imageId: image.id })
-                  }
-                  type="button"
-                >
-                  {failedSources.has(image.card.src) ? (
-                    <span className="grid size-full place-items-center text-muted-foreground">
-                      <ImageOff aria-hidden="true" className="size-5" />
-                    </span>
-                  ) : (
-                    <Image
-                      alt=""
-                      className="h-full w-full object-contain"
-                      height={image.card.height}
-                      loading="lazy"
-                      onError={() => markFailed(image.card.src)}
-                      src={image.card.src}
-                      unoptimized
-                      width={image.card.width}
-                    />
-                  )}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      <Carousel
+    <>
+      {/* Desktop: Arienti-style two-column gallery grid — every admin
+          image visible while scrolling, click to enlarge. Mobile keeps
+          the swipe carousel below. Same images/data, layout only. */}
+      <section
         aria-label={`${productName} product images`}
-        className="relative min-w-0 flex-1"
-        opts={{ align: "start" }}
-        setApi={setApi}
+        className="hidden min-w-0 grid-cols-2 gap-1.5 lg:grid"
       >
-        <CarouselContent className="-ml-0">
-          {visibleImages.map((image, index) => (
-            <CarouselItem
-              aria-label={`Image ${index + 1} of ${visibleImages.length}`}
-              className="pl-0"
-              key={image.id}
-            >
-              <AspectRatio
-                className="relative overflow-hidden rounded-lg bg-muted/30"
-                ratio="square"
-              >
-                {failedSources.has(image.detail.src) ? (
-                  <ImageUnavailable altText={image.altText} />
-                ) : (
-                  <Image
-                    alt={image.altText}
-                    className="object-contain"
-                    fetchPriority={
-                      index === selectedImageIndex ? "high" : "auto"
-                    }
-                    fill
-                    loading={index === selectedImageIndex ? "eager" : "lazy"}
-                    onError={() => markFailed(image.detail.src)}
-                    sizes="(min-width: 1024px) 60vw, 100vw"
-                    src={image.detail.src}
-                    unoptimized
-                  />
-                )}
-              </AspectRatio>
-            </CarouselItem>
-          ))}
-        </CarouselContent>
-        {visibleImages.length > 1 && (
-          <>
-            <CarouselPrevious
-              aria-label="Previous product image"
-              className="left-3 border-0 bg-background/85 text-foreground shadow hover:bg-background"
-            />
-            <CarouselNext
-              aria-label="Next product image"
-              className="right-3 border-0 bg-background/85 text-foreground shadow hover:bg-background"
-            />
-          </>
-        )}
-        <span aria-atomic="true" aria-live="polite" className="sr-only">
-          Image {selectedImageIndex + 1} of {visibleImages.length}
-        </span>
-        <Button
-          aria-label={`View image ${selectedImageIndex + 1} full screen`}
-          className="absolute top-3 right-3 size-11 border-0 bg-background/85 text-foreground shadow hover:bg-background"
-          onClick={() => setEnlarged(true)}
-          type="button"
-          variant="outline"
-        >
-          <Expand aria-hidden="true" className="size-5" />
-        </Button>
-      </Carousel>
-      <Sheet onOpenChange={setEnlarged} open={enlarged}>
-        <SheetContent
-          className="h-dvh max-h-dvh gap-0 p-0 data-[side=bottom]:h-dvh"
-          side="bottom"
-        >
-          <SheetTitle className="sr-only">{productName}</SheetTitle>
-          <SheetDescription className="sr-only">
-            {selectedImage.altText}. Pinch or use browser zoom to enlarge.
-          </SheetDescription>
-          <div className="relative min-h-0 flex-1 overflow-auto bg-background">
-            {failedSources.has(selectedImage.detail.src) ? (
-              <ImageUnavailable altText={selectedImage.altText} />
+        {visibleImages.map((image, index) => (
+          <button
+            aria-label={`View image ${index + 1} full screen: ${image.altText}`}
+            className={`group relative block overflow-hidden bg-muted/30 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${
+              visibleImages.length % 2 === 1 &&
+              index === visibleImages.length - 1
+                ? "col-span-2 aspect-[8/5]"
+                : "aspect-[4/5]"
+            }`}
+            key={image.id}
+            onClick={() => {
+              setManualSelection({ selectionKey, imageId: image.id });
+              setEnlarged(true);
+            }}
+            type="button"
+          >
+            {failedSources.has(image.detail.src) ? (
+              <ImageUnavailable altText={image.altText} />
             ) : (
               <Image
-                alt={selectedImage.altText}
-                className="object-contain"
+                alt={image.altText}
+                className="object-contain transition-transform duration-300 group-hover:scale-[1.02]"
+                fetchPriority={index === 0 ? "high" : "auto"}
                 fill
-                onError={() => markFailed(selectedImage.detail.src)}
-                sizes="100vw"
-                src={selectedImage.detail.src}
+                loading={index === 0 ? "eager" : "lazy"}
+                onError={() => markFailed(image.detail.src)}
+                sizes="(min-width: 1024px) 35vw, 100vw"
+                src={image.detail.src}
                 unoptimized
               />
             )}
+            <ZoomIn
+              aria-hidden="true"
+              className="absolute bottom-3 left-3 size-5 text-foreground/60"
+            />
+          </button>
+        ))}
+      </section>
+      <section className="flex min-w-0 gap-2 lg:hidden">
+        {visibleImages.length > 1 && (
+          // The strip takes the main image's height and scrolls within it.
+          <div className="relative hidden w-14 shrink-0 sm:block">
+            <ul
+              aria-label="Choose a product image"
+              className="no-scrollbar absolute inset-0 flex flex-col gap-2 overflow-y-auto lg:gap-3"
+            >
+              {visibleImages.map((image, index) => (
+                <li className="shrink-0" key={image.id}>
+                  <button
+                    aria-label={`Show image ${index + 1}: ${image.altText}`}
+                    aria-pressed={selectedImage.id === image.id}
+                    className={`block aspect-square w-14 overflow-hidden rounded-md border bg-muted/30 outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 ${
+                      selectedImage.id === image.id
+                        ? "border-primary"
+                        : "border-border hover:border-foreground/40"
+                    }`}
+                    onClick={() =>
+                      setManualSelection({ selectionKey, imageId: image.id })
+                    }
+                    type="button"
+                  >
+                    {failedSources.has(image.card.src) ? (
+                      <span className="grid size-full place-items-center text-muted-foreground">
+                        <ImageOff aria-hidden="true" className="size-5" />
+                      </span>
+                    ) : (
+                      <Image
+                        alt=""
+                        className="h-full w-full object-contain"
+                        height={image.card.height}
+                        loading="lazy"
+                        onError={() => markFailed(image.card.src)}
+                        src={image.card.src}
+                        unoptimized
+                        width={image.card.width}
+                      />
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
           </div>
-        </SheetContent>
-      </Sheet>
-    </section>
+        )}
+        <Carousel
+          aria-label={`${productName} product images`}
+          className="relative min-w-0 flex-1"
+          opts={{ align: "start" }}
+          setApi={setApi}
+        >
+          <CarouselContent className="-ml-0">
+            {visibleImages.map((image, index) => (
+              <CarouselItem
+                aria-label={`Image ${index + 1} of ${visibleImages.length}`}
+                className="pl-0"
+                key={image.id}
+              >
+                <AspectRatio
+                  className="relative overflow-hidden rounded-lg bg-muted/30"
+                  ratio="square"
+                >
+                  {failedSources.has(image.detail.src) ? (
+                    <ImageUnavailable altText={image.altText} />
+                  ) : (
+                    <Image
+                      alt={image.altText}
+                      className="object-contain"
+                      fetchPriority={
+                        index === selectedImageIndex ? "high" : "auto"
+                      }
+                      fill
+                      loading={index === selectedImageIndex ? "eager" : "lazy"}
+                      onError={() => markFailed(image.detail.src)}
+                      sizes="(min-width: 1024px) 60vw, 100vw"
+                      src={image.detail.src}
+                      unoptimized
+                    />
+                  )}
+                </AspectRatio>
+              </CarouselItem>
+            ))}
+          </CarouselContent>
+          {visibleImages.length > 1 && (
+            <>
+              <CarouselPrevious
+                aria-label="Previous product image"
+                className="left-3 border-0 bg-background/85 text-foreground shadow hover:bg-background"
+              />
+              <CarouselNext
+                aria-label="Next product image"
+                className="right-3 border-0 bg-background/85 text-foreground shadow hover:bg-background"
+              />
+            </>
+          )}
+          <span aria-atomic="true" aria-live="polite" className="sr-only">
+            Image {selectedImageIndex + 1} of {visibleImages.length}
+          </span>
+          <Button
+            aria-label={`View image ${selectedImageIndex + 1} full screen`}
+            className="absolute top-3 right-3 size-11 border-0 bg-background/85 text-foreground shadow hover:bg-background"
+            onClick={() => setEnlarged(true)}
+            type="button"
+            variant="outline"
+          >
+            <Expand aria-hidden="true" className="size-5" />
+          </Button>
+        </Carousel>
+        <Sheet onOpenChange={setEnlarged} open={enlarged}>
+          <SheetContent
+            className="h-dvh max-h-dvh gap-0 p-0 data-[side=bottom]:h-dvh"
+            side="bottom"
+          >
+            <SheetTitle className="sr-only">{productName}</SheetTitle>
+            <SheetDescription className="sr-only">
+              {selectedImage.altText}. Pinch or use browser zoom to enlarge.
+            </SheetDescription>
+            <div className="relative min-h-0 flex-1 overflow-auto bg-background">
+              {failedSources.has(selectedImage.detail.src) ? (
+                <ImageUnavailable altText={selectedImage.altText} />
+              ) : (
+                <Image
+                  alt={selectedImage.altText}
+                  className="object-contain"
+                  fill
+                  onError={() => markFailed(selectedImage.detail.src)}
+                  sizes="100vw"
+                  src={selectedImage.detail.src}
+                  unoptimized
+                />
+              )}
+            </div>
+          </SheetContent>
+        </Sheet>
+      </section>
+    </>
   );
 }
 
