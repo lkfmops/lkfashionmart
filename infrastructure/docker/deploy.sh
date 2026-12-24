@@ -185,6 +185,11 @@ start_slot() { # slot; waits for both health checks
 on_error() {
   local status=$?
   echo >&2; echo "Deployment FAILED during: $current_step" >&2
+  # Diagnostics for the release log: what is running and what the new slot said.
+  dc ps -a >&2 2>/dev/null || true
+  if [[ -n "$target_slot" ]]; then
+    dc logs --tail 50 "api-$target_slot" "web-$target_slot" >&2 2>/dev/null || true
+  fi
   if [[ "$committed" == true ]]; then
     echo "The new slot is already live and verified; leaving it serving." >&2
     exit "$status"
