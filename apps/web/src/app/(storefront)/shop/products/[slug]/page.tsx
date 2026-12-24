@@ -9,7 +9,10 @@ import { getPublishedProduct } from "@/features/catalog/catalog-queries";
 import { getStorefrontMetadataDefaults } from "@/features/storefront/storefront-metadata";
 import { getPublicStorefrontSettings } from "@/features/storefront/storefront-settings";
 import { getPublicDeliveryTariff } from "@/features/delivery/public-delivery";
-import type { PublicDeliveryTariff } from "@lkfashionmart/contracts";
+import type {
+  ProductReviews,
+  PublicDeliveryTariff,
+} from "@lkfashionmart/contracts";
 import type { CatalogProductDetail } from "@lkfashionmart/contracts/product-details";
 import { productDescriptionText } from "@lkfashionmart/contracts/product-description";
 import {
@@ -31,6 +34,11 @@ import { SizeGuideTable } from "./size-guide-table";
 import { ProductPurchase } from "./product-purchase";
 import { ComboPurchase } from "./combo-purchase";
 import { RelatedProductsSection } from "./related-products-section";
+import { getProductReviews } from "@/features/reviews/reviews-queries";
+import {
+  ProductReviewSummary,
+  ProductReviewsSection,
+} from "@/features/reviews/product-reviews-section";
 
 type ProductPageSearchParams = {
   color?: string | string[];
@@ -182,11 +190,13 @@ export default async function ProductPage({
   searchParams: Promise<ProductPageSearchParams>;
 }) {
   const [{ slug }, query] = await Promise.all([params, searchParams]);
-  const [result, storefrontSettings, deliveryTariff] = await Promise.all([
-    getPublishedProduct(slug),
-    getPublicStorefrontSettings(),
-    getPublicDeliveryTariff(),
-  ]);
+  const [result, storefrontSettings, deliveryTariff, productReviews] =
+    await Promise.all([
+      getPublishedProduct(slug),
+      getPublicStorefrontSettings(),
+      getPublicDeliveryTariff(),
+      getProductReviews(slug),
+    ]);
 
   if ("kind" in result && result.kind === "not-found") notFound();
   if ("kind" in result) {
@@ -221,6 +231,7 @@ export default async function ProductPage({
     origin,
     storefrontSettings.siteName,
     deliveryTariff,
+    productReviews,
   );
   const productUrl = new URL(
     `/shop/products/${product.slug}`,
@@ -313,12 +324,15 @@ export default async function ProductPage({
               <ComboPurchase
                 key={`${product.id}:${product.combo.revision}`}
                 heading={
-                  <h1
-                    className="text-2xl font-semibold tracking-tight sm:text-3xl"
-                    id="product-title"
-                  >
-                    {product.name}
-                  </h1>
+                  <>
+                    <h1
+                      className="text-2xl font-semibold tracking-tight sm:text-3xl"
+                      id="product-title"
+                    >
+                      {product.name}
+                    </h1>
+                    <ProductReviewSummary reviews={productReviews} />
+                  </>
                 }
                 initialSize={initialSize}
                 productId={product.id}
@@ -338,6 +352,7 @@ export default async function ProductPage({
                   >
                     {product.name}
                   </h1>
+                  <ProductReviewSummary reviews={productReviews} />
                   {!product.inStock && (
                     <p>
                       <OutOfStockStatus />
@@ -480,6 +495,8 @@ export default async function ProductPage({
           </section>
         </div>
 
+        <ProductReviewsSection reviews={productReviews} />
+
         <Suspense fallback={null}>
           <RelatedProductsSection
             product={{
@@ -500,6 +517,7 @@ function createProductGroupJsonLd(
   origin: string,
   siteName: string,
   deliveryTariff: PublicDeliveryTariff,
+  productReviews: ProductReviews | null,
 ) {
   const canonicalUrl = new URL(
     `/shop/products/${product.slug}`,
@@ -520,12 +538,13 @@ function createProductGroupJsonLd(
   const productImages = imageJsonLd(product.images, origin);
   // Brand on every product/variant, seller, new condition, COD payment,
   // the complete published return policy and shippingDetails from the
-  // active admin tariff. No review/aggregateRating: there are no genuine
-  // reviews to mark up, so none are invented.
+  // active admin tariff. Review markup only from genuine approved
+  // verified-purchase reviews that are visible on this page.
   const brand = productBrandJsonLd(siteName);
   const category = product.category?.name;
   const material = product.fabricComposition?.trim() || undefined;
   const shippingDetails = shippingDetailsJsonLd(deliveryTariff);
+  const reviewExtras = reviewJsonLd(productReviews);
   const offerExtras = {
     seller: offerSellerJsonLd(origin, siteName),
     itemCondition: "https://schema.org/NewCondition",
@@ -545,6 +564,7 @@ function createProductGroupJsonLd(
       image: productImages,
       url: canonicalUrl,
       productID: product.id,
+      ...reviewExtras,
       offers: {
         "@type": "Offer",
         url: canonicalUrl,
@@ -568,6 +588,7 @@ function createProductGroupJsonLd(
       ...(category ? { category } : {}),
       image: productImages,
       url: canonicalUrl,
+      ...reviewExtras,
       ...(variant
         ? {
             sku: variant.sku,
@@ -597,6 +618,7 @@ function createProductGroupJsonLd(
     image: productImages,
     url: canonicalUrl,
     productGroupID: product.id,
+    ...reviewExtras,
     variesBy,
     hasVariant: product.variants.map((variant) => {
       const variantImages = product.images.filter(
@@ -633,6 +655,31 @@ function createProductGroupJsonLd(
         },
       };
     }),
+  };
+}
+
+function reviewJsonLd(productReviews: ProductReviews | null) {
+  if (!productReviews || productReviews.summary.reviewCount === 0) return {};
+  return {
+    aggregateRating: {
+      "@type": "AggregateRating",
+      ratingValue: productReviews.summary.averageRating,
+      reviewCount: productReviews.summary.reviewCount,
+      bestRating: 5,
+      worstRating: 1,
+    },
+    review: productReviews.reviews.map((review) => ({
+      "@type": "Review",
+      author: { "@type": "Person", name: review.authorName },
+      datePublished: review.publishedAt,
+      reviewBody: review.comment,
+      reviewRating: {
+        "@type": "Rating",
+        ratingValue: review.rating,
+        bestRating: 5,
+        worstRating: 1,
+      },
+    })),
   };
 }
 

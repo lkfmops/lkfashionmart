@@ -21,6 +21,8 @@ import {
   DEFAULT_STOREFRONT_HEADER_NAVIGATION_CONFIG,
   PublicStorefrontSettingsSchema,
   StorefrontSettingsUpdateSchema,
+  PermissionSchema,
+  ReviewSubmitInputSchema,
 } from "./index.js";
 import {
   CatalogProductCreateSchema,
@@ -606,5 +608,22 @@ describe("Contracts Schema Validation", () => {
         sortOrder: 10,
       }).success,
     ).toBe(false);
+  });
+  it("validates review submissions and the reviews permission", () => {
+    expect(
+      ReviewSubmitInputSchema.safeParse({
+        rating: 5,
+        comment: "Great fit",
+        authorName: "Rahim",
+      }).success,
+    ).toBe(true);
+    expect(
+      ReviewSubmitInputSchema.safeParse({
+        rating: 6,
+        comment: "Great fit",
+        authorName: "Rahim",
+      }).success,
+    ).toBe(false);
+    expect(PermissionSchema.safeParse("reviews.manage").success).toBe(true);
   });
 });
