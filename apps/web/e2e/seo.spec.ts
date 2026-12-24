@@ -289,3 +289,22 @@ test("robots.txt disallows transactional routes and lists the sitemap", async ({
   }
   expect(body).toContain("Sitemap:");
 });
+
+test("breadcrumbs hide on mobile but keep BreadcrumbList schema", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  for (const path of ["/shop/products/media-e2e-fixture", "/about"]) {
+    await page.goto(path);
+    await expect(page.locator('nav[aria-label="Breadcrumb"]')).toBeHidden();
+    const breadcrumb = (await jsonLdBlocks(page)).find(
+      (block) => block["@type"] === "BreadcrumbList",
+    );
+    expect(breadcrumb?.itemListElement?.length).toBeGreaterThan(1);
+  }
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/about");
+  await expect(page.locator('nav[aria-label="Breadcrumb"]')).toBeVisible();
+});
