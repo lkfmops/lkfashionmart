@@ -17,6 +17,7 @@ import {
   Images,
   UsersRound,
   ContactRound,
+  Star,
 } from "lucide-react";
 import {
   Sidebar,
@@ -84,6 +85,12 @@ const operationsLinks = [
     label: "Delivery issues",
     icon: CircleAlert,
     permission: "orders.manage",
+  },
+  {
+    href: "/admin/reviews",
+    label: "Reviews",
+    icon: Star,
+    permission: "reviews.manage",
   },
   {
     href: "/admin/inventory",

@@ -21,6 +21,7 @@ import { DashboardModule } from "./dashboard/dashboard.module.js";
 import { ReportingModule } from "./reporting/reporting.module.js";
 import { PathaoModule } from "./delivery/pathao/pathao.module.js";
 import { StorefrontModule } from "./storefront/storefront.module.js";
+import { ReviewsModule } from "./reviews/reviews.module.js";
 
 @Module({
   imports: [
@@ -44,6 +45,7 @@ import { StorefrontModule } from "./storefront/storefront.module.js";
     ReportingModule,
     PathaoModule,
     StorefrontModule,
+    ReviewsModule,
   ],
   controllers: [AppController],
   providers: [{ provide: APP_GUARD, useClass: ApiThrottlerGuard }],

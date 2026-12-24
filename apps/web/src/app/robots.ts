@@ -11,7 +11,14 @@ export default function robots(): MetadataRoute.Robots {
         allow: "/",
         // Transactional/private routes carry no search value; page-level
         // noindex stays as the second line of defence.
-        disallow: ["/admin/", "/account/", "/cart", "/checkout/", "/customer/"],
+        disallow: [
+          "/admin/",
+          "/account/",
+          "/cart",
+          "/checkout/",
+          "/customer/",
+          "/reviews/",
+        ],
       },
     ],
     sitemap: new URL("/sitemap.xml", getStorefrontOrigin()).toString(),
