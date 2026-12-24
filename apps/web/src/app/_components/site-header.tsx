@@ -23,7 +23,7 @@ export async function SiteHeader() {
       {/* From 640px: the page content's 20px gutter + container, so the logo
           and icons line up with the content edges (they sat 44-64px inside
           them from 1280px). */}
-      <header className="bg-card sm:px-5">
+      <header className="border-b border-border/60 bg-card sm:px-5">
         <div className="container mx-auto grid grid-cols-3 items-center px-4 sm:px-0 xl:grid-cols-[1fr_auto_1fr] xl:gap-8">
           <StorefrontHeaderControls
             categories={productFilters?.categories ?? []}
@@ -38,7 +38,7 @@ export async function SiteHeader() {
               className="row-start-1 hidden min-w-0 xl:col-start-2 xl:flex xl:justify-center"
             >
               <NavigationMenu className="max-w-none flex-none">
-                <NavigationMenuList className="flex-none gap-9">
+                <NavigationMenuList className="flex-none gap-8">
                   {headerNavigation.map(({ href, label }, index) => (
                     <NavigationMenuItem
                       className="flex-none"
@@ -71,7 +71,7 @@ export async function SiteHeader() {
               search button on small phones and took its taps. */}
           <div className="col-start-2 row-start-1 flex h-16 items-center justify-center justify-self-center xl:col-start-1 xl:h-20 xl:justify-start xl:justify-self-start">
             <StorefrontBrandLogo
-              imageClassName="h-10 max-w-44 xl:h-12 xl:max-w-56"
+              imageClassName="h-11 max-w-44 xl:h-12 xl:max-w-56"
               logo={settings.logo}
               loading="eager"
               siteName={settings.siteName}
