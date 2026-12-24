@@ -47,6 +47,7 @@ export default defineConfig({
     "./src/storefront/storefront-schema.ts",
     "./src/quote/quote-schema.ts",
     "./src/orders/orders-schema.ts",
+    "./src/reviews/reviews-schema.ts",
   ],
   out: "./drizzle",
   dialect: "postgresql",

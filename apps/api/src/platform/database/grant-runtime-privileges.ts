@@ -33,6 +33,8 @@ const runtimeTableGrants = [
   ["catalog", "size_guide_measurement", ["SELECT", "INSERT"]],
   ["catalog", "combo", ["SELECT", "INSERT", "UPDATE"]],
   ["catalog", "combo_component", ["SELECT", "INSERT", "DELETE"]],
+  ["catalog", "product_review", ["SELECT", "INSERT", "UPDATE"]],
+  ["catalog", "product_review", ["SELECT", "INSERT", "UPDATE"]],
   ["inventory", "stock_balance", ["SELECT", "INSERT", "UPDATE"]],
   ["inventory", "stock_movement", ["SELECT", "INSERT"]],
   ["inventory", "stock_reservation", ["SELECT", "INSERT", "UPDATE"]],

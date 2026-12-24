@@ -16,3 +16,7 @@ export const DELIVERY_CACHE_TAG = "delivery-tariff";
 export function catalogProductCacheTag(slug: string): string {
   return `catalog-product-${slug}`;
 }
+
+export function productReviewsCacheTag(slug: string): string {
+  return `product-reviews-${slug}`;
+}

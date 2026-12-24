@@ -16,6 +16,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     "catalog.categories.manage",
     "inventory.manage",
     "orders.manage",
+    "reviews.manage",
     "checkout_drafts.manage",
     "delivery.tariff.manage",
     "storefront.settings.manage",
@@ -27,6 +28,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     "catalog.categories.manage",
     "inventory.manage",
     "orders.manage",
+    "reviews.manage",
     "checkout_drafts.manage",
     "delivery.tariff.manage",
     "storefront.settings.manage",
@@ -36,9 +38,10 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     "catalog.manage",
     "inventory.manage",
     "orders.manage",
+    "reviews.manage",
     "checkout_drafts.manage",
   ],
-  moderator: ["access.read_self"],
+  moderator: ["access.read_self", "reviews.manage"],
   customer: ["access.read_self"],
 };
 
