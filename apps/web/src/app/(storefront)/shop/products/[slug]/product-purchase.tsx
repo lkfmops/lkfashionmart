@@ -120,9 +120,7 @@ export function ProductPurchase({
       ),
     ];
     const everyMatchingVariantHasRegular = matchingVariants
-      .filter(
-        (variant) => variant.price.amountBdt === displayedPrice.amountBdt,
-      )
+      .filter((variant) => variant.price.amountBdt === displayedPrice.amountBdt)
       .every(
         (variant) =>
           variant.compareAtPrice !== null &&
