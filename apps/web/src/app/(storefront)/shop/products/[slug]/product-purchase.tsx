@@ -101,6 +101,37 @@ export function ProductPurchase({
     selectedVariant?.price ??
     (prices.length > 0 ? { amountBdt: prices[0]! } : null);
   const priceVaries = !selectedVariant && prices.length > 1;
+  // Crossed regular price only when unambiguous for the displayed price:
+  // the selected variant's, or the one regular price every matching variant
+  // at that selling price shares (e.g. all sizes ৳250 / regular ৳320).
+  const displayedCompareAtPrice = (() => {
+    if (!displayedPrice) return null;
+    if (selectedVariant) return selectedVariant.compareAtPrice;
+    const regularPrices = [
+      ...new Set(
+        matchingVariants
+          .filter(
+            (variant) =>
+              variant.price.amountBdt === displayedPrice.amountBdt &&
+              variant.compareAtPrice !== null &&
+              variant.compareAtPrice.amountBdt > displayedPrice.amountBdt,
+          )
+          .map((variant) => variant.compareAtPrice!.amountBdt),
+      ),
+    ];
+    const everyMatchingVariantHasRegular = matchingVariants
+      .filter(
+        (variant) => variant.price.amountBdt === displayedPrice.amountBdt,
+      )
+      .every(
+        (variant) =>
+          variant.compareAtPrice !== null &&
+          variant.compareAtPrice.amountBdt > displayedPrice.amountBdt,
+      );
+    return everyMatchingVariantHasRegular && regularPrices.length === 1
+      ? { amountBdt: regularPrices[0]! }
+      : null;
+  })();
   // Report a concrete variant so the event's id matches a Meta catalog item.
   const viewedVariant = selectedVariant ?? inStockVariants[0] ?? variants[0];
   const viewItemPriceBdt = viewedVariant?.price.amountBdt ?? null;
@@ -223,6 +254,7 @@ export function ProductPurchase({
       {displayedPrice && (
         <div aria-atomic="true" aria-live="polite">
           <ProductPrice
+            compareAtPrice={displayedCompareAtPrice}
             price={displayedPrice}
             startingAt={priceVaries}
             size="prominent"
@@ -345,6 +377,7 @@ export function ProductPurchase({
           stickyPrice={
             displayedPrice ? (
               <ProductPrice
+                compareAtPrice={displayedCompareAtPrice}
                 price={displayedPrice}
                 startingAt={priceVaries}
                 size="prominent"

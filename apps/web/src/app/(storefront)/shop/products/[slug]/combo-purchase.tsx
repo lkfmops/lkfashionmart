@@ -403,9 +403,11 @@ export function ComboPurchase({
           aria-live="polite"
           className="flex flex-wrap items-baseline gap-x-3 gap-y-1"
         >
-          <p className="text-xl font-semibold tracking-tight text-primary">
-            {formatBdtPrice({ amountBdt: combo.price.amountBdt })}
-          </p>
+          <ProductPrice
+            compareAtPrice={combo.compareAtPrice}
+            price={{ amountBdt: combo.price.amountBdt }}
+            size="prominent"
+          />
         </div>
       </div>
 
@@ -902,6 +904,7 @@ export function ComboPurchase({
       >
         <div className="min-w-0">
           <ProductPrice
+            compareAtPrice={combo.compareAtPrice}
             price={{ amountBdt: combo.price.amountBdt }}
             size="prominent"
           />
