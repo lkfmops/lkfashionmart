@@ -24,7 +24,6 @@ import {
 import { getPublicStorefrontBanners } from "@/features/storefront/storefront-banners";
 import { StorefrontBanner } from "@/features/storefront/storefront-banner";
 import { HomepageSnowfall } from "@/features/storefront/homepage-snowfall";
-import { HomepageTrustLine } from "@/features/storefront/homepage-trust-line";
 import { getStorefrontMetadataDefaults } from "@/features/storefront/storefront-metadata";
 import { getPublicStorefrontSettings } from "@/features/storefront/storefront-settings";
 
@@ -94,7 +93,6 @@ export default async function Home({
           >
             <HomepageCatalog />
           </Suspense>
-          <HomepageTrustLine businessAddress={settings.businessAddress} />
         </div>
       </main>
       <HomepageSnowfall />
