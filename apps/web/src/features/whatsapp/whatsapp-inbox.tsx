@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
+import { useRouter } from "next/navigation";
 import type {
   WhatsAppConversation,
   WhatsAppMessage,
@@ -10,9 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import {
   completeEmbeddedSignup,
-  fetchConversations,
   fetchMessages,
-  fetchWhatsAppStatus,
   sendWhatsAppText,
   setAiPaused,
 } from "./whatsapp-client";
@@ -138,37 +137,38 @@ function ConnectWhatsAppButton({ onConnected }: { onConnected: () => void }) {
   );
 }
 
-export function WhatsAppInbox() {
-  const [status, setStatus] = useState<WhatsAppStatus | null>(null);
-  const [conversations, setConversations] = useState<WhatsAppConversation[]>(
-    [],
-  );
-  const [selected, setSelected] = useState<WhatsAppConversation | null>(null);
+export function WhatsAppInbox({
+  initialStatus,
+  initialConversations,
+  renderedAtIso,
+}: {
+  initialStatus: WhatsAppStatus;
+  initialConversations: WhatsAppConversation[];
+  renderedAtIso: string;
+}) {
+  const router = useRouter();
+  const status = initialStatus;
+  const conversations = initialConversations;
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<WhatsAppMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const selected =
+    conversations.find((conversation) => conversation.id === selectedId) ??
+    null;
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(() => {
+    router.refresh();
+  }, [router]);
+
+  const openConversation = async (conversation: WhatsAppConversation) => {
+    setSelectedId(conversation.id);
     try {
-      const [nextStatus, nextConversations] = await Promise.all([
-        fetchWhatsAppStatus(),
-        fetchConversations(),
-      ]);
-      setStatus(nextStatus);
-      setConversations(nextConversations);
+      setMessages(await fetchMessages(conversation.id));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Failed to load.");
     }
-  }, []);
-
-  useEffect(() => {
-    void reload();
-  }, [reload]);
-
-  const openConversation = async (conversation: WhatsAppConversation) => {
-    setSelected(conversation);
-    setMessages(await fetchMessages(conversation.id));
-    void reload();
+    reload();
   };
 
   const send = async () => {
@@ -177,14 +177,15 @@ export function WhatsAppInbox() {
       await sendWhatsAppText(selected.id, draft.trim());
       setDraft("");
       setMessages(await fetchMessages(selected.id));
+      reload();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Send failed.");
     }
   };
 
-  const aiPaused =
-    selected?.aiPausedUntil &&
-    new Date(selected.aiPausedUntil).getTime() > Date.now();
+  const aiPaused = Boolean(
+    selected?.aiPausedUntil && selected.aiPausedUntil > renderedAtIso,
+  );
 
   return (
     <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
@@ -197,7 +198,7 @@ export function WhatsAppInbox() {
               : "Not connected yet."}
           </p>
           {!status?.account ? (
-            <ConnectWhatsAppButton onConnected={() => void reload()} />
+            <ConnectWhatsAppButton onConnected={reload} />
           ) : null}
           {error ? (
             <p role="alert" className="text-sm text-red-600">
@@ -232,7 +233,7 @@ export function WhatsAppInbox() {
                 <span className="text-xs text-muted-foreground">
                   {conversation.customerWaId}
                   {conversation.aiPausedUntil &&
-                  new Date(conversation.aiPausedUntil).getTime() > Date.now()
+                  conversation.aiPausedUntil > renderedAtIso
                     ? " · AI paused"
                     : ""}
                 </span>
@@ -254,7 +255,7 @@ export function WhatsAppInbox() {
               <Button
                 variant="outline"
                 onClick={() =>
-                  void setAiPaused(selected.id, !aiPaused).then(reload)
+                  void setAiPaused(selected.id, !aiPaused).then(() => reload())
                 }
               >
                 {aiPaused ? "Resume AI" : "Pause AI (24h)"}
