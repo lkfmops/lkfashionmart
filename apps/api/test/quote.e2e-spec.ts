@@ -479,7 +479,7 @@ describe("authoritative Bangladesh quotes", () => {
       .expect(400);
   });
 
-  it("only requires an upazila when its rate differs from the district default", async () => {
+  it("prices district-only at the district zone while upazila selection is disabled", async () => {
     const upazilas = geography.locations.filter(
       (location) =>
         location.level === "upazila" && location.parentId === dhaka.id,
@@ -529,17 +529,13 @@ describe("authoritative Bangladesh quotes", () => {
         ),
       );
 
-    await request(app.getHttpServer())
-      .post(`${API_V1_BASE_PATH}/quotes`)
-      .set("Origin", origin)
-      .set("Cookie", guest.cookie)
-      .send(quoteBody())
-      .expect(422)
-      .expect(({ body }) =>
-        expect(body).toMatchObject({
-          errorCode: "DELIVERY_UPAZILA_REQUIRED",
-        }),
-      );
+    // Upazila selection is disabled for customers, so a district-only
+    // quote falls back to the district zone instead of being blocked.
+    const districtOnlyQuote = await createQuote(guest.cookie);
+    expect(districtOnlyQuote.body.delivery).toMatchObject({
+      zone: "inside_dhaka",
+      grossAmountBdt: 80,
+    });
 
     const upazilaQuote = await createQuote(
       guest.cookie,

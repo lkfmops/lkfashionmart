@@ -4,6 +4,14 @@ export const BANGLADESH_GEOGRAPHY_SCHEMA_VERSION = 1 as const;
 export const BANGLADESH_GEOGRAPHY_VERSION =
   "BANGLADESH_GOVERNMENT_2026_10_08_V2" as const;
 
+/**
+ * Customer upazila selection at cart/checkout. Disabled 2026-12-24: shoppers
+ * pick a district only and delivery falls back to the district zone. The
+ * upazila data, tariff rules and staff-side selection stay intact; flip this
+ * to true to re-enable the customer selection end to end.
+ */
+export const UPAZILA_SELECTION_ENABLED = false;
+
 export const BangladeshGeographyLevelSchema = z.enum([
   "division",
   "district",

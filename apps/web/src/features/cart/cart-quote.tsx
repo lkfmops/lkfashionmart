@@ -6,6 +6,7 @@ import useSWR from "swr";
 import useSWRImmutable from "swr/immutable";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
+  UPAZILA_SELECTION_ENABLED,
   type AuthoritativeQuote,
   type QuoteDestinationRef,
   type QuoteLookup,
@@ -90,7 +91,9 @@ export function CartQuote({
       ? {
           divisionId: initialQuote.destination.divisionId,
           districtId: initialQuote.destination.districtId,
-          upazilaId: initialQuote.destination.upazilaId ?? "",
+          upazilaId: UPAZILA_SELECTION_ENABLED
+            ? (initialQuote.destination.upazilaId ?? "")
+            : "",
         }
       : undefined,
   });
@@ -103,7 +106,7 @@ export function CartQuote({
           geographyVersion: geography.datasetVersion,
           divisionId,
           districtId,
-          ...(upazilaId ? { upazilaId } : {}),
+          ...(UPAZILA_SELECTION_ENABLED && upazilaId ? { upazilaId } : {}),
         }
       : null;
 
@@ -319,7 +322,7 @@ export function CartQuote({
               </FieldError>
             )}
           </Field>
-          {districtId && upazilas.length > 0 && (
+          {UPAZILA_SELECTION_ENABLED && districtId && upazilas.length > 0 && (
             <Field>
               <FieldLabel id="quote-upazila-label" htmlFor="quote-upazila">
                 Upazila{upazilaRequired ? " *" : " (optional)"}
