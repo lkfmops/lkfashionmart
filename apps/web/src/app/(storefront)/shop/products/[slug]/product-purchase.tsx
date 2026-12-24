@@ -16,7 +16,6 @@ import {
 import { formatBdtPrice } from "@/lib/currency";
 import { whatsappLink } from "@/lib/whatsapp";
 import { OutOfStockStatus } from "@/features/catalog/out-of-stock-status";
-import { MessageCircle } from "lucide-react";
 import { SizeGuideSheet } from "./size-guide-table";
 
 type ProductVariant = CatalogProductDetail["variants"][number];
@@ -389,13 +388,26 @@ export function ProductPurchase({
             className={buttonVariants({
               size: "lg",
               className:
-                "w-full bg-[#0084ff] text-white hover:bg-[#0084ff] hover:brightness-90",
+                "w-full bg-[linear-gradient(135deg,#00b2ff,#006aff_35%,#a033ff_65%,#ff5280_85%,#ff7061)] text-white hover:brightness-90",
             })}
             href="https://m.me/lkfashionmart.official"
             rel="noopener noreferrer"
             target="_blank"
           >
-            <MessageCircle aria-hidden="true" />
+            <svg
+              aria-hidden="true"
+              className="size-4 shrink-0"
+              viewBox="0 0 512 512"
+            >
+              <path
+                d="M256 0C111.8 0 0 105.7 0 248.3 0 322.9 30.6 387.4 80.4 432c4.2 3.7 6.7 9 6.8 14.6l1.4 45.6c.3 11.3 9.8 20.2 21.1 19.8 2.6-.1 5.2-.7 7.6-1.7l50.8-22.4c4.3-1.9 9.2-2.2 13.7-1 23.4 6.4 48.2 9.9 74.1 9.9 144.2 0 256-105.7 256-248.3S400.2 0 256 0Z"
+                fill="#fff"
+              />
+              <path
+                d="m102.3 321 75.2-119.3c11.3-17.9 35-23.3 53-12 .9.6 1.8 1.2 2.6 1.8l59.8 44.9c5.5 4.1 13 4.1 18.5-.1l80.8-61.3c10.8-8.2 24.8 4.7 17.7 16.2l-75.3 119.2c-11.3 17.9-35 23.3-53 12-.9-.6-1.8-1.2-2.6-1.8l-59.8-44.9c-5.5-4.1-13-4.1-18.5.1l-80.8 61.3c-10.8 8.2-24.9-4.7-17.6-16Z"
+                fill="#a033ff"
+              />
+            </svg>
             Messenger
           </a>
         </div>
