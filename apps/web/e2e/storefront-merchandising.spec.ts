@@ -186,7 +186,7 @@ test("footer keeps the page gutter where the container fills the screen", async 
   await page.goto("/");
   const footer = page.getByRole("contentinfo");
   const copyright = footer.getByText(/All rights reserved/);
-  const disclosure = footer.getByText(/We use Microsoft Clarity/);
+  const disclosure = footer.getByText(/Microsoft Clarity analytics/);
   // At exactly 1024 and 1280px the container is as wide as the screen.
   for (const width of [1024, 1280]) {
     await page.setViewportSize({ width, height: 900 });

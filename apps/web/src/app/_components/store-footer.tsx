@@ -128,10 +128,9 @@ export async function StoreFooter() {
           </p>
           {/* Site disclosure recommended by Microsoft:
               https://learn.microsoft.com/en-us/clarity/setup-and-installation/privacy-disclosure */}
-          <p className="max-w-2xl lg:text-right">
-            We use Microsoft Clarity to see how you use our website, so we can
-            improve it. By using this site, you agree that we and Microsoft can
-            collect and use this data. See our{" "}
+          <p className="lg:text-right">
+            By using this site, you agree to Microsoft Clarity analytics. See
+            our{" "}
             <StorefrontLink
               className="text-foreground underline underline-offset-4"
               href="/privacy-policy"

@@ -21,7 +21,7 @@ for (const { path, heading } of legalPages) {
     const footer = page.getByRole("contentinfo");
     await expect(
       footer.getByText(
-        /We use Microsoft Clarity to see how you use our website/,
+        /By using this site, you agree to Microsoft Clarity analytics/,
       ),
     ).toBeVisible();
     await expect(
