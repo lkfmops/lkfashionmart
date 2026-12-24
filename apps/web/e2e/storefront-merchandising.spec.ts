@@ -159,17 +159,18 @@ test.describe("homepage and shop audiences", () => {
   });
 });
 
-test("WhatsApp button stays clear of the phone buy bar", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/shop/products/e2e-combo");
-  const bar = page.getByRole("group", { name: "Quick combo purchase" });
+test("floating WhatsApp button shows on the homepage only", async ({
+  page,
+}) => {
   const whatsapp = page.getByRole("link", {
     name: "Chat with LK Fashion Mart on WhatsApp",
   });
-  await expect(bar).toBeVisible();
-  const barBox = await bar.boundingBox();
-  const whatsappBox = await whatsapp.boundingBox();
-  expect(whatsappBox!.y + whatsappBox!.height).toBeLessThanOrEqual(barBox!.y);
+  await page.goto("/");
+  await expect(whatsapp).toBeVisible();
+  await page.goto("/shop");
+  await expect(whatsapp).toHaveCount(0);
+  await page.goto("/shop/products/e2e-combo");
+  await expect(whatsapp).toHaveCount(0);
 });
 
 test("phone header icons stay clear of the centred logo at 320px", async ({
