@@ -212,9 +212,9 @@ for (const viewport of [
 
     // Upazila selection is hidden for customers (feature-flagged off);
     // district alone drives the delivery quote.
-    await expect(
-      page.getByRole("combobox", { name: /^Upazila/ }),
-    ).toHaveCount(0);
+    await expect(page.getByRole("combobox", { name: /^Upazila/ })).toHaveCount(
+      0,
+    );
 
     await page.getByRole("button", { name: "Get delivery quote" }).click();
     await expect(
