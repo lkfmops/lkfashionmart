@@ -14,7 +14,7 @@ const PRODUCT_CARD_IMAGE_RATIO = "square";
 export function ProductCardSkeleton() {
   return (
     <div aria-hidden="true" className="flex h-full flex-col">
-      <AspectRatio ratio={PRODUCT_CARD_IMAGE_RATIO}>
+      <AspectRatio className="shadow-sm" ratio={PRODUCT_CARD_IMAGE_RATIO}>
         <Skeleton className="size-full rounded-none" />
       </AspectRatio>
       <div className="pt-4">
@@ -55,7 +55,7 @@ export function ProductCard({
           href={href}
         >
           <AspectRatio
-            className="overflow-hidden bg-muted/30"
+            className="overflow-hidden bg-muted/30 shadow-sm"
             ratio={PRODUCT_CARD_IMAGE_RATIO}
           >
             <div
@@ -77,7 +77,7 @@ export function ProductCard({
       ) : (
         <AspectRatio
           aria-label={`${product.name}: image unavailable`}
-          className="grid place-items-center bg-muted/30 text-muted-foreground"
+          className="grid place-items-center bg-muted/30 text-muted-foreground shadow-sm"
           ratio={PRODUCT_CARD_IMAGE_RATIO}
           role="img"
         >
