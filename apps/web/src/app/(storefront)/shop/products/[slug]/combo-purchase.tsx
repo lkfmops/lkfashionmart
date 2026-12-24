@@ -12,7 +12,7 @@ import {
   CURRENCY,
   MAX_CART_QUANTITY_PER_VARIANT,
 } from "@lkfashionmart/contracts";
-import { ArrowRight, Package, ShoppingCart } from "lucide-react";
+import { ArrowRight, MessageCircle, Package, ShoppingCart } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { FieldDescription } from "@/components/ui/field";
@@ -813,26 +813,41 @@ export function ComboPurchase({
         </p>
       )}
       {whatsappHref && (
-        <a
-          className={buttonVariants({
-            size: "lg",
-            className:
-              "w-full bg-whatsapp text-white hover:bg-whatsapp hover:brightness-90",
-          })}
-          href={whatsappHref}
-          onClick={trackWhatsappClick}
-          rel="noopener noreferrer"
-          target="_blank"
-        >
-          <Image
-            alt=""
-            aria-hidden="true"
-            height={16}
-            src="/whatsapp-glyph-white.svg"
-            width={16}
-          />
-          {inStock ? "Order On WhatsApp" : "Ask On WhatsApp"}
-        </a>
+        <div className="grid grid-cols-2 gap-3">
+          <a
+            className={buttonVariants({
+              size: "lg",
+              className:
+                "w-full bg-whatsapp text-white hover:bg-whatsapp hover:brightness-90",
+            })}
+            href={whatsappHref}
+            onClick={trackWhatsappClick}
+            rel="noopener noreferrer"
+            target="_blank"
+          >
+            <Image
+              alt=""
+              aria-hidden="true"
+              height={16}
+              src="/whatsapp-glyph-white.svg"
+              width={16}
+            />
+            {inStock ? "WhatsApp" : "Ask WhatsApp"}
+          </a>
+          <a
+            className={buttonVariants({
+              size: "lg",
+              className:
+                "w-full bg-[#0084ff] text-white hover:bg-[#0084ff] hover:brightness-90",
+            })}
+            href="https://m.me/lkfashionmart.official"
+            rel="noopener noreferrer"
+            target="_blank"
+          >
+            <MessageCircle aria-hidden="true" />
+            Messenger
+          </a>
+        </div>
       )}
       {status && (
         <p className="text-sm" role="status">
