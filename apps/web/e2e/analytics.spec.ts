@@ -367,3 +367,36 @@ test("recovering the same completed checkout reports Purchase once", async ({
   await page.waitForTimeout(500);
   expect(eventsNamed("purchase")).toHaveLength(1);
 });
+
+test("shop grid pushes view_item_list, select_item and search", async ({
+  page,
+}) => {
+  const eventsNamed = await recordDataLayer(page);
+  await page.goto("/shop");
+  await expect
+    .poll(() => eventsNamed("view_item_list").length)
+    .toBeGreaterThan(0);
+  const listEvent = eventsNamed("view_item_list")[0] as {
+    item_list_id?: string;
+    ecommerce?: { currency?: string; items?: unknown[] };
+  };
+  expect(listEvent.item_list_id).toBe("/shop");
+  expect(listEvent.ecommerce?.currency).toBe("BDT");
+  expect(listEvent.ecommerce?.items?.length).toBeGreaterThan(0);
+
+  await page.locator("main a[href^='/shop/products/']").first().click();
+  await expect.poll(() => eventsNamed("select_item").length).toBe(1);
+  expect(eventsNamed("select_item")[0]).toMatchObject({
+    event: "select_item",
+    item_list_id: "/shop",
+  });
+
+  await page.goto("/shop");
+  await page.getByLabel("Search products").fill("shirt");
+  await page.getByLabel("Search products").press("Enter");
+  await expect.poll(() => eventsNamed("search").length).toBe(1);
+  expect(eventsNamed("search")[0]).toMatchObject({
+    event: "search",
+    search_term: "shirt",
+  });
+});

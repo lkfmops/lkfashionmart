@@ -2,15 +2,43 @@
 
 import Link from "next/link";
 import { memo, useEffect, useEffectEvent, useRef, useState } from "react";
-import type {
-  CatalogPublishedProductListQuery,
-  CatalogPublishedProductPage,
+import {
+  CURRENCY,
+  type CatalogPublishedProductListItem,
+  type CatalogPublishedProductListQuery,
+  type CatalogPublishedProductPage,
 } from "@lkfashionmart/contracts";
+import {
+  sendEcommerceEvent,
+  type EcommerceItem,
+} from "@/features/analytics/gtm-ecommerce";
 import { buttonVariants } from "@/components/ui/button";
 import { ProductCard, ProductCardSkeleton } from "./product-card";
 import { fetchPublishedProducts, productPageHref } from "./published-products";
 
 const GridCard = memo(ProductCard);
+
+/**
+ * GA4 list item. A combo's catalog id is its product id, so it is sent;
+ * a single product's catalog id is a variant id, which the list API does
+ * not return yet, so item_id is omitted rather than sending a product id
+ * Meta cannot match. Name, category, price and index still report.
+ */
+function listEcommerceItem(
+  product: CatalogPublishedProductListItem,
+  index: number,
+): EcommerceItem {
+  return {
+    ...(product.productType === "combo" ? { item_id: product.id } : {}),
+    item_name: product.name,
+    ...(product.category ? { item_category: product.category.name } : {}),
+    ...(product.matchedVariantPrice
+      ? { price: product.matchedVariantPrice.amountBdt }
+      : {}),
+    quantity: 1,
+    index,
+  };
+}
 
 // Scrolling loads this many batches; later batches wait for the button, so
 // the footer stays reachable and the page stays a bounded size.
@@ -44,6 +72,7 @@ export function InfiniteProductGrid({
   const more = useRef<HTMLAnchorElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const focusIndex = useRef<number | null>(null);
+  const reportedListIds = useRef(new Set<string>());
   const { products, nextOffset, nextCursor, hasMore } = results;
   const autoLoad =
     products.length < page.products.length + AUTO_LOAD_BATCHES * query.limit;
@@ -98,6 +127,31 @@ export function InfiniteProductGrid({
     }
   }, [products]);
 
+  // One view_item_list per batch of products first shown in this list;
+  // appended batches report only their new products, with list indexes.
+  useEffect(() => {
+    const fresh = products
+      .map((product, index) => ({ product, index }))
+      .filter(({ product }) => !reportedListIds.current.has(product.id));
+    if (!fresh.length) return;
+    const items = fresh.map(({ product, index }) =>
+      listEcommerceItem(product, index),
+    );
+    const sent = sendEcommerceEvent("view_item_list", {
+      currency: CURRENCY,
+      value: items.reduce(
+        (total, item) => total + (item.price ?? 0) * item.quantity,
+        0,
+      ),
+      item_list_id: pathname,
+      item_list_name: pathname,
+      items,
+    });
+    if (sent) {
+      for (const { product } of fresh) reportedListIds.current.add(product.id);
+    }
+  }, [pathname, products]);
+
   const onApproach = useEffectEvent(() => {
     if (
       autoLoad &&
@@ -139,7 +193,21 @@ export function InfiniteProductGrid({
     <>
       <ul ref={list} aria-busy={status === "loading"} className={className}>
         {products.map((product, index) => (
-          <li className="min-w-0" key={product.id}>
+          <li
+            className="min-w-0"
+            key={product.id}
+            onClick={(event) => {
+              if (!(event.target as HTMLElement).closest("a")) return;
+              const item = listEcommerceItem(product, index);
+              sendEcommerceEvent("select_item", {
+                currency: CURRENCY,
+                ...(item.price === undefined ? {} : { value: item.price }),
+                item_list_id: pathname,
+                item_list_name: pathname,
+                items: [item],
+              });
+            }}
+          >
             <GridCard product={product} eager={index < ROW_CARDS} />
           </li>
         ))}

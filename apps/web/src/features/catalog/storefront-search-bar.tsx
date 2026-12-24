@@ -24,6 +24,7 @@ import {
   type CatalogCategoryOption,
 } from "@lkfashionmart/contracts";
 import { cn } from "cn";
+import { sendSearchEvent } from "@/features/analytics/gtm-ecommerce";
 
 export function StorefrontSearchBar({
   categories,
@@ -108,6 +109,7 @@ function StorefrontSearchForm({
 
   return (
     <Form
+      onSubmit={() => sendSearchEvent(search)}
       action={
         category ? `/shop/categories/${encodeURIComponent(category)}` : "/shop"
       }

@@ -249,8 +249,24 @@ export function ComboPurchase({
     if (sent) viewedComboId.current = productId;
   }, [comboPriceBdt, productId, productName]);
 
+  function trackMessengerClick() {
+    sendEcommerceEvent("generate_lead", {
+      method: "messenger",
+      currency: CURRENCY,
+      value: combo.price.amountBdt,
+      items: [
+        {
+          item_id: productId,
+          item_name: productName,
+          price: combo.price.amountBdt,
+          quantity: 1,
+        },
+      ],
+    });
+  }
   function trackWhatsappClick() {
     sendEcommerceEvent("generate_lead", {
+      method: "whatsapp",
       currency: CURRENCY,
       value: combo.price.amountBdt,
       items: [
@@ -842,6 +858,7 @@ export function ComboPurchase({
               className: "w-full rounded-full text-white hover:brightness-90",
             })}
             href="https://www.facebook.com/lkfashionmart.official"
+            onClick={trackMessengerClick}
             style={{
               backgroundColor: "#0084ff",
             }}

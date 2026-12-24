@@ -21,6 +21,20 @@ import {
   setCartCombo,
 } from "./cart-client";
 
+type CartComboLine = Cart["combos"][number];
+
+function comboEcommerceItem(line: CartComboLine, quantity: number) {
+  return {
+    item_id: line.productId,
+    item_name: line.name,
+    item_variant: line.selections
+      .map(({ color, sizeLabel }) => `${color} / ${sizeLabel}`)
+      .join(", "),
+    price: line.unitPriceBdt,
+    quantity,
+  };
+}
+
 const EMPTY_CART: Cart = {
   schemaVersion: 1,
   currency: CART_CURRENCY,
@@ -72,10 +86,32 @@ export function createCartStore() {
       }
     },
     clear: async () => {
+      const previous = get().cart;
       set({ isMutating: true, error: null, errorCode: null });
       try {
         const cart = await clearCartRequest();
         set({ cart, isReady: true, error: null, errorCode: null });
+        if (previous.lines.length || previous.combos.length) {
+          sendEcommerceEvent("remove_from_cart", {
+            currency: previous.currency,
+            value:
+              previous.lines.reduce(
+                (total, line) =>
+                  total + line.product.unitPriceBdt * line.quantity,
+                0,
+              ) +
+              previous.combos.reduce(
+                (total, combo) => total + combo.unitPriceBdt * combo.quantity,
+                0,
+              ),
+            items: [
+              ...previous.lines.map((line) => cartItem(line)),
+              ...previous.combos.map((combo) =>
+                comboEcommerceItem(combo, combo.quantity),
+              ),
+            ],
+          });
+        }
         return true;
       } catch (error) {
         set({
@@ -112,6 +148,13 @@ export function createCartStore() {
             value: currentLine.product.unitPriceBdt * delta,
             items: [cartItem(currentLine, delta)],
           });
+        } else if (previousLine && quantity < previousQuantity) {
+          const delta = previousQuantity - quantity;
+          sendEcommerceEvent("remove_from_cart", {
+            currency: cart.currency,
+            value: previousLine.product.unitPriceBdt * delta,
+            items: [cartItem(previousLine, delta)],
+          });
         }
         return true;
       } catch (error) {
@@ -137,10 +180,20 @@ export function createCartStore() {
     removeLine: async (variantId) => {
       if (!get().isReady) await get().refresh();
       if (get().error && !get().isReady) return false;
+      const previousLine = get().cart.lines.find(
+        (line) => line.variantId === variantId,
+      );
       set({ isMutating: true, error: null });
       try {
         const cart = await removeCartLine(variantId, get().cart.revision);
         set({ cart, isReady: true, error: null, errorCode: null });
+        if (previousLine) {
+          sendEcommerceEvent("remove_from_cart", {
+            currency: cart.currency,
+            value: previousLine.product.unitPriceBdt * previousLine.quantity,
+            items: [cartItem(previousLine)],
+          });
+        }
         return true;
       } catch (error) {
         set({
@@ -188,17 +241,7 @@ export function createCartStore() {
           sendEcommerceEvent("add_to_cart", {
             currency: cart.currency,
             value: line.unitPriceBdt * input.quantity,
-            items: [
-              {
-                item_id: line.productId,
-                item_name: line.name,
-                item_variant: line.selections
-                  .map(({ color, sizeLabel }) => `${color} / ${sizeLabel}`)
-                  .join(", "),
-                price: line.unitPriceBdt,
-                quantity: input.quantity,
-              },
-            ],
+            items: [comboEcommerceItem(line, input.quantity)],
           });
         }
         return true;
@@ -225,10 +268,26 @@ export function createCartStore() {
     setComboQuantity: async (lineId, quantity) => {
       if (!get().isReady) await get().refresh();
       if (get().error && !get().isReady) return false;
+      const previousLine = get().cart.combos.find(
+        (combo) => combo.lineId === lineId,
+      );
       set({ isMutating: true, error: null, errorCode: null });
       try {
         const cart = await setCartCombo(lineId, quantity, get().cart.revision);
         set({ cart, isReady: true, error: null, errorCode: null });
+        if (previousLine && quantity !== previousLine.quantity) {
+          const delta = Math.abs(quantity - previousLine.quantity);
+          sendEcommerceEvent(
+            quantity > previousLine.quantity
+              ? "add_to_cart"
+              : "remove_from_cart",
+            {
+              currency: cart.currency,
+              value: previousLine.unitPriceBdt * delta,
+              items: [comboEcommerceItem(previousLine, delta)],
+            },
+          );
+        }
         return true;
       } catch (error) {
         set({ error: getErrorMessage(error), errorCode: getErrorCode(error) });
@@ -250,10 +309,20 @@ export function createCartStore() {
     removeCombo: async (lineId) => {
       if (!get().isReady) await get().refresh();
       if (get().error && !get().isReady) return false;
+      const previousLine = get().cart.combos.find(
+        (combo) => combo.lineId === lineId,
+      );
       set({ isMutating: true, error: null, errorCode: null });
       try {
         const cart = await removeCartCombo(lineId, get().cart.revision);
         set({ cart, isReady: true, error: null, errorCode: null });
+        if (previousLine) {
+          sendEcommerceEvent("remove_from_cart", {
+            currency: cart.currency,
+            value: previousLine.unitPriceBdt * previousLine.quantity,
+            items: [comboEcommerceItem(previousLine, previousLine.quantity)],
+          });
+        }
         return true;
       } catch (error) {
         set({ error: getErrorMessage(error), errorCode: getErrorCode(error) });

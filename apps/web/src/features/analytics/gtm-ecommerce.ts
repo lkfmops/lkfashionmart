@@ -2,10 +2,15 @@ import { sendGTMEvent } from "@next/third-parties/google";
 import type { CURRENCY } from "@lkfashionmart/contracts";
 
 export type EcommerceEvent =
+  | "view_item_list"
+  | "select_item"
   | "view_item"
   | "view_cart"
   | "add_to_cart"
+  | "remove_from_cart"
   | "begin_checkout"
+  | "add_shipping_info"
+  | "add_payment_info"
   | "purchase"
   | "generate_lead";
 
@@ -13,8 +18,10 @@ export type EcommerceItem = {
   item_id?: string;
   item_name: string;
   item_variant?: string;
+  item_category?: string;
   price?: number;
   quantity: number;
+  index?: number;
 };
 
 export type EcommercePayload = {
@@ -22,6 +29,12 @@ export type EcommercePayload = {
   value?: number;
   shipping?: number;
   transaction_id?: string;
+  item_list_id?: string;
+  item_list_name?: string;
+  shipping_tier?: string;
+  payment_type?: string;
+  /** Lead channel for generate_lead, e.g. "whatsapp" or "messenger". */
+  method?: string;
   items: EcommerceItem[];
 };
 
@@ -104,6 +117,14 @@ export function sendEcommerceEvent(
     content_type: null,
     value: null,
     currency: null,
+    item_list_id: null,
+    item_list_name: null,
+    shipping_tier: null,
+    payment_type: null,
+    method: null,
+    search_term: null,
+    contact_channel: null,
+    contact_location: null,
   });
   sendGTMEvent({
     event,
@@ -113,7 +134,75 @@ export function sendEcommerceEvent(
     content_type: "product",
     ...(ecommerce.value === undefined ? {} : { value: ecommerce.value }),
     currency: ecommerce.currency,
+    // Top-level copies so GTM maps them with plain Data Layer variables,
+    // the same rule as the Meta catalog fields above.
+    ...(ecommerce.item_list_id === undefined
+      ? {}
+      : { item_list_id: ecommerce.item_list_id }),
+    ...(ecommerce.item_list_name === undefined
+      ? {}
+      : { item_list_name: ecommerce.item_list_name }),
+    ...(ecommerce.shipping_tier === undefined
+      ? {}
+      : { shipping_tier: ecommerce.shipping_tier }),
+    ...(ecommerce.payment_type === undefined
+      ? {}
+      : { payment_type: ecommerce.payment_type }),
+    ...(ecommerce.method === undefined ? {} : { method: ecommerce.method }),
     ecommerce,
+  });
+  return true;
+}
+
+/** GA4 `search`. The term is the customer's own query, trimmed. */
+export function sendSearchEvent(searchTerm: string) {
+  if (typeof window === "undefined") return false;
+  const term = searchTerm.trim();
+  if (!term) return false;
+  sendGTMEvent({
+    ecommerce: null,
+    content_ids: null,
+    contents: null,
+    value: null,
+    currency: null,
+    method: null,
+    contact_channel: null,
+    contact_location: null,
+  });
+  sendGTMEvent({
+    event: "search",
+    event_id: window.crypto.randomUUID(),
+    search_term: term,
+  });
+  return true;
+}
+
+/**
+ * A WhatsApp/Messenger click with no product attached (floating button).
+ * Kept separate from `generate_lead`, which the product pages send with
+ * the item and value, so GTM can map this to GA4 `generate_lead` with
+ * `method` = contact_channel and, if wanted, Meta `Contact`, without an
+ * empty content_ids ever reaching a catalog tag.
+ */
+export function sendContactClickEvent(contact: {
+  channel: "whatsapp" | "messenger";
+  location: string;
+}) {
+  if (typeof window === "undefined") return false;
+  sendGTMEvent({
+    ecommerce: null,
+    content_ids: null,
+    contents: null,
+    value: null,
+    currency: null,
+    search_term: null,
+  });
+  sendGTMEvent({
+    event: "contact_click",
+    event_id: window.crypto.randomUUID(),
+    contact_channel: contact.channel,
+    contact_location: contact.location,
+    method: contact.channel,
   });
   return true;
 }
