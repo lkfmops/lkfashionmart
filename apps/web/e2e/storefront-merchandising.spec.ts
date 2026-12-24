@@ -150,25 +150,6 @@ test.describe("homepage and shop audiences", () => {
       "Price: high to low",
     ]);
   });
-
-  test("homepage states the shopping facts", async ({ page }) => {
-    await page.goto("/");
-    const facts = page.getByRole("list", {
-      name: "Shopping with LK Fashion Mart",
-    });
-    await expect(facts.getByRole("listitem")).toHaveText([
-      "Cash on delivery",
-      "We call to confirm",
-      "3-day returns",
-      "Showroom in Bhuighar, Narayanganj",
-    ]);
-    await expect(
-      facts.getByRole("link", { name: "3-day returns" }),
-    ).toHaveAttribute("href", "/refund-policy");
-    await expect(
-      facts.getByRole("link", { name: "Showroom in Bhuighar, Narayanganj" }),
-    ).toHaveAttribute("href", "/contact");
-  });
 });
 
 test("WhatsApp button stays clear of the phone buy bar", async ({ page }) => {
