@@ -20,14 +20,6 @@ export async function SiteHeader() {
 
   return (
     <>
-      {settings.announcementEnabled && settings.announcementText && (
-        <aside
-          aria-label="Store announcement"
-          className="bg-foreground px-4 py-3 text-center text-xs font-bold text-white uppercase"
-        >
-          {settings.announcementText}
-        </aside>
-      )}
       {/* From 640px: the page content's 20px gutter + container, so the logo
           and icons line up with the content edges (they sat 44-64px inside
           them from 1280px). */}
