@@ -96,8 +96,16 @@ Subscribe fields: `messages`, `smb_message_echoes`, `history`,
 
 ## AI assistant phase (next, after connection verified)
 
-AI replies only from live DB (price/stock/sizes, delivery tariff, COD,
-refund policy, order status), Bangla + English, escalates complaints/refunds/
-low confidence to human. Staff phone reply (echo) or admin reply pauses AI;
-admin can resume. Enable in stages: suggest-only → FAQ auto-reply →
-order-status → utility notifications from order/Pathao events.
+Full spec: [whatsapp-ai-sales-assistant.md](./whatsapp-ai-sales-assistant.md)
+— human-like sales/order-taking (not a generic FAQ bot), trained from
+anonymised real chats with a staff feedback loop, replies only from live DB
+via tools, staged rollout with gates. AI is **not built or enabled yet**
+(2026-12-24).
+
+## Status snapshot (2026-12-24)
+
+- Meta app "LK Fashion Mart" created (App ID 1689320932929064), WhatsApp
+  use case, Tech Provider confirmed, basic settings saved, unpublished.
+- Business Verification blocked: trade licence/documents not ready yet.
+  App Review, Embedded Signup config, webhook, WABA payment, and number
+  connection wait behind verification. Test on a secondary number first.
