@@ -3,6 +3,7 @@ import { GoogleTagManager } from "@next/third-parties/google";
 import { SiteHeader } from "@/app/_components/site-header";
 import { StoreFooter } from "@/app/_components/store-footer";
 import { WhatsAppFloat } from "./_components/whatsapp-float";
+import { SmoothScroll } from "./_components/smooth-scroll";
 import { CartProvider } from "@/features/cart/cart-provider";
 import { StorefrontPageViews } from "@/features/analytics/storefront-page-views";
 import { storefrontJsonLd } from "@/features/storefront/brand-info";
@@ -41,25 +42,27 @@ export default async function StorefrontLayout({
         {`.storefront-theme{--background:${settings.backgroundColor};--brand:${settings.brandColor}}`}
       </style>
       <CartProvider>
-        <div className="storefront-theme flex min-h-screen flex-col bg-background text-foreground">
-          <StorefrontPageViews />
-          {announcementVisible && settings.announcementText ? (
-            <AnnouncementBar
-              text={settings.announcementText}
-              ctaLabel={settings.announcementCtaLabel}
-              ctaUrl={settings.announcementCtaUrl}
-              theme={settings.announcementTheme}
-              mode={settings.announcementMode}
+        <SmoothScroll>
+          <div className="storefront-theme flex min-h-screen flex-col bg-background text-foreground">
+            <StorefrontPageViews />
+            {announcementVisible && settings.announcementText ? (
+              <AnnouncementBar
+                text={settings.announcementText}
+                ctaLabel={settings.announcementCtaLabel}
+                ctaUrl={settings.announcementCtaUrl}
+                theme={settings.announcementTheme}
+                mode={settings.announcementMode}
+              />
+            ) : null}
+            <SiteHeader />
+            {children}
+            <StoreFooter />
+            <WhatsAppFloat
+              siteName={settings.siteName}
+              supportPhone={settings.supportPhone}
             />
-          ) : null}
-          <SiteHeader />
-          {children}
-          <StoreFooter />
-          <WhatsAppFloat
-            siteName={settings.siteName}
-            supportPhone={settings.supportPhone}
-          />
-        </div>
+          </div>
+        </SmoothScroll>
       </CartProvider>
     </>
   );
