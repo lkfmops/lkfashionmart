@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, ShoppingCart } from "lucide-react";
 import { MAX_CART_QUANTITY_PER_VARIANT } from "@lkfashionmart/contracts";
@@ -32,6 +32,12 @@ export function AddToCart({
   const error = useCartStore((state) => state.error);
   const errorCode = useCartStore((state) => state.errorCode);
   const [status, setStatus] = useState<string | null>(null);
+
+  // The cart sheet is lazy, so nothing else loads the cart on a PDP.
+  // Without this the button sat disabled on a lone spinner.
+  useEffect(() => {
+    if (!isReady && !isLoading && !error) void refresh();
+  }, [error, isLoading, isReady, refresh]);
   const [isBuyingNow, setIsBuyingNow] = useState(false);
 
   async function addSelectedVariant() {
@@ -101,7 +107,10 @@ export function AddToCart({
         variant="outline"
       >
         {!isReady && !error ? (
-          <Spinner aria-label="Loading cart" />
+          <>
+            <Spinner aria-label="Loading cart" />
+            Add to cart
+          </>
         ) : (
           <>
             <ShoppingCart aria-hidden="true" />
@@ -129,7 +138,11 @@ export function AddToCart({
         size="lg"
         type="button"
       >
-        <ArrowRight aria-hidden="true" />
+        {isBuyingNow ? (
+          <Spinner aria-label="Continuing to checkout" />
+        ) : (
+          <ArrowRight aria-hidden="true" />
+        )}
         {isBuyingNow ? "Continuing…" : "Buy now"}
       </Button>
     );

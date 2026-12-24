@@ -135,11 +135,11 @@ export function ProductGallery({
         {visibleImages.map((image, index) => (
           <button
             aria-label={`View image ${index + 1} full screen: ${image.altText}`}
-            className={`group relative block overflow-hidden bg-muted/30 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${
+            className={`group relative block aspect-square overflow-hidden bg-white outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${
               visibleImages.length % 2 === 1 &&
               index === visibleImages.length - 1
-                ? "col-span-2 aspect-[8/5]"
-                : "aspect-[4/5]"
+                ? "col-span-2 w-1/2 justify-self-center"
+                : ""
             }`}
             key={image.id}
             onClick={() => {
@@ -163,10 +163,9 @@ export function ProductGallery({
                 unoptimized
               />
             )}
-            <ZoomIn
-              aria-hidden="true"
-              className="absolute bottom-3 left-3 size-5 text-foreground/60"
-            />
+            <span className="absolute bottom-3 left-3 grid size-8 place-items-center rounded-full bg-background/85 text-foreground/70 shadow-sm">
+              <ZoomIn aria-hidden="true" className="size-4" />
+            </span>
           </button>
         ))}
       </section>
@@ -183,7 +182,7 @@ export function ProductGallery({
                   <button
                     aria-label={`Show image ${index + 1}: ${image.altText}`}
                     aria-pressed={selectedImage.id === image.id}
-                    className={`block aspect-square w-14 overflow-hidden rounded-md border bg-muted/30 outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 ${
+                    className={`block aspect-square w-14 overflow-hidden rounded-md border bg-white outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 ${
                       selectedImage.id === image.id
                         ? "border-primary"
                         : "border-border hover:border-foreground/40"
@@ -229,7 +228,7 @@ export function ProductGallery({
                 key={image.id}
               >
                 <AspectRatio
-                  className="relative overflow-hidden rounded-lg bg-muted/30"
+                  className="relative overflow-hidden rounded-lg bg-white"
                   ratio="square"
                 >
                   {failedSources.has(image.detail.src) ? (
