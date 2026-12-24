@@ -18,6 +18,7 @@ import {
   UsersRound,
   ContactRound,
   Star,
+  MessageCircle,
 } from "lucide-react";
 import {
   Sidebar,
@@ -91,6 +92,12 @@ const operationsLinks = [
     label: "Reviews",
     icon: Star,
     permission: "reviews.manage",
+  },
+  {
+    href: "/admin/whatsapp",
+    label: "WhatsApp",
+    icon: MessageCircle,
+    permission: "whatsapp.manage",
   },
   {
     href: "/admin/inventory",

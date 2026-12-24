@@ -22,6 +22,7 @@ import { ReportingModule } from "./reporting/reporting.module.js";
 import { PathaoModule } from "./delivery/pathao/pathao.module.js";
 import { StorefrontModule } from "./storefront/storefront.module.js";
 import { ReviewsModule } from "./reviews/reviews.module.js";
+import { WhatsAppModule } from "./whatsapp/whatsapp.module.js";
 
 @Module({
   imports: [
@@ -46,6 +47,7 @@ import { ReviewsModule } from "./reviews/reviews.module.js";
     PathaoModule,
     StorefrontModule,
     ReviewsModule,
+    WhatsAppModule,
   ],
   controllers: [AppController],
   providers: [{ provide: APP_GUARD, useClass: ApiThrottlerGuard }],

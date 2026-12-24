@@ -15,6 +15,7 @@ const applicationSchemas = [
   "storefront",
   "quote",
   "orders",
+  "whatsapp",
 ] as const;
 
 const runtimeTableGrants = [
@@ -74,6 +75,11 @@ const runtimeTableGrants = [
   ["orders", "pathao_booking_claim", ["SELECT", "INSERT", "UPDATE", "DELETE"]],
   ["orders", "checkout_draft", ["SELECT", "INSERT", "UPDATE", "DELETE"]],
   ["orders", "checkout_call_suppression", ["SELECT", "INSERT"]],
+  ["whatsapp", "account", ["SELECT", "INSERT", "UPDATE"]],
+  ["whatsapp", "conversation", ["SELECT", "INSERT", "UPDATE"]],
+  ["whatsapp", "message", ["SELECT", "INSERT", "UPDATE"]],
+  ["whatsapp", "webhook_event", ["SELECT", "INSERT", "UPDATE"]],
+  ["whatsapp", "template", ["SELECT", "INSERT", "UPDATE"]],
 ] as const;
 const runtimeColumnGrants = [
   ["storefront", "banner_asset", "publicly_released_at", ["UPDATE"]],

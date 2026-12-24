@@ -21,9 +21,23 @@ export function configureApp(app: NestExpressApplication): void {
         method: RequestMethod.POST,
         version: API_V1_ROUTE_VERSION,
       },
+      {
+        path: "whatsapp/webhook",
+        method: RequestMethod.POST,
+        version: API_V1_ROUTE_VERSION,
+      },
     ],
   });
   const webhookPath = `${API_V1_BASE_PATH}/delivery/pathao/webhook`;
+  const whatsappWebhookPath = `${API_V1_BASE_PATH}/whatsapp/webhook`;
+  // Raw body so Meta's X-Hub-Signature-256 can be verified byte-for-byte.
+  app.useBodyParser("raw", {
+    limit: "1mb",
+    type: (request) => {
+      const path = request.url?.split("?")[0];
+      return request.method === "POST" && path === whatsappWebhookPath;
+    },
+  });
   app.useBodyParser("json", {
     limit: "32kb",
     strict: true,
