@@ -837,12 +837,11 @@ export function ComboPurchase({
           <a
             className={buttonVariants({
               size: "lg",
-              className: "w-full text-white hover:brightness-90",
+              className: "w-full rounded-full text-white hover:brightness-90",
             })}
             href="https://www.facebook.com/lkfashionmart.official"
             style={{
-              backgroundImage:
-                "linear-gradient(135deg,#00b2ff,#006aff 35%,#a033ff 65%,#ff5280 85%,#ff7061)",
+              backgroundColor: "#0084ff",
             }}
             rel="noopener noreferrer"
             target="_blank"
@@ -858,7 +857,7 @@ export function ComboPurchase({
               />
               <path
                 d="m102.3 321 75.2-119.3c11.3-17.9 35-23.3 53-12 .9.6 1.8 1.2 2.6 1.8l59.8 44.9c5.5 4.1 13 4.1 18.5-.1l80.8-61.3c10.8-8.2 24.8 4.7 17.7 16.2l-75.3 119.2c-11.3 17.9-35 23.3-53 12-.9-.6-1.8-1.2-2.6-1.8l-59.8-44.9c-5.5-4.1-13-4.1-18.5.1l-80.8 61.3c-10.8 8.2-24.9-4.7-17.6-16Z"
-                fill="#a033ff"
+                fill="#0084ff"
               />
             </svg>
             Messenger
