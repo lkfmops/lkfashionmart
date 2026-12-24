@@ -26,14 +26,25 @@ test.describe("combo product cards", () => {
     await request.delete(mockApiUrl(baseURL, "/__e2e/product-grid"));
   });
 
-  test("show only the combo badge, with no variant detail under it", async ({
+  test("float only the combo badge over the image, with no variant detail", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/shop?search=Classic+Polo");
 
     const fixed = card(page, "Classic Polo Combo 1");
-    await expect(fixed.getByText("Combo of 3", { exact: true })).toBeVisible();
+    const badge = fixed.locator("[data-combo-badge]");
+    await expect(badge).toHaveText("Combo of 3");
+    await expect(badge).toBeVisible();
+    await expect(badge).toHaveCSS("position", "absolute");
+    const badgeBox = await badge.boundingBox();
+    const headingBox = await fixed
+      .getByRole("heading", { name: "Classic Polo Combo 1", exact: true })
+      .boundingBox();
+    expect(badgeBox).not.toBeNull();
+    expect(headingBox).not.toBeNull();
+    // Floating over the image means above the title in the card body.
+    expect(badgeBox!.y + badgeBox!.height).toBeLessThan(headingBox!.y);
     await expect(fixed.locator("[data-combo-detail]")).toHaveCount(0);
     await expect(
       fixed.getByText("Navy, Black, White", { exact: true }),

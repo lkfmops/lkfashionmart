@@ -67,6 +67,9 @@ export function ProductCard({
                 secondary={hoverImage}
               />
             </div>
+            {product.productType === "combo" && (
+              <ComboCardSummary summary={product.comboSummary} />
+            )}
             {soldOutBar}
             <ProductLinkStatus />
           </AspectRatio>
@@ -79,6 +82,9 @@ export function ProductCard({
           role="img"
         >
           <ImageOff aria-hidden="true" className="size-8" />
+          {product.productType === "combo" && (
+            <ComboCardSummary summary={product.comboSummary} />
+          )}
           {soldOutBar}
         </AspectRatio>
       )}
@@ -91,9 +97,6 @@ export function ProductCard({
           <Heading className="line-clamp-2 text-sm font-medium leading-5 text-foreground group-hover/link:text-primary">
             {product.name}
           </Heading>
-          {product.productType === "combo" && (
-            <ComboCardSummary summary={product.comboSummary} />
-          )}
           {product.matchedVariantPrice && (
             <p className="mt-1">
               <ProductPrice
