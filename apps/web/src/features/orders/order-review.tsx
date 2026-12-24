@@ -685,7 +685,7 @@ export function OrderReview({
             setCancelFormOpen(false);
             setCancelError(null);
           }}
-          open={cancelFormOpen && canCancelBeforeDispatch}
+          open={cancelFormOpen && Boolean(canCancelBeforeDispatch)}
           pending={pending}
         />
         <HoldOrderDialog
