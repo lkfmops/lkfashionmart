@@ -106,6 +106,46 @@ export class StorefrontSettingsService {
           ? current.brandTagline
           : input.brandTagline;
       const nextOpeningHours = input.openingHours ?? current.openingHours;
+      const nextAnnouncementCtaLabel =
+        input.announcementCtaLabel === undefined
+          ? current.announcementCtaLabel
+          : input.announcementCtaLabel;
+      const nextAnnouncementCtaUrl =
+        input.announcementCtaUrl === undefined
+          ? current.announcementCtaUrl
+          : input.announcementCtaUrl;
+      const nextAnnouncementTheme =
+        input.announcementTheme ?? current.announcementTheme;
+      const nextAnnouncementMode =
+        input.announcementMode ?? current.announcementMode;
+      const nextAnnouncementStartsAt =
+        input.announcementStartsAt === undefined
+          ? current.announcementStartsAt
+          : input.announcementStartsAt
+            ? new Date(input.announcementStartsAt)
+            : null;
+      const nextAnnouncementEndsAt =
+        input.announcementEndsAt === undefined
+          ? current.announcementEndsAt
+          : input.announcementEndsAt
+            ? new Date(input.announcementEndsAt)
+            : null;
+      if (
+        Boolean(nextAnnouncementCtaLabel) !== Boolean(nextAnnouncementCtaUrl)
+      ) {
+        throw new BadRequestException(
+          "Add both a call-to-action label and link, or neither.",
+        );
+      }
+      if (
+        nextAnnouncementStartsAt &&
+        nextAnnouncementEndsAt &&
+        nextAnnouncementEndsAt <= nextAnnouncementStartsAt
+      ) {
+        throw new BadRequestException(
+          "The announcement end must be after its start.",
+        );
+      }
       const nextLinkedinUrl =
         input.socialLinks.linkedin === undefined
           ? current.linkedinUrl
@@ -188,6 +228,26 @@ export class StorefrontSettingsService {
         ...(current.announcementText !== input.announcementText
           ? ["announcementText"]
           : []),
+        ...(current.announcementCtaLabel !== nextAnnouncementCtaLabel
+          ? ["announcementCtaLabel"]
+          : []),
+        ...(current.announcementCtaUrl !== nextAnnouncementCtaUrl
+          ? ["announcementCtaUrl"]
+          : []),
+        ...(current.announcementTheme !== nextAnnouncementTheme
+          ? ["announcementTheme"]
+          : []),
+        ...(current.announcementMode !== nextAnnouncementMode
+          ? ["announcementMode"]
+          : []),
+        ...(current.announcementStartsAt?.getTime() !==
+        nextAnnouncementStartsAt?.getTime()
+          ? ["announcementStartsAt"]
+          : []),
+        ...(current.announcementEndsAt?.getTime() !==
+        nextAnnouncementEndsAt?.getTime()
+          ? ["announcementEndsAt"]
+          : []),
         ...(current.supportPhone !== input.supportPhone
           ? ["supportPhone"]
           : []),
@@ -242,6 +302,12 @@ export class StorefrontSettingsService {
           socialImageAlt: input.socialImageAlt,
           announcementEnabled: input.announcementEnabled,
           announcementText: input.announcementText,
+          announcementCtaLabel: nextAnnouncementCtaLabel,
+          announcementCtaUrl: nextAnnouncementCtaUrl,
+          announcementTheme: nextAnnouncementTheme,
+          announcementMode: nextAnnouncementMode,
+          announcementStartsAt: nextAnnouncementStartsAt,
+          announcementEndsAt: nextAnnouncementEndsAt,
           supportPhone: input.supportPhone,
           supportEmail: input.supportEmail,
           businessAddress: input.businessAddress,
@@ -387,6 +453,15 @@ export class StorefrontSettingsService {
       seoDescription: configuration.seoDescription,
       announcementEnabled: configuration.announcementEnabled,
       announcementText: configuration.announcementText,
+      announcementCtaLabel: configuration.announcementCtaLabel,
+      announcementCtaUrl: configuration.announcementCtaUrl,
+      announcementTheme: configuration.announcementTheme as
+        "black" | "burgundy" | "white",
+      announcementMode: configuration.announcementMode as "static" | "marquee",
+      announcementStartsAt:
+        configuration.announcementStartsAt?.toISOString() ?? null,
+      announcementEndsAt:
+        configuration.announcementEndsAt?.toISOString() ?? null,
       supportPhone: configuration.supportPhone,
       supportEmail: configuration.supportEmail,
       businessAddress: configuration.businessAddress,

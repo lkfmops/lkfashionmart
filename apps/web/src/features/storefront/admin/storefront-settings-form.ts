@@ -5,6 +5,8 @@ import {
   StorefrontSettingsUpdateSchema,
   type StorefrontSettings,
   type StorefrontSettingsUpdate,
+  type StorefrontAnnouncementMode,
+  type StorefrontAnnouncementTheme,
   type StorefrontSocialLinks,
 } from "@lkfashionmart/contracts";
 import { z } from "zod";
@@ -93,6 +95,21 @@ export function formatOpeningHoursText(
     .join("\n");
 }
 
+/** Schedule inputs are Asia/Dhaka wall time (UTC+6, no DST). */
+export function dhakaLocalToIso(value: string): string | null {
+  if (!value) return null;
+  const withSeconds = value.length === 16 ? `${value}:00` : value;
+  const date = new Date(`${withSeconds}+06:00`);
+  return Number.isNaN(date.getTime()) ? value : date.toISOString();
+}
+
+export function isoToDhakaLocal(value: string | null): string {
+  if (!value) return "";
+  return new Date(Date.parse(value) + 6 * 60 * 60 * 1000)
+    .toISOString()
+    .slice(0, 16);
+}
+
 const storefrontSettingsDraftSchema = z.strictObject({
   siteName: z.string(),
   brandShortName: z.string(),
@@ -105,6 +122,12 @@ const storefrontSettingsDraftSchema = z.strictObject({
   socialImageAlt: z.string(),
   announcementEnabled: z.boolean(),
   announcementText: z.string(),
+  announcementCtaLabel: z.string(),
+  announcementCtaUrl: z.string(),
+  announcementTheme: z.enum(["black", "burgundy", "white"]),
+  announcementMode: z.enum(["static", "marquee"]),
+  announcementStartsAt: z.string(),
+  announcementEndsAt: z.string(),
   supportPhone: z.string(),
   supportEmail: z.string(),
   businessAddress: z.string(),
@@ -163,6 +186,12 @@ function toStorefrontSettingsUpdate(
     seoDescription: values.seoDescription.trim() || null,
     announcementEnabled: values.announcementEnabled,
     announcementText: values.announcementText.trim() || null,
+    announcementCtaLabel: values.announcementCtaLabel.trim() || null,
+    announcementCtaUrl: values.announcementCtaUrl.trim() || null,
+    announcementTheme: values.announcementTheme as StorefrontAnnouncementTheme,
+    announcementMode: values.announcementMode as StorefrontAnnouncementMode,
+    announcementStartsAt: dhakaLocalToIso(values.announcementStartsAt),
+    announcementEndsAt: dhakaLocalToIso(values.announcementEndsAt),
     supportPhone: values.supportPhone.trim() || null,
     supportEmail: values.supportEmail.trim() || null,
     businessAddress: values.businessAddress.trim() || null,
@@ -223,6 +252,12 @@ export function toStorefrontSettingsDraft(
     socialImageAlt: settings.socialImageAlt ?? "",
     announcementEnabled: settings.announcementEnabled,
     announcementText: settings.announcementText ?? "",
+    announcementCtaLabel: settings.announcementCtaLabel ?? "",
+    announcementCtaUrl: settings.announcementCtaUrl ?? "",
+    announcementTheme: settings.announcementTheme,
+    announcementMode: settings.announcementMode,
+    announcementStartsAt: isoToDhakaLocal(settings.announcementStartsAt),
+    announcementEndsAt: isoToDhakaLocal(settings.announcementEndsAt),
     supportPhone: settings.supportPhone ?? "",
     supportEmail: settings.supportEmail ?? "",
     businessAddress: settings.businessAddress ?? "",

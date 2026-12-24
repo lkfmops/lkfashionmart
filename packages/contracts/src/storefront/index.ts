@@ -14,6 +14,24 @@ const StorefrontHexColorSchema = z
   .string()
   .regex(/^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/);
 const AnnouncementTextSchema = z.string().trim().min(1).max(160).nullable();
+export const STOREFRONT_ANNOUNCEMENT_THEMES = [
+  "black",
+  "burgundy",
+  "white",
+] as const;
+export const StorefrontAnnouncementThemeSchema = z.enum(
+  STOREFRONT_ANNOUNCEMENT_THEMES,
+);
+export type StorefrontAnnouncementTheme = z.infer<
+  typeof StorefrontAnnouncementThemeSchema
+>;
+export const STOREFRONT_ANNOUNCEMENT_MODES = ["static", "marquee"] as const;
+export const StorefrontAnnouncementModeSchema = z.enum(
+  STOREFRONT_ANNOUNCEMENT_MODES,
+);
+export type StorefrontAnnouncementMode = z.infer<
+  typeof StorefrontAnnouncementModeSchema
+>;
 const StorefrontPhoneSchema = z
   .string()
   .regex(/^\+[1-9][0-9]{7,14}$/, "Use an international E.164 phone number.")
@@ -121,6 +139,14 @@ const StorefrontLinkSchema = z.strictObject({
 });
 export type StorefrontLink = z.infer<typeof StorefrontLinkSchema>;
 export type StorefrontFooterLink = StorefrontLink;
+const AnnouncementCtaLabelSchema = z.string().trim().min(1).max(40).nullable();
+const AnnouncementCtaUrlSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(2048)
+  .refine(isSafeStorefrontHref, "Use an internal path or a secure HTTPS link.")
+  .nullable();
 
 function compareStorefrontLinks(left: StorefrontLink, right: StorefrontLink) {
   const leftLabel = left.label.toLowerCase();
@@ -233,6 +259,12 @@ export const PublicStorefrontSettingsSchema = z.strictObject({
   seoDescription: PublicTextSchema,
   announcementEnabled: z.boolean(),
   announcementText: AnnouncementTextSchema,
+  announcementCtaLabel: AnnouncementCtaLabelSchema.default(null),
+  announcementCtaUrl: AnnouncementCtaUrlSchema.default(null),
+  announcementTheme: StorefrontAnnouncementThemeSchema.default("black"),
+  announcementMode: StorefrontAnnouncementModeSchema.default("static"),
+  announcementStartsAt: z.iso.datetime().nullable().default(null),
+  announcementEndsAt: z.iso.datetime().nullable().default(null),
   supportPhone: StorefrontPhoneSchema,
   supportEmail: StorefrontEmailSchema,
   businessAddress: PublicTextSchema,
@@ -273,6 +305,12 @@ export const StorefrontSettingsUpdateSchema = z
     seoDescription: PublicTextSchema,
     announcementEnabled: z.boolean(),
     announcementText: AnnouncementTextSchema,
+    announcementCtaLabel: AnnouncementCtaLabelSchema.optional(),
+    announcementCtaUrl: AnnouncementCtaUrlSchema.optional(),
+    announcementTheme: StorefrontAnnouncementThemeSchema.optional(),
+    announcementMode: StorefrontAnnouncementModeSchema.optional(),
+    announcementStartsAt: z.iso.datetime().nullable().optional(),
+    announcementEndsAt: z.iso.datetime().nullable().optional(),
     supportPhone: StorefrontPhoneSchema,
     supportEmail: StorefrontEmailSchema,
     businessAddress: PublicTextSchema,
@@ -293,6 +331,28 @@ export const StorefrontSettingsUpdateSchema = z
     {
       path: ["announcementText"],
       message: "An announcement is required when the banner is enabled.",
+    },
+  )
+  .refine(
+    (settings) =>
+      (settings.announcementCtaLabel === undefined &&
+        settings.announcementCtaUrl === undefined) ||
+      Boolean(settings.announcementCtaLabel) ===
+        Boolean(settings.announcementCtaUrl),
+    {
+      path: ["announcementCtaUrl"],
+      message: "Add both a call-to-action label and link, or neither.",
+    },
+  )
+  .refine(
+    (settings) =>
+      !settings.announcementStartsAt ||
+      !settings.announcementEndsAt ||
+      Date.parse(settings.announcementEndsAt) >
+        Date.parse(settings.announcementStartsAt),
+    {
+      path: ["announcementEndsAt"],
+      message: "The announcement end must be after its start.",
     },
   )
   .refine(

@@ -8,6 +8,7 @@ import { StorefrontPageViews } from "@/features/analytics/storefront-page-views"
 import { storefrontJsonLd } from "@/features/storefront/brand-info";
 import { getStorefrontShareImage } from "@/features/storefront/storefront-metadata";
 import { getPublicStorefrontSettings } from "@/features/storefront/storefront-settings";
+import { AnnouncementBar } from "@/features/storefront/announcement-bar";
 import { JsonLd } from "@/features/storefront/structured-data";
 import { getStorefrontOrigin } from "@/lib/storefront-origin";
 import { getGtmIdForRequestHost } from "@/lib/gtm-config";
@@ -24,6 +25,14 @@ export default async function StorefrontLayout({
   const nonce = requestHeaders.get("x-nonce") ?? undefined;
   const gtmId = getGtmIdForRequestHost(requestHeaders.get("host"));
   const origin = getStorefrontOrigin();
+  const now = Date.now();
+  const announcementVisible =
+    settings.announcementEnabled &&
+    settings.announcementText &&
+    (!settings.announcementStartsAt ||
+      Date.parse(settings.announcementStartsAt) <= now) &&
+    (!settings.announcementEndsAt ||
+      Date.parse(settings.announcementEndsAt) > now);
   const organizationJsonLd = storefrontJsonLd({
     origin,
     settings,
@@ -40,6 +49,15 @@ export default async function StorefrontLayout({
       <CartProvider>
         <div className="storefront-theme flex min-h-screen flex-col bg-background text-foreground">
           <StorefrontPageViews />
+          {announcementVisible && settings.announcementText ? (
+            <AnnouncementBar
+              text={settings.announcementText}
+              ctaLabel={settings.announcementCtaLabel}
+              ctaUrl={settings.announcementCtaUrl}
+              theme={settings.announcementTheme}
+              mode={settings.announcementMode}
+            />
+          ) : null}
           <SiteHeader />
           {children}
           <StoreFooter />

@@ -193,6 +193,37 @@ describe("Contracts Schema Validation", () => {
     expect(
       StorefrontSettingsUpdateSchema.safeParse({
         ...editableSettings,
+        announcementCtaLabel: "Shop now",
+        announcementCtaUrl: "/shop/categories/kids",
+        announcementTheme: "burgundy",
+        announcementMode: "marquee",
+        announcementStartsAt: "2026-12-24T04:00:00.000Z",
+        announcementEndsAt: "2026-12-31T18:00:00.000Z",
+        expectedVersion: 1,
+        reason: "Update the storefront announcement",
+      }).success,
+    ).toBe(true);
+    expect(
+      StorefrontSettingsUpdateSchema.safeParse({
+        ...editableSettings,
+        announcementCtaLabel: "Shop now",
+        announcementCtaUrl: null,
+        expectedVersion: 1,
+        reason: "Update the storefront announcement",
+      }).success,
+    ).toBe(false);
+    expect(
+      StorefrontSettingsUpdateSchema.safeParse({
+        ...editableSettings,
+        announcementStartsAt: "2026-12-31T18:00:00.000Z",
+        announcementEndsAt: "2026-12-24T04:00:00.000Z",
+        expectedVersion: 1,
+        reason: "Update the storefront announcement",
+      }).success,
+    ).toBe(false);
+    expect(
+      StorefrontSettingsUpdateSchema.safeParse({
+        ...editableSettings,
         seoTitle: "x".repeat(161),
         expectedVersion: 1,
         reason: "Update the storefront SEO defaults",
