@@ -958,7 +958,9 @@ export class CatalogService {
         })),
       audiences: audienceFacets(audienceCounts),
       colors: uniqueFilterValues(allVariantValues.map(({ color }) => color)),
-      sizes: uniqueFilterValues(allVariantValues.map(({ size }) => size)),
+      sizes: sortSizeValues(
+        uniqueFilterValues(allVariantValues.map(({ size }) => size)),
+      ),
       priceRange,
     };
     const cache: PublishedFilterOptionsCache = {
@@ -969,7 +971,7 @@ export class CatalogService {
           {
             audiences: audienceFacets(values.audiences),
             colors: uniqueFilterValues([...values.colors]),
-            sizes: uniqueFilterValues([...values.sizes]),
+            sizes: sortSizeValues(uniqueFilterValues([...values.sizes])),
             priceRange: values.priceRange,
           },
         ]),
@@ -2631,6 +2633,39 @@ function uniqueFilterValues(values: (string | null)[]): string[] {
   return [...unique.values()].sort((left, right) =>
     left.localeCompare(right, "en", { sensitivity: "base" }),
   );
+}
+
+const SIZE_ORDER = [
+  "XXS",
+  "XS",
+  "S",
+  "M",
+  "L",
+  "XL",
+  "XXL",
+  "2XL",
+  "3XL",
+  "4XL",
+];
+
+/**
+ * Natural size order for filter facets: apparel ranks (S < M < L < XL)
+ * and numeric/age labels (3-4 < 4-5 < ... < 10-12 Years) instead of
+ * alphabetical order, which put 10-12 Years and L first.
+ */
+function sortSizeValues(sizes: string[]): string[] {
+  const rank = (size: string) => {
+    const index = SIZE_ORDER.indexOf(size.toLocaleUpperCase("en-US"));
+    return index === -1 ? SIZE_ORDER.length : index;
+  };
+  return [...sizes].sort((left, right) => {
+    if (rank(left) !== rank(right)) return rank(left) - rank(right);
+    const numeric = (size: string) =>
+      Number.parseFloat(size.replace(/[^\d.]/g, ""));
+    const [a, b] = [numeric(left), numeric(right)];
+    if (!Number.isNaN(a) && !Number.isNaN(b) && a !== b) return a - b;
+    return left.localeCompare(right, "en", { numeric: true });
+  });
 }
 
 function normalizeOptional(value: string | null): string | null {

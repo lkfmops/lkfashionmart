@@ -30,6 +30,7 @@ import { sendEcommerceEvent } from "@/features/analytics/gtm-ecommerce";
 import { formatBdtPrice } from "@/lib/currency";
 import { whatsappLink } from "@/lib/whatsapp";
 import { OutOfStockStatus } from "@/features/catalog/out-of-stock-status";
+import { sortSizes } from "@/features/storefront/brand-info";
 
 type ComboComponent = CatalogCombo["components"][number];
 
@@ -1243,7 +1244,7 @@ function orderedSizes(values: string[], sizeOrder: string[]) {
     }
     if (leftOrder !== undefined) return -1;
     if (rightOrder !== undefined) return 1;
-    return left.localeCompare(right, "en", { numeric: true });
+    return sortSizes([left, right])[0] === left ? -1 : 1;
   });
 }
 
