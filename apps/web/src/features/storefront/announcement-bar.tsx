@@ -26,6 +26,9 @@ function Segment({
   return (
     <span
       aria-hidden={duplicate || undefined}
+      // Duplicate marquee segments are visual only: inert keeps their
+      // CTA out of the tab order and accessibility tree entirely.
+      inert={duplicate || undefined}
       className={`flex shrink-0 items-center gap-3 px-6 ${
         duplicate ? "motion-reduce:hidden" : ""
       }`}
@@ -69,6 +72,7 @@ export function AnnouncementBar(props: AnnouncementBarProps) {
   const half = (duplicateHalf: boolean) => (
     <div
       aria-hidden={duplicateHalf || undefined}
+      inert={duplicateHalf || undefined}
       className={`flex shrink-0 items-center ${
         duplicateHalf ? "motion-reduce:hidden" : ""
       }`}

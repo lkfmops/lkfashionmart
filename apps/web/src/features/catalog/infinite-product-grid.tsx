@@ -203,8 +203,6 @@ export function InfiniteProductGrid({
         >();
         products.forEach((product, index) => {
           const categories = product.comboSummary?.categories ?? [];
-          const categoryKey = categories.map(({ slug }) => slug).join("+");
-          const key = `${product.audience ?? "more"}:${categoryKey || product.category?.slug || "combo"}`;
           // Label from the product name before "Combo" (colour suffix after
           // the dash dropped), so Henley and Sweatshirt & Jacket read as
           // their own subcategories; grouping itself is by component
@@ -221,6 +219,10 @@ export function InfiniteProductGrid({
                 : categories.length
                   ? `${categories.map(({ name }) => name).join(" & ")} Combos`
                   : "More Combos";
+          // Merge by audience + label: component-category sets that read
+          // as the same subcategory (e.g. sweatshirt+jacket in either
+          // order) must not render as two identically titled sections.
+          const key = `${product.audience ?? "more"}:${label}`;
           const order =
             product.audience === "kids"
               ? 0

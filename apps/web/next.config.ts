@@ -57,7 +57,28 @@ const nextConfig: NextConfig = {
     maximumResponseBody: MAX_CATALOG_MEDIA_DERIVATIVE_BYTES,
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    // Private/transactional routes: header-level noindex as a second
+    // line of defence beside page metadata. /orders stays crawlable
+    // (not in robots.txt) so indexed order URLs can be recrawled and
+    // dropped; the others are also disallowed in robots.txt.
+    const noindex = [{ key: "X-Robots-Tag", value: "noindex, nofollow" }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      { source: "/admin/:path*", headers: noindex },
+      { source: "/account/:path*", headers: noindex },
+      { source: "/cart", headers: noindex },
+      { source: "/checkout/:path*", headers: noindex },
+      { source: "/orders/:path*", headers: noindex },
+    ];
+  },
+  async redirects() {
+    return [
+      {
+        source: "/kids",
+        destination: "/shop/categories/kids",
+        permanent: true,
+      },
+    ];
   },
   async rewrites() {
     return [

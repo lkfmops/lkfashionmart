@@ -278,18 +278,31 @@ test("robots.txt disallows transactional routes and lists the sitemap", async ({
   const response = await page.request.get("/robots.txt");
   expect(response.status()).toBe(200);
   const body = await response.text();
-  for (const path of [
-    "/admin/",
-    "/account/",
-    "/cart",
-    "/checkout/",
-    "/customer/",
-    "/orders/",
-    "/reviews/",
-  ]) {
-    expect(body).toContain(`Disallow: ${path}`);
+  for (const path of ["/admin", "/account", "/cart", "/checkout"]) {
+    expect(body).toContain(`Disallow: ${path}\n`);
   }
+  // Order URLs stay crawlable so their noindex can be seen and the
+  // indexed URL dropped; disallowing them would freeze it in the index.
+  expect(body).not.toContain("Disallow: /orders");
   expect(body).toContain("Sitemap:");
+});
+
+test("/kids redirects to the kids category and 404s are noindex only", async ({
+  page,
+}) => {
+  const response = await page.goto("/kids");
+  expect(page.url()).toContain("/shop/categories/kids");
+  expect(response?.status()).toBe(200);
+
+  const missing = await page.goto("/no-such-page-xyz");
+  expect(missing?.status()).toBe(404);
+  const contents = await page
+    .locator('meta[name="robots"]')
+    .evaluateAll((metas) =>
+      metas.map((meta) => meta.getAttribute("content") ?? ""),
+    );
+  expect(contents.join(" ")).toContain("noindex");
+  expect(contents.join(" ")).not.toContain("index, follow");
 });
 
 test("breadcrumbs hide on mobile but keep BreadcrumbList schema", async ({

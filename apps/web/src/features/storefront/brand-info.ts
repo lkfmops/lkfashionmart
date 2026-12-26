@@ -458,12 +458,25 @@ export function storefrontJsonLd({
   const sameAs = socialLinkEntries(settings.socialLinks).map(
     ({ href }) => href,
   );
-  // businessAddress is the single address source; it is emitted as the
-  // street address verbatim rather than split into guessed parts.
+  // businessAddress is the single address source. When it ends with
+  // "<locality> <4-digit postcode>" (optionally followed by the country
+  // name), split those verified parts out for addressLocality/postalCode;
+  // otherwise emit the address verbatim rather than guessing parts.
+  const addressMatch = settings.businessAddress?.match(
+    /^(.*),\s*([A-Za-z][A-Za-z .'-]*?)\s+(\d{4})(?:,\s*Bangladesh)?$/,
+  );
   const address = settings.businessAddress
     ? {
         "@type": "PostalAddress",
-        streetAddress: settings.businessAddress,
+        streetAddress: addressMatch
+          ? addressMatch[1]
+          : settings.businessAddress,
+        ...(addressMatch
+          ? {
+              addressLocality: addressMatch[2],
+              postalCode: addressMatch[3],
+            }
+          : {}),
         addressCountry: "BD",
       }
     : undefined;

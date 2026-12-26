@@ -29,11 +29,12 @@ export async function generateMetadata(): Promise<Metadata> {
     description,
     keywords,
     robots: {
-      index: true,
-      follow: true,
-      // Allow large image previews in Google Images / Discover instead of
-      // the default thumbnail size. Pages that set their own robots
-      // (admin, cart, checkout, filtered listings) still override this.
+      // No explicit index/follow: that is the default, and stating it
+      // here emitted a conflicting "index, follow" meta beside the
+      // automatic noindex on 404 pages. Allow large image previews in
+      // Google Images / Discover instead of the default thumbnail size.
+      // Pages that set their own robots (admin, cart, checkout,
+      // filtered listings) still override this.
       googleBot: { "max-image-preview": "large" },
     },
     openGraph: {
