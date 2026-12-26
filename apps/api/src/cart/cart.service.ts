@@ -1945,6 +1945,7 @@ function sameSnapshot(
   right: CartProductSnapshot,
 ): boolean {
   return (
+    left.sku === right.sku &&
     left.slug === right.slug &&
     left.name === right.name &&
     left.color === right.color &&

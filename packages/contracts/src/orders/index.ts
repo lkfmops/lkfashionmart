@@ -285,6 +285,8 @@ export const OrderComboGroupSchema = z.strictObject({
         componentId: z.uuid(),
         selectionIndex: z.number().int().min(0).max(9).optional(),
         variantId: z.uuid(),
+        /** Canonical catalog/analytics id (variant SKU); optional for orders stored before it existed. */
+        sku: z.string().trim().min(1).max(100).optional(),
         productName: z.string().min(1).max(160),
         color: z.string().min(1).max(80),
         sizeLabel: z.string().min(1).max(40),

@@ -101,6 +101,9 @@ describe("catalog and security audit", () => {
   afterEach(async () => {
     if (productIdsToClean.size) {
       await database.db
+        .delete(catalogProductMedia)
+        .where(inArray(catalogProductMedia.productId, [...productIdsToClean]));
+      await database.db
         .delete(catalogProduct)
         .where(inArray(catalogProduct.id, [...productIdsToClean]));
       productIdsToClean.clear();
@@ -519,6 +522,7 @@ describe("catalog and security audit", () => {
         filters: {
           categories: [],
           audiences: [],
+          productTypes: [],
           colors: [],
           sizes: [],
           priceRange: null,
@@ -949,6 +953,7 @@ describe("catalog and security audit", () => {
         filters: {
           categories: [],
           audiences: [],
+          productTypes: [],
           colors: [],
           sizes: [],
           priceRange: null,
@@ -2393,6 +2398,15 @@ describe("catalog and security audit", () => {
         })
         .expect(400);
     } finally {
+      await database.db
+        .delete(catalogProductMedia)
+        .where(
+          inArray(catalogProductMedia.productId, [
+            combo.id,
+            primarySingle.id,
+            componentSingle.id,
+          ]),
+        );
       await database.db
         .delete(catalogProduct)
         .where(eq(catalogProduct.id, combo.id));
