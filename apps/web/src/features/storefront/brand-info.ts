@@ -173,7 +173,7 @@ export function categorySeo(
 ) {
   const price = pricePhrase(summary);
   const sizes = summary?.sizes.length
-    ? ` Sizes: ${summary.sizes.join(", ")}.`
+    ? ` Sizes: ${sortSizes(summary.sizes).join(", ")}.`
     : "";
   return {
     title: `${categoryName}${price ? ` ${price}` : ""} | Buy Online in Bangladesh with Cash on Delivery | ${siteName}`,
@@ -337,7 +337,7 @@ const SIZE_ORDER = [
   "4XL",
 ];
 
-function sortSizes(sizes: string[]): string[] {
+export function sortSizes(sizes: string[]): string[] {
   return [...sizes].sort((a, b) => {
     const rank = (size: string) => {
       const index = SIZE_ORDER.indexOf(size.toLocaleUpperCase("en-US"));
@@ -556,7 +556,9 @@ export function categoryFaqs(
   profile: BrandProfile,
 ): CategoryFaq[] {
   const price = pricePhrase(summary);
-  const sizes = summary?.sizes.length ? summary.sizes.join(", ") : null;
+  const sizes = summary?.sizes.length
+    ? sortSizes(summary.sizes).join(", ")
+    : null;
   const names = summary?.productNames.length
     ? summary.productNames.slice(0, 6).join(", ")
     : null;

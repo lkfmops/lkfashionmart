@@ -666,6 +666,13 @@
       "when": 1798107910233,
       "tag": "0094_storefront_white_background",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1798260274130,
+      "tag": "0095_fix_address_district_and_jacket_alt",
+      "breakpoints": true
     }
   ]
 }

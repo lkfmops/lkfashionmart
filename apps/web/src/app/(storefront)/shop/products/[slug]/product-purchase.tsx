@@ -16,6 +16,7 @@ import {
 import { formatBdtPrice } from "@/lib/currency";
 import { whatsappLink } from "@/lib/whatsapp";
 import { OutOfStockStatus } from "@/features/catalog/out-of-stock-status";
+import { sortSizes } from "@/features/storefront/brand-info";
 
 type ProductVariant = CatalogProductDetail["variants"][number];
 
@@ -488,7 +489,7 @@ function getSizeOptions(
     }
     if (leftOrder !== undefined) return -1;
     if (rightOrder !== undefined) return 1;
-    return left.localeCompare(right);
+    return sortSizes([left, right])[0] === left ? -1 : 1;
   });
 }
 

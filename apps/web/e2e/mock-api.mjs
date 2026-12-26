@@ -1849,8 +1849,10 @@ const server = createServer(async (request, response) => {
       categories: publicCategoryFilters(publishedProducts),
       audiences: publicAudienceFilters(publishedProducts),
       colors: uniqueFilterValues(purchasableVariants.map(({ color }) => color)),
-      sizes: uniqueFilterValues(
-        purchasableVariants.map(({ sizeLabel }) => sizeLabel),
+      sizes: sortSizeValues(
+        uniqueFilterValues(
+          purchasableVariants.map(({ sizeLabel }) => sizeLabel),
+        ),
       ),
       priceRange: getPublishedPriceRange(publishedProducts),
     });
@@ -2772,11 +2774,13 @@ function sendPublishedProductPage(response, source, url) {
                 .map(({ color }) => color),
             ),
           ),
-          sizes: uniqueFilterValues(
-            facetSource.flatMap((product) =>
-              product.variants
-                .filter(({ isActive }) => isActive)
-                .map(({ sizeLabel }) => sizeLabel),
+          sizes: sortSizeValues(
+            uniqueFilterValues(
+              facetSource.flatMap((product) =>
+                product.variants
+                  .filter(({ isActive }) => isActive)
+                  .map(({ sizeLabel }) => sizeLabel),
+              ),
             ),
           ),
           priceRange: getPublishedPriceRange(facetSource),
@@ -2894,6 +2898,33 @@ function uniqueFilterValues(values) {
   return [...unique.values()].sort((left, right) =>
     left.localeCompare(right, "en", { sensitivity: "base" }),
   );
+}
+
+const SIZE_ORDER = [
+  "XXS",
+  "XS",
+  "S",
+  "M",
+  "L",
+  "XL",
+  "XXL",
+  "2XL",
+  "3XL",
+  "4XL",
+];
+
+function sortSizeValues(sizes) {
+  const rank = (size) => {
+    const index = SIZE_ORDER.indexOf(size.toLocaleUpperCase("en-US"));
+    return index === -1 ? SIZE_ORDER.length : index;
+  };
+  return [...sizes].sort((left, right) => {
+    if (rank(left) !== rank(right)) return rank(left) - rank(right);
+    const numeric = (size) => Number.parseFloat(size.replace(/[^\d.]/g, ""));
+    const [a, b] = [numeric(left), numeric(right)];
+    if (!Number.isNaN(a) && !Number.isNaN(b) && a !== b) return a - b;
+    return left.localeCompare(right, "en", { numeric: true });
+  });
 }
 
 function getPublishedPriceRange(products) {

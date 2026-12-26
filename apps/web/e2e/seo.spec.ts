@@ -284,6 +284,8 @@ test("robots.txt disallows transactional routes and lists the sitemap", async ({
     "/cart",
     "/checkout/",
     "/customer/",
+    "/orders/",
+    "/reviews/",
   ]) {
     expect(body).toContain(`Disallow: ${path}`);
   }

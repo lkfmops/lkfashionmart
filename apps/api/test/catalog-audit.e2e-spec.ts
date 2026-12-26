@@ -1395,7 +1395,7 @@ describe("catalog and security audit", () => {
           path: "Clothing / T-shirts",
         }),
       ]),
-      sizes: ["L", "M"],
+      sizes: ["M", "L"],
     });
     expect(
       filterOptions.body.filters.colors.map((color: string) =>

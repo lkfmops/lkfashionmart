@@ -18,6 +18,7 @@ import {
   categorySeo,
   faqJsonLd,
   formatBdt,
+  sortSizes,
   type CategorySummary,
 } from "@/features/storefront/brand-info";
 import { getStorefrontMetadataDefaults } from "@/features/storefront/storefront-metadata";
@@ -180,7 +181,9 @@ export default async function StorefrontCategoryPage({
             {summary?.minPriceBdt
               ? ` from ${formatBdt(summary.minPriceBdt)}`
               : ""}
-            {summary?.sizes.length ? `, sizes ${summary.sizes.join(", ")}` : ""}
+            {summary?.sizes.length
+              ? `, sizes ${sortSizes(summary.sizes).join(", ")}`
+              : ""}
             .{" "}
             {linkedProducts.map((product, index) => (
               <span key={product.id}>
