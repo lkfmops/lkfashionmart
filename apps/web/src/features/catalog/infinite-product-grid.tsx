@@ -189,10 +189,39 @@ export function InfiniteProductGrid({
     [],
   );
 
-  return (
-    <>
-      <ul ref={list} aria-busy={status === "loading"} className={className}>
-        {products.map((product, index) => (
+  const grouped = pathname === "/shop/categories/combo" && !query.audience;
+  const sections = grouped
+    ? (["kids", "men", "women", "unisex"] as const)
+        .map((audience) => ({
+          audience,
+          label:
+            audience === "kids"
+              ? "Kids Combos"
+              : audience === "men"
+                ? "Men Combos"
+                : audience === "women"
+                  ? "Women Combos"
+                  : "Unisex Combos",
+          items: products
+            .map((product, index) => ({ product, index }))
+            .filter(({ product }) => product.audience === audience),
+        }))
+        .filter((section) => section.items.length > 0)
+        .concat(
+          (() => {
+            const items = products
+              .map((product, index) => ({ product, index }))
+              .filter(({ product }) => !product.audience);
+            return items.length
+              ? [{ audience: "unisex" as const, label: "More Combos", items }]
+              : [];
+          })(),
+        )
+    : null;
+  const renderItems = (
+    items: { product: (typeof products)[number]; index: number }[],
+  ) =>
+    items.map(({ product, index }) => (
           <li
             className="min-w-0"
             key={product.id}
@@ -210,7 +239,28 @@ export function InfiniteProductGrid({
           >
             <GridCard product={product} eager={index < ROW_CARDS} />
           </li>
-        ))}
+    ));
+  return (
+    <>
+      {sections ? (
+        <div className="space-y-10">
+          {sections.map((section) => (
+            <section key={section.label} aria-labelledby={`combo-${section.audience}`}>
+              <h2 id={`combo-${section.audience}`} className="text-left text-xl font-semibold tracking-tight">
+                {section.label}{" "}
+                <span className="text-sm font-normal text-muted-foreground">
+                  {section.items.length} products
+                </span>
+              </h2>
+              <ul aria-busy={status === "loading"} className={className}>
+                {renderItems(section.items)}
+              </ul>
+            </section>
+          ))}
+        </div>
+      ) : (
+      <ul ref={list} aria-busy={status === "loading"} className={className}>
+        {renderItems(products.map((product, index) => ({ product, index })))}
         {status === "loading" &&
           Array.from({ length: ROW_CARDS }, (_, index) => (
             <li aria-hidden="true" className="min-w-0" key={index}>
@@ -218,6 +268,7 @@ export function InfiniteProductGrid({
             </li>
           ))}
       </ul>
+      )}
       <p
         role="status"
         className={
