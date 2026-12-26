@@ -215,6 +215,7 @@ describe("summarizeCatalogCombo", () => {
       selectionMode: "fixed_combo",
       itemCount: 3,
       colors: ["Navy", "Black"],
+      categories: [],
     });
     expect(CatalogComboSummarySchema.parse(summary)).toEqual(summary);
   });
@@ -241,6 +242,7 @@ describe("summarizeCatalogCombo", () => {
       selectionMode: "mix_colors_one_size",
       itemCount: 2,
       colors: ["White", "Maroon"],
+      categories: [],
     });
   });
 });
