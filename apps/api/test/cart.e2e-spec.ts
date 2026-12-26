@@ -224,7 +224,8 @@ describe("storefront cart", () => {
         name: "Cart E2E product",
       },
     });
-    expect(created.cart.body.lines[0].product).not.toHaveProperty("sku");
+    // SKU is the canonical catalog/analytics id, exposed on purpose.
+    expect(created.cart.body.lines[0].product.sku).toBe(variants[0]!.sku);
     const setCookie = created.cart.headers["set-cookie"]?.[0] as string;
     expect(setCookie).toContain("HttpOnly");
     expect(setCookie).toContain("SameSite=Lax");
@@ -459,12 +460,16 @@ describe("storefront cart", () => {
           unitPriceBdt: 250,
           compareAtPriceBdt: 350,
         });
+        // Tampered snapshot fields are stripped; sku is the real variant
+        // SKU (canonical catalog id), never the stored legacy value.
+        expect(body.lines[0].product.sku).toBe(variants[0]!.sku);
         expect(Object.keys(body.lines[0].product).sort()).toEqual([
           "color",
           "compareAtPriceBdt",
           "currency",
           "name",
           "sizeLabel",
+          "sku",
           "slug",
           "unitPriceBdt",
         ]);
