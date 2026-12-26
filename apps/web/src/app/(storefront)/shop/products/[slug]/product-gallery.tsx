@@ -47,6 +47,16 @@ export function ProductGallery({
     setFailedSources((current) =>
       current.has(src) ? current : new Set(current).add(src),
     );
+  // Detail derivatives can take seconds on first generation; the small
+  // card derivative (already used in grids) paints instantly underneath
+  // so the tile never flashes blank or "Image unavailable" while loading.
+  const [loadedSources, setLoadedSources] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const markLoaded = (src: string) =>
+    setLoadedSources((current) =>
+      current.has(src) ? current : new Set(current).add(src),
+    );
   const matchingVariantIds = useMemo(
     () =>
       new Set(
@@ -151,17 +161,34 @@ export function ProductGallery({
             {failedSources.has(image.detail.src) ? (
               <ImageUnavailable altText={image.altText} />
             ) : (
-              <Image
-                alt={image.altText}
-                className="object-contain transition-transform duration-300 group-hover:scale-[1.02]"
-                fetchPriority={index === 0 ? "high" : "auto"}
-                fill
-                loading={index === 0 ? "eager" : "lazy"}
-                onError={() => markFailed(image.detail.src)}
-                sizes="(min-width: 1024px) 35vw, 100vw"
-                src={image.detail.src}
-                unoptimized
-              />
+              <>
+                <Image
+                  alt=""
+                  aria-hidden="true"
+                  className="object-contain"
+                  fill
+                  loading={index === 0 ? "eager" : "lazy"}
+                  sizes="(min-width: 1024px) 35vw, 100vw"
+                  src={image.card.src}
+                  unoptimized
+                />
+                <Image
+                  alt={image.altText}
+                  className={`object-contain transition duration-300 group-hover:scale-[1.02] ${
+                    loadedSources.has(image.detail.src)
+                      ? "opacity-100"
+                      : "opacity-0"
+                  }`}
+                  fetchPriority={index === 0 ? "high" : "auto"}
+                  fill
+                  loading={index === 0 ? "eager" : "lazy"}
+                  onError={() => markFailed(image.detail.src)}
+                  onLoad={() => markLoaded(image.detail.src)}
+                  sizes="(min-width: 1024px) 35vw, 100vw"
+                  src={image.detail.src}
+                  unoptimized
+                />
+              </>
             )}
             <span className="absolute bottom-3 left-3 grid size-8 place-items-center rounded-full bg-background/85 text-foreground/70 shadow-sm">
               <ZoomIn aria-hidden="true" className="size-4" />
@@ -234,19 +261,38 @@ export function ProductGallery({
                   {failedSources.has(image.detail.src) ? (
                     <ImageUnavailable altText={image.altText} />
                   ) : (
-                    <Image
-                      alt={image.altText}
-                      className="object-contain"
-                      fetchPriority={
-                        index === selectedImageIndex ? "high" : "auto"
-                      }
-                      fill
-                      loading={index === selectedImageIndex ? "eager" : "lazy"}
-                      onError={() => markFailed(image.detail.src)}
-                      sizes="(min-width: 1024px) 60vw, 100vw"
-                      src={image.detail.src}
-                      unoptimized
-                    />
+                    <>
+                      <Image
+                        alt=""
+                        aria-hidden="true"
+                        className="object-contain"
+                        fill
+                        loading={index === 0 ? "eager" : "lazy"}
+                        sizes="100vw"
+                        src={image.card.src}
+                        unoptimized
+                      />
+                      <Image
+                        alt={image.altText}
+                        className={`object-contain transition-opacity duration-300 ${
+                          loadedSources.has(image.detail.src)
+                            ? "opacity-100"
+                            : "opacity-0"
+                        }`}
+                        fetchPriority={
+                          index === selectedImageIndex ? "high" : "auto"
+                        }
+                        fill
+                        loading={
+                          index === selectedImageIndex ? "eager" : "lazy"
+                        }
+                        onError={() => markFailed(image.detail.src)}
+                        onLoad={() => markLoaded(image.detail.src)}
+                        sizes="100vw"
+                        src={image.detail.src}
+                        unoptimized
+                      />
+                    </>
                   )}
                 </AspectRatio>
               </CarouselItem>
