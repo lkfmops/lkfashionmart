@@ -84,7 +84,20 @@ type CartStoredComboLine = z.infer<typeof CartStoredComboLineSchema>;
 type CartStoredState = z.infer<typeof CartStoredStateSchema>;
 type CartAvailabilityVariant = Pick<CatalogCartVariant, "variantId"> &
   Partial<Pick<CatalogCartVariant, "inStock" | "availableQuantity">> &
-  Partial<Pick<CatalogCartVariant, "image">>;
+  Partial<Pick<CatalogCartVariant, "image">> &
+  Partial<
+    Pick<
+      CatalogCartVariant,
+      | "sku"
+      | "slug"
+      | "name"
+      | "color"
+      | "sizeLabel"
+      | "unitPriceBdt"
+      | "compareAtPriceBdt"
+      | "currency"
+    >
+  >;
 type CustomerCartHeader = Pick<
   typeof customerCart.$inferSelect,
   "id" | "currency" | "schemaVersion" | "revision"
@@ -1600,6 +1613,25 @@ export class CartService {
         );
         return {
           ...line,
+          // Display fields always come from the current catalog variant,
+          // never a stored legacy/tampered snapshot (e.g. an old SKU).
+          product: variant
+            ? {
+                ...line.product,
+                ...(variant.sku ? { sku: variant.sku } : {}),
+                ...(variant.slug ? { slug: variant.slug } : {}),
+                ...(variant.name ? { name: variant.name } : {}),
+                ...(variant.color ? { color: variant.color } : {}),
+                ...(variant.sizeLabel ? { sizeLabel: variant.sizeLabel } : {}),
+                ...(variant.unitPriceBdt !== undefined
+                  ? { unitPriceBdt: variant.unitPriceBdt }
+                  : {}),
+                ...(variant.compareAtPriceBdt !== undefined
+                  ? { compareAtPriceBdt: variant.compareAtPriceBdt }
+                  : {}),
+                ...(variant.currency ? { currency: variant.currency } : {}),
+              }
+            : line.product,
           maxQuantity,
           ...(variant?.image ? { image: variant.image } : {}),
           availability: !variant
