@@ -141,6 +141,7 @@ export class CatalogService {
         color: catalogProductVariant.color,
         sizeLabel: catalogProductVariant.sizeLabel,
         inStock: sql<boolean>`coalesce(${inventoryStockBalance.quantityOnHand}, 0) > coalesce(${inventoryStockBalance.quantityReserved}, 0)`,
+        availableQuantity: sql<number>`greatest(coalesce(${inventoryStockBalance.quantityOnHand}, 0) - coalesce(${inventoryStockBalance.quantityReserved}, 0), 0)::int`,
         unitPriceBdt: catalogProductVariant.priceBdt,
         compareAtPriceBdt: catalogProductVariant.compareAtPriceBdt,
       })
@@ -182,6 +183,7 @@ export class CatalogService {
           color: row.color,
           sizeLabel: row.sizeLabel,
           inStock: row.inStock,
+          availableQuantity: row.availableQuantity,
           unitPriceBdt: safeAmountBdt(row.unitPriceBdt),
           compareAtPriceBdt:
             row.compareAtPriceBdt === null
@@ -2190,6 +2192,7 @@ async function loadPublishedProductDetail(
         .select({
           variantId: inventoryStockBalance.variantId,
           inStock: sql<boolean>`${inventoryStockBalance.quantityOnHand} > ${inventoryStockBalance.quantityReserved}`,
+          availableQuantity: sql<number>`greatest(${inventoryStockBalance.quantityOnHand} - ${inventoryStockBalance.quantityReserved}, 0)::int`,
         })
         .from(inventoryStockBalance)
         .where(
@@ -2201,6 +2204,12 @@ async function loadPublishedProductDetail(
     : [];
   const inStockByVariant = new Map(
     stockRows.map(({ variantId, inStock }) => [variantId, inStock] as const),
+  );
+  const availableByVariant = new Map(
+    stockRows.map(
+      ({ variantId, availableQuantity }) =>
+        [variantId, availableQuantity] as const,
+    ),
   );
   const variants = detail.variants.map(
     ({ id, sku, color, sizeLabel, price, compareAtPrice }) => {
@@ -2215,6 +2224,7 @@ async function loadPublishedProductDetail(
         price,
         compareAtPrice,
         inStock: inStockByVariant.get(id) ?? false,
+        availableQuantity: availableByVariant.get(id) ?? 0,
       };
     },
   );
