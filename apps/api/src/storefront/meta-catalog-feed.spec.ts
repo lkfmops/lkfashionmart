@@ -61,7 +61,7 @@ function rows(csv: string): string[] {
 }
 
 describe("buildMetaCatalogCsv", () => {
-  it("writes one row per variant keyed by the variant id", () => {
+  it("writes one row per variant keyed by the variant SKU", () => {
     const csv = buildMetaCatalogCsv(
       [
         product({
@@ -135,8 +135,8 @@ describe("buildMetaCatalogCsv", () => {
 
     expect(rows(csv)).toEqual([
       "id,item_group_id,title,description,availability,condition,price,sale_price,link,image_link,brand,color,size,mpn,additional_image_link,gender,age_group,product_type,material",
-      `"${saleVariantId}","${productId}","Shirt, ""Classic"" - White / Free","Soft linen.","in stock","new","1500.00 BDT","1200.00 BDT","${origin}/shop/products/linen-shirt?color=White&size=Free+Size","${origin}/api/v1/catalog/media/00000000-0000-4000-8000-000000000402/detail/${"a".repeat(64)}.jpg","LK Fashion Mart","White","Free","SH-W-M","${origin}/api/v1/catalog/media/00000000-0000-4000-8000-000000000401/detail/${"a".repeat(64)}.jpg","male","adult","Shirts","100% linen"`,
-      `"${soldOutVariantId}","${productId}","Shirt, ""Classic"" - Navy Blue / L","Soft linen.","out of stock","new","1200.00 BDT","","${origin}/shop/products/linen-shirt?color=Navy+Blue&size=L","${origin}/api/v1/catalog/media/00000000-0000-4000-8000-000000000401/detail/${"a".repeat(64)}.jpg","LK Fashion Mart","Navy Blue","L","SH-B-L","","male","adult","Shirts","100% linen"`,
+      `"SH-W-M","${productId}","Shirt, ""Classic"" - White / Free","Soft linen.","in stock","new","1500.00 BDT","1200.00 BDT","${origin}/shop/products/linen-shirt?color=White&size=Free+Size","${origin}/api/v1/catalog/media/00000000-0000-4000-8000-000000000402/detail/${"a".repeat(64)}.jpg","LK Fashion Mart","White","Free","SH-W-M","${origin}/api/v1/catalog/media/00000000-0000-4000-8000-000000000401/detail/${"a".repeat(64)}.jpg","male","adult","Shirts","100% linen"`,
+      `"SH-B-L","${productId}","Shirt, ""Classic"" - Navy Blue / L","Soft linen.","out of stock","new","1200.00 BDT","","${origin}/shop/products/linen-shirt?color=Navy+Blue&size=L","${origin}/api/v1/catalog/media/00000000-0000-4000-8000-000000000401/detail/${"a".repeat(64)}.jpg","LK Fashion Mart","Navy Blue","L","SH-B-L","","male","adult","Shirts","100% linen"`,
     ]);
   });
 

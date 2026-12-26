@@ -127,6 +127,12 @@ export const CatalogPublishedProductListItemSchema =
     /** Lowest active variant price that matched the selected storefront filters. */
     matchedVariantPrice: CatalogPriceSchema.nullable(),
     matchedVariantCompareAtPrice: CatalogPriceSchema.nullable(),
+    /**
+     * SKU of the variant matchedVariantPrice came from: the canonical
+     * catalog/analytics id for list/select events. Null for combos (their
+     * catalog id is the product id) and when no variant matched.
+     */
+    matchedVariantSku: z.string().min(1).max(100).nullable().optional(),
     /** Set for combos: item count, how items are chosen, and colors. */
     comboSummary: CatalogComboSummarySchema.nullable().default(null),
   });

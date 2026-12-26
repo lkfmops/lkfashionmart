@@ -71,7 +71,9 @@ const checkoutPurchaseSnapshotSchema = z.object({
   items: z
     .array(
       z.object({
-        item_id: z.string().min(1),
+        // Canonical catalog id (variant SKU; combo product id). Optional
+        // only for snapshots stored before SKU was carried on quote lines.
+        item_id: z.string().min(1).optional(),
         item_name: z.string().min(1),
         item_variant: z.string().optional(),
         price: z.number().int().nonnegative(),
@@ -462,7 +464,9 @@ function SinglePageCheckout({
         {ready && (cart.lines.length > 0 || cart.combos.length > 0) && (
           <div className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,0.8fr)] lg:gap-12">
             <div className="grid content-start gap-10">
+              {/* Clarity masking: name/phone/address must never be recorded. */}
               <form
+                data-clarity-mask="true"
                 aria-labelledby="checkout-contact-heading"
                 className="grid content-start gap-5"
                 id="checkout-address-form"
@@ -550,6 +554,7 @@ function SinglePageCheckout({
               {/* The location picker is its own form, so the address field
                   joins the checkout form through its form attribute. */}
               <section
+                data-clarity-mask="true"
                 aria-labelledby="checkout-delivery-heading"
                 className="grid content-start gap-5"
               >
@@ -1015,7 +1020,7 @@ function createCheckoutPurchaseSnapshot(
         .filter((line) => line.comboGroupId === null)
         .map((line) =>
           variantEcommerceItem({
-            variantId: line.variantId,
+            sku: line.sku,
             itemName: line.productName,
             color: line.color,
             sizeLabel: line.sizeLabel,

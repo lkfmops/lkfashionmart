@@ -310,6 +310,7 @@ export class QuoteService {
       );
       return {
         variantId: variant.variantId,
+        sku: variant.sku,
         comboGroupId: null,
         productName: variant.name,
         color: variant.color,
@@ -365,6 +366,7 @@ export class QuoteService {
           componentId: component.id,
           selectionIndex: selection.selectionIndex,
           variantId: selection.variantId,
+          sku: catalogVariant.sku,
           productName: catalogVariant.name,
           color: catalogVariant.color,
           sizeLabel: catalogVariant.sizeLabel,
@@ -395,6 +397,7 @@ export class QuoteService {
         const allocation = unitPrices[index]!;
         comboComponentLines.push({
           variantId: selected.variantId,
+          sku: selected.sku,
           selectionIndex: selected.selectionIndex,
           comboGroupId: groupId,
           productName: selected.productName,

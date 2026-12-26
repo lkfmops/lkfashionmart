@@ -2741,6 +2741,9 @@ function sendPublishedProductPage(response, source, url) {
         priceVaries: combo ? false : new Set(matchedPrices).size > 1,
         matchedVariantPrice:
           matchedPrice === null ? null : { amountBdt: matchedPrice },
+        matchedVariantSku: combo
+          ? null
+          : (lowestVariants.map(({ sku }) => sku).sort()[0] ?? null),
         matchedVariantCompareAtPrice:
           matchedRegularPrice === null ||
           matchedPrice === null ||

@@ -13,6 +13,12 @@ export const CartVariantIdSchema = z.uuid();
 const CartRevisionSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 
 export const CartProductSnapshotSchema = z.strictObject({
+  /**
+   * Canonical catalog/analytics id: the variant SKU (unique, non-empty in
+   * the DB). Optional only so carts stored before this field existed still
+   * parse; the API always sets it on a fresh snapshot.
+   */
+  sku: z.string().trim().min(1).max(100).optional(),
   slug: z.string().min(1).max(120),
   name: z.string().min(1).max(160),
   color: z.string().min(1).max(80),

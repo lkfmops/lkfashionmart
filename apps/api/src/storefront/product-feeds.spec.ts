@@ -73,6 +73,8 @@ describe("mapProductFeed", () => {
     const { items, excluded } = mapProductFeed([product({})], options);
     expect(excluded).toEqual([]);
     expect(items[0]).toMatchObject({
+      // Canonical id is the SKU, matching item_id/content_ids and PDP sku.
+      id: "KID-PB-45",
       title: "Pink Bow Baby Girls Set - Pink / 4-5 Years",
       mpn: "KID-PB-45",
       gtin: null,
@@ -168,7 +170,7 @@ describe("buildGoogleProductFeedXml", () => {
     expect(xml).toContain(
       '<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">',
     );
-    expect(xml).toContain(`<g:id>${variantId}</g:id>`);
+    expect(xml).toContain("<g:id>KID-PB-45</g:id>");
     expect(xml).toContain("<g:mpn>KID-PB-45</g:mpn>");
     expect(xml).toContain("<g:identifier_exists>no</g:identifier_exists>");
     expect(xml).not.toContain("<g:gtin>");
@@ -224,14 +226,14 @@ describe("buildGoogleProductFeedXml", () => {
 });
 
 describe("buildTikTokCatalogCsv", () => {
-  it("uses sku_id for the variant id and carries the SKU as mpn", () => {
+  it("uses the SKU as sku_id and carries it as mpn", () => {
     const rows = buildTikTokCatalogCsv([product({})], options)
       .trimEnd()
       .split("\n");
     expect(rows[0]).toBe(
       "sku_id,item_group_id,title,description,availability,condition,price,sale_price,link,image_link,additional_image_link,brand,color,size,mpn,gender,age_group,product_type,material",
     );
-    expect(rows[1]).toContain(`"${variantId}","${productId}"`);
+    expect(rows[1]).toContain(`"KID-PB-45","${productId}"`);
     expect(rows[1]).toContain('"in stock"');
     expect(rows[1]).toContain('"KID-PB-45","female","kids","Kids",""');
     expect(rows[1]).not.toContain("identifier_exists");
