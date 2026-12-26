@@ -37,10 +37,34 @@ install -d -m 0750 "$ETC_DIR" "$ETC_DIR/pki" "$ETC_DIR/secrets"
 install -d -m 0755 "$SITE_DIR"
 install -d -m 0700 "$SITE_DIR/backups"
 
+# Monitoring/offsite configuration template. Values (alert webhook, offsite
+# rclone target) are filled in by the owner on the server only; this script
+# never overwrites an existing file and no secret is stored in the repo.
+if [[ ! -f "$ETC_DIR/monitoring.env" ]]; then
+  cat > "$ETC_DIR/monitoring.env" <<'ENV'
+# LKFM backup/monitoring configuration (root-only). Uncomment and fill in:
+# BACKUP_OFFSITE_RCLONE_REMOTE=remote:bucket/lkfashionmart-backups
+# BACKUP_OFFSITE_REQUIRED=1
+# BACKUP_MAX_AGE_HOURS=8
+# ALERT_WEBHOOK_URL=https://hooks.slack.com/services/REPLACE/ME
+# HEALTH_CHECK_BASE_URL=https://lkfashionmart.com
+ENV
+  chmod 0600 "$ETC_DIR/monitoring.env"
+fi
+
 cat > /etc/cron.d/lkfashionmart-backup <<CRON
 # Database backup every 6 hours; the script keeps 14 days.
-17 */6 * * * root /bin/bash $OPS/backup.sh 2>&1 | logger -t lkfashionmart-backup
+17 */6 * * * root SITE_DIR=$SITE_DIR MONITORING_ENV_FILE=$ETC_DIR/monitoring.env /bin/bash $OPS/backup.sh 2>&1 | logger -t lkfashionmart-backup
 CRON
 chmod 0644 /etc/cron.d/lkfashionmart-backup
 
-echo "Host prepared: deploy user $DEPLOY_USER, $ENTRY, backups scheduled."
+cat > /etc/cron.d/lkfashionmart-monitoring <<CRON
+# Uptime health check every 5 minutes; backup freshness hourly (backups run
+# at :17 every 6 hours, so :37 leaves them time to finish). Failures alert
+# via ALERT_WEBHOOK_URL in monitoring.env when configured.
+*/5 * * * * root SITE_DIR=$SITE_DIR MONITORING_ENV_FILE=$ETC_DIR/monitoring.env /bin/bash $OPS/health-check.sh 2>&1 | logger -t lkfashionmart-health
+37 * * * * root SITE_DIR=$SITE_DIR MONITORING_ENV_FILE=$ETC_DIR/monitoring.env /bin/bash $OPS/backup-freshness.sh 2>&1 | logger -t lkfashionmart-backup-freshness
+CRON
+chmod 0644 /etc/cron.d/lkfashionmart-monitoring
+
+echo "Host prepared: deploy user $DEPLOY_USER, $ENTRY, backups and monitoring scheduled."
