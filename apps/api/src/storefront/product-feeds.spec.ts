@@ -69,15 +69,16 @@ function product(
 }
 
 describe("mapProductFeed", () => {
-  it("maps kids audience to age_group kids with no claimed gender", () => {
+  it("maps baby girls kids products to female / age_group kids", () => {
     const { items, excluded } = mapProductFeed([product({})], options);
     expect(excluded).toEqual([]);
     expect(items[0]).toMatchObject({
       title: "Pink Bow Baby Girls Set - Pink / 4-5 Years",
       mpn: "KID-PB-45",
       gtin: null,
-      gender: "",
+      gender: "female",
       ageGroup: "kids",
+      googleProductCategory: "1604",
       productType: "Kids",
       material: "",
     });
@@ -132,12 +133,15 @@ describe("buildGoogleProductFeedXml", () => {
     expect(xml).toContain("<g:availability>in_stock</g:availability>");
     expect(xml).toContain("<g:price>500.00 BDT</g:price>");
     expect(xml).toContain("<g:age_group>kids</g:age_group>");
-    expect(xml).not.toContain("<g:gender>");
+    expect(xml).toContain("<g:gender>female</g:gender>");
+    expect(xml).toContain(
+      "<g:google_product_category>1604</g:google_product_category>",
+    );
     expect(xml).toContain("<g:product_type>Kids</g:product_type>");
     expect(xml.match(/<g:additional_image_link>/g)).toHaveLength(1);
   });
 
-  it("emits Bangladesh shipping from the admin tariff, skipping unconfirmed zones", () => {
+  it("emits every tariff zone fee, transit only where confirmed", () => {
     const xml = buildGoogleProductFeedXml([product({})], {
       ...options,
       shipping: {
@@ -156,7 +160,7 @@ describe("buildGoogleProductFeedXml", () => {
         ],
       },
     });
-    expect(xml.match(/<g:shipping>/g)).toHaveLength(2);
+    expect(xml.match(/<g:shipping>/g)).toHaveLength(3);
     expect(xml).toContain("<g:country>BD</g:country>");
     expect(xml).toContain("<g:service>Inside Dhaka</g:service>");
     expect(xml).toContain("<g:price>80.00 BDT</g:price>");
@@ -164,7 +168,8 @@ describe("buildGoogleProductFeedXml", () => {
     expect(xml).toContain("<g:max_transit_time>2</g:max_transit_time>");
     expect(xml).toContain("<g:service>Outside Dhaka</g:service>");
     expect(xml).toContain("<g:price>120.00 BDT</g:price>");
-    expect(xml).not.toContain("Suburban");
+    expect(xml).toContain("<g:service>Suburban</g:service>");
+    expect(xml).toContain("<g:price>100.00 BDT</g:price>");
   });
 
   it("escapes XML in titles", () => {
@@ -186,7 +191,7 @@ describe("buildTikTokCatalogCsv", () => {
     );
     expect(rows[1]).toContain(`"${variantId}","${productId}"`);
     expect(rows[1]).toContain('"in stock"');
-    expect(rows[1]).toContain('"KID-PB-45","","kids","Kids",""');
+    expect(rows[1]).toContain('"KID-PB-45","female","kids","Kids",""');
     expect(rows[1]).not.toContain("identifier_exists");
   });
 });

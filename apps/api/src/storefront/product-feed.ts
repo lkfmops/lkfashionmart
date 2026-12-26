@@ -39,6 +39,12 @@ export interface ProductFeedItem {
   ageGroup: "adult" | "kids" | "";
   /** Merchant taxonomy: the catalog category name, when categorized. */
   productType: string;
+  /**
+   * Google taxonomy id mapped from the catalog category slug (see
+   * googleProductCategory); empty when the category is unmapped, so
+   * Google auto-classifies instead of receiving a guessed node.
+   */
+  googleProductCategory: string;
   /** Fabric composition as entered in admin; empty when not recorded. */
   material: string;
 }
@@ -92,8 +98,9 @@ function toItems(
     condition: "new" as const,
     brand,
     gtin: null,
-    ...audienceFields(product.audience),
+    ...audienceFields(product),
     productType: product.category?.name ?? "",
+    googleProductCategory: googleProductCategory(product),
     material: collapseWhitespace(product.fabricComposition ?? ""),
   };
   const images = product.images.filter(
@@ -148,7 +155,9 @@ function toItems(
         {
           ...shared,
           id: product.id,
-          itemGroupId: "",
+          // Combos are single purchasable items; grouping them under
+          // their own id keeps item_group_id present for every row.
+          itemGroupId: product.id,
           title: product.name,
           inStock: product.inStock,
           ...prices(product.combo.price, product.compareAtPrice),
@@ -205,26 +214,61 @@ function toItems(
 }
 
 /**
- * Audience is the only gender/age signal stored. Kids products carry no
- * gender (a baby-girls set and a boys set are both just "kids" here), so
- * gender stays empty rather than claiming unisex; age_group still says kids.
+ * Audience is the stored gender/age signal. Kids products are all
+ * "kids" audience, so the girls/boys distinction comes from the
+ * product's own name as entered in admin ("Baby Girls Set" -> female);
+ * a kids product naming neither is unisex rather than genderless, which
+ * apparel channels reject.
  */
-function audienceFields(audience: CatalogProductDetail["audience"]): {
+function audienceFields(product: CatalogProductDetail): {
   gender: ProductFeedItem["gender"];
   ageGroup: ProductFeedItem["ageGroup"];
 } {
-  switch (audience) {
+  switch (product.audience) {
     case "men":
       return { gender: "male", ageGroup: "adult" };
     case "women":
       return { gender: "female", ageGroup: "adult" };
     case "unisex":
       return { gender: "unisex", ageGroup: "adult" };
-    case "kids":
-      return { gender: "", ageGroup: "kids" };
+    case "kids": {
+      let gender: ProductFeedItem["gender"] = "unisex";
+      if (/\bgirls?\b/i.test(product.name)) gender = "female";
+      else if (/\bboys?\b/i.test(product.name)) gender = "male";
+      return { gender, ageGroup: "kids" };
+    }
     case null:
       return { gender: "", ageGroup: "" };
   }
+}
+
+/**
+ * Google product taxonomy ids (taxonomy-with-ids.en-US) keyed by the
+ * catalog category slug from admin data — never by product slug. A new
+ * category stays unmapped (empty) until its node is verified here.
+ * Combos span garment types, so they take the Clothing parent unless
+ * they are kids sets.
+ */
+const GOOGLE_CATEGORY_BY_SLUG: Record<string, string> = {
+  // Apparel & Accessories > Clothing > Shirts & Tops
+  "t-shirt": "212",
+  sweatshirt: "212",
+  // Apparel & Accessories > Clothing > Outerwear > Coats & Jackets
+  jacket: "5598",
+  "full-zipper-jacket": "5598",
+  "plain-velvet-jacket": "5598",
+  // Apparel & Accessories > Clothing > Pants
+  trousers: "204",
+  pants: "204",
+  "ramie-cotton": "204",
+  // Apparel & Accessories > Clothing
+  kids: "1604",
+  combo: "1604",
+};
+
+function googleProductCategory(product: CatalogProductDetail): string {
+  const slug = product.category?.slug;
+  return slug ? (GOOGLE_CATEGORY_BY_SLUG[slug] ?? "") : "";
 }
 
 /** Channels want the full price in `price` and a strictly lower sale price. */

@@ -140,7 +140,7 @@ describe("buildMetaCatalogCsv", () => {
     ]);
   });
 
-  it("writes a combo as one ungrouped item keyed by the product id", () => {
+  it("writes a combo as one item grouped under its product id", () => {
     const csv = buildMetaCatalogCsv(
       [
         product({
@@ -159,7 +159,7 @@ describe("buildMetaCatalogCsv", () => {
     );
 
     expect(rows(csv)[1]).toBe(
-      `"${comboId}","","Shirt Pair","Soft linen.","out of stock","new","2400.00 BDT","2000.00 BDT","${origin}/shop/products/shirt-pair","${origin}/api/v1/catalog/media/00000000-0000-4000-8000-000000000403/detail/${"a".repeat(64)}.jpg","LK Fashion Mart","","","","","","","",""`,
+      `"${comboId}","${comboId}","Shirt Pair","Soft linen.","out of stock","new","2400.00 BDT","2000.00 BDT","${origin}/shop/products/shirt-pair","${origin}/api/v1/catalog/media/00000000-0000-4000-8000-000000000403/detail/${"a".repeat(64)}.jpg","LK Fashion Mart","","","","","","","",""`,
     );
   });
 

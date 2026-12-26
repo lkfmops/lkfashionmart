@@ -73,6 +73,7 @@ function serializeItem(
     ["g:gender", item.gender],
     ["g:age_group", item.ageGroup],
     ["g:product_type", item.productType],
+    ["g:google_product_category", item.googleProductCategory],
     ["g:material", item.material],
   ];
   const body = [
@@ -92,25 +93,28 @@ const ZONE_SERVICE: Record<string, string> = {
 
 /**
  * Bangladesh shipping from the active admin tariff — the same source as
- * checkout quotes, /delivery and product schema. Zones without a confirmed
- * estimate are omitted rather than stated with invented times. This makes
- * the feed a Bangladesh (BD/BDT) primary feed; target country/feed label
- * are set on the Merchant Center data source itself.
+ * checkout quotes, /delivery and product schema. Every tariff zone is
+ * emitted with its fee; transit times are included only where admin has
+ * a confirmed estimate, never invented for zones without one (suburban).
+ * This makes the feed a Bangladesh (BD/BDT) primary feed; target
+ * country/feed label are set on the Merchant Center data source itself.
  */
 function shippingElements(shipping?: PublicDeliveryTariff): string[] {
-  return (shipping?.zones ?? [])
-    .filter((zone) => zone.estimate !== null)
-    .map((zone) =>
-      [
-        "  <g:shipping>",
-        `    ${element("g:country", "BD")}`,
-        `    ${element("g:service", ZONE_SERVICE[zone.zone] ?? zone.zone)}`,
-        `    ${element("g:price", `${zone.feeBdt.toFixed(2)} BDT`)}`,
-        `    ${element("g:min_transit_time", String(zone.estimate!.minDays))}`,
-        `    ${element("g:max_transit_time", String(zone.estimate!.maxDays))}`,
-        "  </g:shipping>",
-      ].join("\n"),
-    );
+  return (shipping?.zones ?? []).map((zone) =>
+    [
+      "  <g:shipping>",
+      `    ${element("g:country", "BD")}`,
+      `    ${element("g:service", ZONE_SERVICE[zone.zone] ?? zone.zone)}`,
+      `    ${element("g:price", `${zone.feeBdt.toFixed(2)} BDT`)}`,
+      ...(zone.estimate
+        ? [
+            `    ${element("g:min_transit_time", String(zone.estimate.minDays))}`,
+            `    ${element("g:max_transit_time", String(zone.estimate.maxDays))}`,
+          ]
+        : []),
+      "  </g:shipping>",
+    ].join("\n"),
+  );
 }
 
 function element(name: string, value: string): string {
