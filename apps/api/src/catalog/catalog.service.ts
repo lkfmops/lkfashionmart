@@ -57,7 +57,6 @@ import {
   type CatalogProductUpdateInput,
 } from "@lkfashionmart/contracts/product-details";
 import {
-  alias,
   and,
   asc,
   desc,
@@ -75,6 +74,7 @@ import {
   type SQL,
   type SQLWrapper,
 } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { AuditService } from "../platform/audit/audit.service.js";
 import type { AuditTransaction } from "../platform/audit/audit.types.js";
