@@ -498,11 +498,48 @@ export class CatalogService {
       categoryReferences,
       lowestVariantPricing,
     );
+    const componentProductIds = [
+      ...new Set(
+        [...comboMap.values()].flatMap((combo) =>
+          combo.components.map(({ productId }) => productId),
+        ),
+      ),
+    ];
+    const componentRows = componentProductIds.length
+      ? await this.database.db
+          .select({
+            id: catalogProduct.id,
+            categoryId: catalogProduct.categoryId,
+          })
+          .from(catalogProduct)
+          .where(inArray(catalogProduct.id, componentProductIds))
+      : [];
+    const componentCategoryReferences = await loadCategoryReferences(
+      this.database.db,
+      componentRows.map(({ categoryId }) => categoryId),
+    );
+    const categoryByComponentProduct = new Map(
+      componentRows.flatMap(({ id, categoryId }) => {
+        const category = categoryId
+          ? componentCategoryReferences.get(categoryId)
+          : undefined;
+        return category ? [[id, category] as const] : [];
+      }),
+    );
     const comboSummaries = new Map(
-      [...comboMap].map(([productId, combo]) => [
-        productId,
-        summarizeCatalogCombo(combo),
-      ]),
+      [...comboMap].map(([productId, combo]) => {
+        const categories = [
+          ...new Map(
+            combo.components.flatMap(({ productId: componentId }) => {
+              const category = categoryByComponentProduct.get(componentId);
+              return category && category.slug !== "combo"
+                ? [[category.slug, { name: category.name, slug: category.slug }] as const]
+                : [];
+            }),
+          ).values(),
+        ];
+        return [productId, summarizeCatalogCombo(combo, categories)];
+      }),
     );
     return {
       ...page,
