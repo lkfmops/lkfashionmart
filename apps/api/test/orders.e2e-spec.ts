@@ -2634,7 +2634,9 @@ describe("COD Orders and checkout", () => {
   });
 
   it("lists abandoned checkouts by most recent customer activity first", async () => {
-    const variantId = await createVariant();
+    // Stock for the three guest carts below: cart lines are capped by
+    // available stock, so a zero-stock fixture cannot be added.
+    const variantId = await createVariant(3);
     const draftIds: string[] = [];
     for (let index = 0; index < 3; index += 1) {
       const cart = await newGuestCart([variantId]);

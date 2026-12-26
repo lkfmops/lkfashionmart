@@ -513,6 +513,12 @@ export class CartService {
     const variant = await this.catalog.findPurchasableVariants([variantId]);
     const resolved = variant.find((item) => item.variantId === variantId);
     if (!resolved) throw new NotFoundException("Product variant not found.");
+    if (input.quantity > resolved.availableQuantity) {
+      throw new ConflictException(
+        "Only " + resolved.availableQuantity + " of this item are available.",
+        { errorCode: "INSUFFICIENT_STOCK" },
+      );
+    }
     const line: CartStoredLine = {
       variantId,
       quantity: input.quantity,
