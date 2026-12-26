@@ -16,7 +16,7 @@ export function RelatedProductsCarousel({
   return (
     <Carousel
       aria-labelledby="related-products-heading"
-      className="relative"
+      className="relative min-w-0 overflow-hidden"
       opts={{ align: "start" }}
     >
       <div className="mb-5 flex items-center justify-between gap-4 sm:mb-6">
@@ -38,7 +38,7 @@ export function RelatedProductsCarousel({
         </div>
       </div>
 
-      <CarouselContent className="-ml-3">{children}</CarouselContent>
+      <CarouselContent className="-ml-2">{children}</CarouselContent>
     </Carousel>
   );
 }

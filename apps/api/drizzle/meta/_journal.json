@@ -673,6 +673,13 @@
       "when": 1798260274130,
       "tag": "0095_fix_address_district_and_jacket_alt",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1798263874130,
+      "tag": "0096_footer_combo_category",
+      "breakpoints": true
     }
   ]
 }

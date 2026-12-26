@@ -20,7 +20,7 @@ export const homepageAudiences: [CatalogAudience, string][] = [
 
 // Two or four columns, so a row of eight always fills its lines.
 const gridClassName =
-  "grid grid-cols-2 gap-x-1.5 gap-y-4 sm:gap-x-2 sm:gap-y-5 md:grid-cols-4 lg:gap-x-3";
+  "grid grid-cols-2 gap-x-1 gap-y-3 sm:gap-x-1.5 sm:gap-y-4 md:grid-cols-4 lg:gap-x-2";
 
 /**
  * How many of `available` products a row shows: up to `max` in whole rows
