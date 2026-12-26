@@ -789,7 +789,8 @@ describe("catalog media management", () => {
       .get("/api/v1/storefront/feeds/meta-catalog.csv")
       .expect(200)
       .expect("Content-Type", "text/csv; charset=utf-8");
-    expect(feed.text).toContain(`"${variantId}","${productId}"`);
+    // Canonical feed id is the variant SKU, grouped under the product id.
+    expect(feed.text).toContain(`"media-test-product-sku","${productId}"`);
     expect(feed.text).toContain(`${jpegPath}"`);
     const jpeg = await request(app.getHttpServer())
       .get(jpegPath)
