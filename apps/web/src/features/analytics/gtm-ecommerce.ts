@@ -15,6 +15,12 @@ export type EcommerceEvent =
   | "generate_lead";
 
 export type EcommerceItem = {
+  /**
+   * Canonical catalog id: the variant SKU, exactly as the Meta/Google/
+   * TikTok feed `id` and the PDP schema.org `sku`. Combos have no SKU, so
+   * a combo item carries its product id (its feed id). Omit rather than
+   * send an id no feed row has.
+   */
   item_id?: string;
   item_name: string;
   item_variant?: string;
@@ -43,6 +49,7 @@ export function cartItem(
     variantId: string;
     quantity: number;
     product: {
+      sku?: string;
       name: string;
       color: string;
       sizeLabel: string;
@@ -52,7 +59,7 @@ export function cartItem(
   quantity = line.quantity,
 ): EcommerceItem {
   return variantEcommerceItem({
-    variantId: line.variantId,
+    sku: line.product.sku,
     itemName: line.product.name,
     color: line.product.color,
     sizeLabel: line.product.sizeLabel,
@@ -62,7 +69,8 @@ export function cartItem(
 }
 
 export function variantEcommerceItem(item: {
-  variantId: string;
+  /** Canonical catalog id (variant SKU). Missing only on legacy snapshots. */
+  sku?: string | null;
   itemName: string;
   color: string;
   sizeLabel: string;
@@ -70,7 +78,7 @@ export function variantEcommerceItem(item: {
   quantity: number;
 }): EcommerceItem {
   return {
-    item_id: item.variantId,
+    ...(item.sku ? { item_id: item.sku } : {}),
     item_name: item.itemName,
     item_variant: `${item.color} / ${item.sizeLabel}`,
     price: item.price,
@@ -87,6 +95,28 @@ export function cartValue(
   );
 }
 
+/** Null every top-level field a previous event may have set, so a GTM
+ * Data Layer variable can never inherit stale catalog/value fields. */
+function clearStaleEventFields() {
+  sendGTMEvent({
+    ecommerce: null,
+    content_ids: null,
+    contents: null,
+    content_type: null,
+    num_items: null,
+    value: null,
+    currency: null,
+    item_list_id: null,
+    item_list_name: null,
+    shipping_tier: null,
+    payment_type: null,
+    method: null,
+    search_term: null,
+    contact_channel: null,
+    contact_location: null,
+  });
+}
+
 export function sendEcommerceEvent(
   event: EcommerceEvent,
   ecommerce: EcommercePayload,
@@ -99,40 +129,54 @@ export function sendEcommerceEvent(
   // GTM maps them with plain Data Layer variables. Building them in GTM
   // needs a Custom JavaScript variable, which the storefront CSP blocks
   // (no 'unsafe-eval'), and Meta then receives events with no content_ids.
-  const contents = ecommerce.items.flatMap((item) =>
-    item.item_id
-      ? [
-          {
-            id: item.item_id,
-            quantity: item.quantity,
-            ...(item.price === undefined ? {} : { item_price: item.price }),
-          },
-        ]
-      : [],
-  );
-  sendGTMEvent({
-    ecommerce: null,
-    content_ids: null,
-    contents: null,
-    content_type: null,
-    value: null,
-    currency: null,
-    item_list_id: null,
-    item_list_name: null,
-    shipping_tier: null,
-    payment_type: null,
-    method: null,
-    search_term: null,
-    contact_channel: null,
-    contact_location: null,
-  });
+  // One contents row per catalog id: the same SKU can appear on a single
+  // line and inside a combo, and Meta expects quantity aggregated per id.
+  const contentsById = new Map<
+    string,
+    { id: string; quantity: number; item_price?: number }
+  >();
+  for (const item of ecommerce.items) {
+    if (!item.item_id) continue;
+    const existing = contentsById.get(item.item_id);
+    if (existing) {
+      existing.quantity += item.quantity;
+      if (existing.item_price === undefined && item.price !== undefined) {
+        existing.item_price = item.price;
+      }
+    } else {
+      contentsById.set(item.item_id, {
+        id: item.item_id,
+        quantity: item.quantity,
+        ...(item.price === undefined ? {} : { item_price: item.price }),
+      });
+    }
+  }
+  const contents = [...contentsById.values()];
+  // Merchandise value only: delivery is ecommerce.shipping, never folded
+  // into value. An explicit value (quote/order merchandise gross) wins;
+  // otherwise derive it from priced items so GA4/Meta never see items
+  // without a value.
+  const value =
+    ecommerce.value ??
+    (ecommerce.items.length > 0 &&
+    ecommerce.items.every((item) => item.price !== undefined)
+      ? ecommerce.items.reduce(
+          (total, item) => total + (item.price ?? 0) * item.quantity,
+          0,
+        )
+      : undefined);
+  clearStaleEventFields();
   sendGTMEvent({
     event,
     event_id: stableEventId,
     content_ids: contents.map((content) => content.id),
     contents,
     content_type: "product",
-    ...(ecommerce.value === undefined ? {} : { value: ecommerce.value }),
+    num_items: ecommerce.items.reduce(
+      (total, item) => total + item.quantity,
+      0,
+    ),
+    ...(value === undefined ? {} : { value }),
     currency: ecommerce.currency,
     // Top-level copies so GTM maps them with plain Data Layer variables,
     // the same rule as the Meta catalog fields above.
@@ -149,7 +193,7 @@ export function sendEcommerceEvent(
       ? {}
       : { payment_type: ecommerce.payment_type }),
     ...(ecommerce.method === undefined ? {} : { method: ecommerce.method }),
-    ecommerce,
+    ecommerce: value === undefined ? ecommerce : { ...ecommerce, value },
   });
   return true;
 }
@@ -159,16 +203,7 @@ export function sendSearchEvent(searchTerm: string) {
   if (typeof window === "undefined") return false;
   const term = searchTerm.trim();
   if (!term) return false;
-  sendGTMEvent({
-    ecommerce: null,
-    content_ids: null,
-    contents: null,
-    value: null,
-    currency: null,
-    method: null,
-    contact_channel: null,
-    contact_location: null,
-  });
+  clearStaleEventFields();
   sendGTMEvent({
     event: "search",
     event_id: window.crypto.randomUUID(),
@@ -189,14 +224,7 @@ export function sendContactClickEvent(contact: {
   location: string;
 }) {
   if (typeof window === "undefined") return false;
-  sendGTMEvent({
-    ecommerce: null,
-    content_ids: null,
-    contents: null,
-    value: null,
-    currency: null,
-    search_term: null,
-  });
+  clearStaleEventFields();
   sendGTMEvent({
     event: "contact_click",
     event_id: window.crypto.randomUUID(),
@@ -229,8 +257,12 @@ export function sendPageView(pathname: string) {
     }
   }
 
+  clearStaleEventFields();
   sendGTMEvent({
     event: "page_view",
+    // Same event_id contract as every other event, so the browser Pixel
+    // PageView and the server CAPI PageView deduplicate in Meta.
+    event_id: window.crypto.randomUUID(),
     page_location: `${pageUrl.origin}${pathname}${pageUrl.search}`,
     page_title: document.title,
   });

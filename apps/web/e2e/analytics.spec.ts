@@ -45,23 +45,28 @@ test("product views push ecommerce data and an event ID to GTM", async ({
       : null;
   });
 
+  // This fixture has no variant, so it has no SKU and no feed row: the
+  // event must omit item_id rather than send the unmatched product id.
   expect(viewItemEvent).toMatchObject({
     event: "view_item",
-    content_ids: ["6bdb0de0-08da-497d-8c95-173875a9eaa5"],
-    contents: [{ id: "6bdb0de0-08da-497d-8c95-173875a9eaa5", quantity: 1 }],
+    content_ids: [],
+    contents: [],
     content_type: "product",
+    num_items: 1,
     currency: "BDT",
     ecommerce: {
       currency: "BDT",
       items: [
         {
-          item_id: "6bdb0de0-08da-497d-8c95-173875a9eaa5",
           item_name: "Media E2E fixture",
           quantity: 1,
         },
       ],
     },
   });
+  expect(
+    (viewItemEvent as { ecommerce: { items: object[] } }).ecommerce.items[0],
+  ).not.toHaveProperty("item_id");
   expect(viewItemEvent).toMatchObject({
     event_id: expect.stringMatching(/^[0-9a-f-]{36}$/i),
   });
@@ -251,8 +256,12 @@ test("single product views push one view_item per visit", async ({ page }) => {
   expect(eventsNamed("view_item")).toHaveLength(1);
   expect(eventsNamed("view_item")[0]).toMatchObject({
     ecommerce: {
-      items: [{ item_id: "6bdb0de0-08da-497d-8c95-173875a9eaa5" }],
+      items: [{ item_name: "Media E2E fixture" }],
     },
+  });
+  // page_view carries an event_id for Pixel/CAPI deduplication.
+  expect(eventsNamed("page_view")[0]).toMatchObject({
+    event_id: expect.stringMatching(/^[0-9a-f-]{36}$/i),
   });
 });
 
@@ -326,11 +335,31 @@ test("recovering the same completed checkout reports Purchase once", async ({
     event: "purchase",
     // Stable ids let Meta and GA4 deduplicate across browser and server.
     event_id: orderId,
+    content_ids: ["00000000-0000-4000-8000-000000000b04"],
+    contents: [
+      {
+        id: "00000000-0000-4000-8000-000000000b04",
+        quantity: 1,
+        item_price: 1500,
+      },
+    ],
+    content_type: "product",
+    num_items: 1,
+    // Merchandise value only; delivery stays in ecommerce.shipping.
+    value: 1500,
+    currency: "BDT",
     ecommerce: {
       transaction_id: "ORD-026-00777",
       currency: "BDT",
       value: 1500,
       shipping: 80,
+      items: [
+        {
+          item_id: "00000000-0000-4000-8000-000000000b04",
+          price: 1500,
+          quantity: 1,
+        },
+      ],
     },
   });
 
@@ -383,6 +412,10 @@ test("shop grid pushes view_item_list, select_item and search", async ({
   expect(listEvent.item_list_id).toBe("/shop");
   expect(listEvent.ecommerce?.currency).toBe("BDT");
   expect(listEvent.ecommerce?.items?.length).toBeGreaterThan(0);
+  const listItems = listEvent.ecommerce?.items as Array<{
+    item_id?: string;
+  }>;
+  expect(listItems.some(({ item_id }) => Boolean(item_id))).toBe(true);
 
   await page.locator("main a[href^='/shop/products/']").first().click();
   await expect.poll(() => eventsNamed("select_item").length).toBe(1);

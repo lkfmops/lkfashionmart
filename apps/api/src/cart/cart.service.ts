@@ -1892,6 +1892,7 @@ function removeStoredLine(
 
 function toProductSnapshot(variant: CatalogCartVariant): CartProductSnapshot {
   return CartProductSnapshotSchema.parse({
+    sku: variant.sku,
     slug: variant.slug,
     name: variant.name,
     color: variant.color,

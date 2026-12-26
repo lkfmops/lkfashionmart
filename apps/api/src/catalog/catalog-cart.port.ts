@@ -9,6 +9,8 @@ export const CATALOG_CART_PORT = Symbol("CATALOG_CART_PORT");
 
 export type CatalogCartVariant = {
   variantId: string;
+  /** Canonical catalog/analytics id. */
+  sku: string;
   slug: string;
   name: string;
   color: string;
@@ -24,6 +26,7 @@ export type CatalogCartVariant = {
 export type PurchasableCatalogVariant = Pick<
   CatalogCartVariant,
   | "variantId"
+  | "sku"
   | "name"
   | "color"
   | "sizeLabel"

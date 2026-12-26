@@ -32,6 +32,8 @@ export type QuoteDestinationInput = QuoteDestinationRef;
 
 const QuoteLineSchema = z.strictObject({
   variantId: z.uuid(),
+  /** Canonical catalog/analytics id (variant SKU); optional for quotes stored before it existed. */
+  sku: z.string().trim().min(1).max(100).optional(),
   selectionIndex: z.number().int().min(0).max(9).optional(),
   comboGroupId: z.uuid().nullable().default(null),
   productName: z.string().min(1).max(160),
@@ -64,6 +66,7 @@ const QuoteComboGroupSchema = z.strictObject({
         componentId: z.uuid(),
         selectionIndex: z.number().int().min(0).max(9).optional(),
         variantId: z.uuid(),
+        sku: z.string().trim().min(1).max(100).optional(),
         productName: z.string().min(1).max(160),
         color: z.string().min(1).max(80),
         sizeLabel: z.string().min(1).max(40),

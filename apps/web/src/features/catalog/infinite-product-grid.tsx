@@ -19,17 +19,21 @@ import { fetchPublishedProducts, productPageHref } from "./published-products";
 const GridCard = memo(ProductCard);
 
 /**
- * GA4 list item. A combo's catalog id is its product id, so it is sent;
- * a single product's catalog id is a variant id, which the list API does
- * not return yet, so item_id is omitted rather than sending a product id
- * Meta cannot match. Name, category, price and index still report.
+ * GA4 list item. The canonical catalog id is the variant SKU; the list
+ * API returns the SKU of the variant its matched price came from. A
+ * combo's catalog id is its product id. Omit item_id rather than send an
+ * id no feed row has.
  */
 function listEcommerceItem(
   product: CatalogPublishedProductListItem,
   index: number,
 ): EcommerceItem {
   return {
-    ...(product.productType === "combo" ? { item_id: product.id } : {}),
+    ...(product.productType === "combo"
+      ? { item_id: product.id }
+      : product.matchedVariantSku
+        ? { item_id: product.matchedVariantSku }
+        : {}),
     item_name: product.name,
     ...(product.category ? { item_category: product.category.name } : {}),
     ...(product.matchedVariantPrice

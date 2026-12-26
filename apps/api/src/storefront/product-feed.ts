@@ -9,6 +9,10 @@ import { productDescriptionText } from "@lkfashionmart/contracts/product-descrip
  *
  * Row ids must equal the item_id the storefront sends in ecommerce events,
  * so each channel can match pixel/Conversions API events to catalog items.
+ * The canonical id is the variant SKU (unique and non-empty in the DB, and
+ * the same value the product page sends as schema.org `sku`). Combos have
+ * no SKU of their own, so a combo row keeps its product id; never invent a
+ * combo SKU here.
  */
 export interface ProductFeedItem {
   id: string;
@@ -198,7 +202,7 @@ function toItems(
     const size = sizeValue(variant.sizeLabel);
     feed.items.push({
       ...shared,
-      id: variant.id,
+      id: variant.sku,
       itemGroupId: product.id,
       // Variant suffix so grouped rows are distinguishable in catalogs that
       // list variants flat; the base name stays the customer-facing title.

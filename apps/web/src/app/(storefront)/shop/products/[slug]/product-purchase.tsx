@@ -131,14 +131,16 @@ export function ProductPurchase({
       ? { amountBdt: regularPrices[0]! }
       : null;
   })();
-  // Report a concrete variant so the event's id matches a Meta catalog item.
+  // Report a concrete variant by its SKU, the canonical catalog id, so
+  // the event matches a Meta/Google catalog item. No variant means no
+  // feed row, so item_id is omitted instead of sending the product id.
   const viewedVariant = selectedVariant ?? inStockVariants[0] ?? variants[0];
   const viewItemPriceBdt = viewedVariant?.price.amountBdt ?? null;
   const viewItemVariant = viewedVariant
     ? `${viewedVariant.color} / ${viewedVariant.sizeLabel}`
     : undefined;
-  const viewItemId = viewedVariant?.id ?? productId;
-  const viewItemKey = `${productId}:${viewItemId}`;
+  const viewItemId = viewedVariant?.sku;
+  const viewItemKey = `${productId}:${viewItemId ?? "no-variant"}`;
   // Sold-out picks ask about availability instead of placing an order.
   const whatsappSoldOut =
     !hasAnyStock || (selectedVariant ? !selectedVariant.inStock : false);
@@ -176,14 +178,14 @@ export function ProductPurchase({
       items: [
         selectedVariant
           ? variantEcommerceItem({
-              variantId: selectedVariant.id,
+              sku: selectedVariant.sku,
               itemName: productName,
               color: selectedVariant.color,
               sizeLabel: selectedVariant.sizeLabel,
               price: selectedVariant.price.amountBdt,
               quantity: 1,
             })
-          : { item_id: productId, item_name: productName, quantity: 1 },
+          : { item_name: productName, quantity: 1 },
       ],
     });
   }
@@ -195,14 +197,14 @@ export function ProductPurchase({
       items: [
         selectedVariant
           ? variantEcommerceItem({
-              variantId: selectedVariant.id,
+              sku: selectedVariant.sku,
               itemName: productName,
               color: selectedVariant.color,
               sizeLabel: selectedVariant.sizeLabel,
               price: selectedVariant.price.amountBdt,
               quantity: 1,
             })
-          : { item_id: productId, item_name: productName, quantity: 1 },
+          : { item_name: productName, quantity: 1 },
       ],
     });
   }
@@ -214,7 +216,7 @@ export function ProductPurchase({
       ...(viewItemPriceBdt !== null ? { value: viewItemPriceBdt } : {}),
       items: [
         {
-          item_id: viewItemId,
+          ...(viewItemId ? { item_id: viewItemId } : {}),
           item_name: productName,
           ...(viewItemVariant ? { item_variant: viewItemVariant } : {}),
           ...(viewItemPriceBdt !== null ? { price: viewItemPriceBdt } : {}),

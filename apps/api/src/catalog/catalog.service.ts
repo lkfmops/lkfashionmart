@@ -136,6 +136,7 @@ export class CatalogService {
     const rows = await this.database.db
       .select({
         variantId: catalogProductVariant.id,
+        sku: catalogProductVariant.sku,
         productId: catalogProduct.id,
         slug: catalogProduct.slug,
         name: catalogProduct.name,
@@ -179,6 +180,7 @@ export class CatalogService {
       return [
         {
           variantId: row.variantId,
+          sku: row.sku,
           slug: row.slug,
           name: row.name,
           color: row.color,
@@ -207,6 +209,7 @@ export class CatalogService {
     const rows = await transaction
       .select({
         variantId: catalogProductVariant.id,
+        sku: catalogProductVariant.sku,
         name: catalogProduct.name,
         color: catalogProductVariant.color,
         sizeLabel: catalogProductVariant.sizeLabel,
@@ -233,6 +236,7 @@ export class CatalogService {
       return [
         {
           variantId: row.variantId,
+          sku: row.sku,
           name: row.name,
           color: row.color,
           sizeLabel: row.sizeLabel,
@@ -589,6 +593,8 @@ export class CatalogService {
           variantSummariesByProduct.get(product.id)?.price ?? null,
         matchedVariantCompareAtPrice:
           variantSummariesByProduct.get(product.id)?.compareAtPrice ?? null,
+        matchedVariantSku:
+          variantSummariesByProduct.get(product.id)?.matchedSku ?? null,
         comboSummary: comboSummaries.get(product.id) ?? null,
       })),
       filters: filterOptions,
@@ -605,6 +611,7 @@ export class CatalogService {
       {
         price: CatalogPrice | null;
         compareAtPrice: CatalogPrice | null;
+        matchedSku: string | null;
         priceVaries: boolean;
         inStock: boolean;
       }
@@ -615,6 +622,7 @@ export class CatalogService {
     const rows = await this.database.db
       .select({
         productId: catalogProductVariant.productId,
+        sku: catalogProductVariant.sku,
         priceBdt: catalogProductVariant.priceBdt,
         compareAtPriceBdt: catalogProductVariant.compareAtPriceBdt,
         inStock: sql<boolean>`coalesce(${inventoryStockBalance.quantityOnHand}, 0) > coalesce(${inventoryStockBalance.quantityReserved}, 0)`,
@@ -635,14 +643,21 @@ export class CatalogService {
     const byProduct = new Map<
       string,
       Array<{
+        sku: string;
         priceBdt: number | null;
         compareAtPriceBdt: number | null;
         inStock: boolean;
       }>
     >();
-    for (const { productId, priceBdt, compareAtPriceBdt, inStock } of rows) {
+    for (const {
+      productId,
+      sku,
+      priceBdt,
+      compareAtPriceBdt,
+      inStock,
+    } of rows) {
       const variants = byProduct.get(productId) ?? [];
-      variants.push({ priceBdt, compareAtPriceBdt, inStock });
+      variants.push({ sku, priceBdt, compareAtPriceBdt, inStock });
       byProduct.set(productId, variants);
     }
     const summaries = new Map(
@@ -652,6 +667,16 @@ export class CatalogService {
           productId,
           {
             ...pricing,
+            // The variant the matched (lowest) price came from; SKU order
+            // breaks ties so the reported id is stable between requests.
+            matchedSku:
+              variants
+                .filter(({ priceBdt }) => priceBdt !== null)
+                .sort(
+                  (a, b) =>
+                    (a.priceBdt ?? 0) - (b.priceBdt ?? 0) ||
+                    a.sku.localeCompare(b.sku),
+                )[0]?.sku ?? null,
             priceVaries:
               new Set(variants.map(({ priceBdt }) => priceBdt)).size > 1,
             inStock: variants.some(({ inStock }) => inStock),
@@ -663,6 +688,7 @@ export class CatalogService {
       summaries.set(productId, {
         price: combo.price,
         compareAtPrice: getComboRegularPrice(combo),
+        matchedSku: null,
         priceVaries: false,
         inStock: comboHasAvailableSet(combo),
       });
