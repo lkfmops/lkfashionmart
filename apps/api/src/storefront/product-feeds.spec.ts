@@ -118,6 +118,48 @@ describe("mapProductFeed", () => {
       },
     ]);
   });
+
+  it("rewrites legacy AARAJ copy to LKFM, leaving SKUs untouched", () => {
+    const { items } = mapProductFeed(
+      [
+        product({
+          name: "AARAJ Half-Zip Sweatshirt",
+          descriptionDocument: {
+            type: "doc",
+            content: [
+              {
+                type: "paragraph",
+                content: [
+                  {
+                    type: "text",
+                    text: "The AARAJ Half-Zip Fleece Sweatshirt. A small AARAJ emblem sits on the left chest. Branding: Signature AARAJ Chest Emblem",
+                  },
+                ],
+              },
+            ],
+          },
+          variants: [
+            {
+              id: variantId,
+              sku: "AAR-HZ-PO-CRM-M",
+              color: "Caramel",
+              sizeLabel: "M",
+              price: { amountBdt: 990 },
+              compareAtPrice: { amountBdt: 1100 },
+              inStock: true,
+            },
+          ],
+        }),
+      ],
+      options,
+    );
+    expect(items[0]?.title).toBe("LKFM Half-Zip Sweatshirt - Caramel / M");
+    expect(items[0]?.description).toBe(
+      "The LKFM Half-Zip Fleece Sweatshirt. A small LKFM emblem sits on the left chest. Branding: Signature LKFM Chest Emblem",
+    );
+    expect(items[0]?.mpn).toBe("AAR-HZ-PO-CRM-M");
+    expect(JSON.stringify(items)).not.toContain("AARAJ");
+  });
 });
 
 describe("buildGoogleProductFeedXml", () => {
