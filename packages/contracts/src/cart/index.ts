@@ -37,6 +37,13 @@ export type CartLineImage = z.infer<typeof CartLineImageSchema>;
 export const CartLineSchema = z.strictObject({
   variantId: z.uuid(),
   quantity: z.number().int().min(1).max(MAX_CART_QUANTITY_PER_VARIANT),
+  /** Stock-capped maximum for this line, computed by the API. */
+  maxQuantity: z
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_CART_QUANTITY_PER_VARIANT)
+    .default(MAX_CART_QUANTITY_PER_VARIANT),
   availability: z.enum(["available", "unavailable", "out_of_stock"]),
   image: CartLineImageSchema.nullable().optional(),
   product: CartProductSnapshotSchema,
@@ -64,6 +71,12 @@ export const CartComboLineSchema = z.strictObject({
   productId: z.uuid(),
   comboRevision: z.number().int().positive(),
   quantity: z.number().int().min(1).max(MAX_CART_QUANTITY_PER_VARIANT),
+  maxQuantity: z
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_CART_QUANTITY_PER_VARIANT)
+    .default(MAX_CART_QUANTITY_PER_VARIANT),
   slug: z.string().min(1).max(120),
   name: z.string().min(1).max(160),
   unitPriceBdt: z.number().int().nonnegative().max(2_147_483_647),

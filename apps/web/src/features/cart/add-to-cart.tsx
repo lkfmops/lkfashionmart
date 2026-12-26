@@ -13,8 +13,11 @@ export function AddToCart({
   stickyPrice,
   onVariantRequired,
   soldOut = false,
+  maxQuantity = MAX_CART_QUANTITY_PER_VARIANT,
 }: {
   variantId: string | null;
+  /** Stock-capped maximum quantity for the selected variant. */
+  maxQuantity?: number;
   /** The product, or the chosen color and size, has no stock. */
   soldOut?: boolean;
   stickyPrice?: ReactNode;
@@ -81,7 +84,8 @@ export function AddToCart({
   const selectedQuantity =
     cart.lines.find((line) => line.variantId === variantId)?.quantity ?? 0;
   const quantityLimitReached =
-    Boolean(variantId) && selectedQuantity >= MAX_CART_QUANTITY_PER_VARIANT;
+    Boolean(variantId) &&
+    selectedQuantity >= Math.min(maxQuantity, MAX_CART_QUANTITY_PER_VARIANT);
   const disabled =
     isMutating ||
     isBuyingNow ||

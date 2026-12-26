@@ -405,6 +405,7 @@ export function ProductPurchase({
           }
           soldOut={Boolean(selectedVariant && !selectedVariant.inStock)}
           variantId={selectedVariant?.inStock ? selectedVariant.id : null}
+          maxQuantity={selectedVariant?.availableQuantity}
         />
       ) : (
         <Button className="w-full" disabled size="lg" type="button">

@@ -77,6 +77,8 @@ export const CatalogProductVariantSchema = z.strictObject({
   price: CatalogPriceSchema,
   compareAtPrice: CatalogPriceSchema.nullable().default(null),
   inStock: z.boolean(),
+  /** Sellable units (on hand minus reserved); caps cart quantity. */
+  availableQuantity: z.number().int().min(0).default(0),
 });
 
 export const CatalogManagedProductVariantSchema = z.strictObject({

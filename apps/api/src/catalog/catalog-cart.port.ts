@@ -14,6 +14,7 @@ export type CatalogCartVariant = {
   color: string;
   sizeLabel: string;
   inStock: boolean;
+  availableQuantity: number;
   unitPriceBdt: number;
   compareAtPriceBdt: number | null;
   currency: typeof CURRENCY;

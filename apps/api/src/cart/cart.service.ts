@@ -64,19 +64,26 @@ const CartStoredStateSchema = z.strictObject({
   revision: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
   lines: z.array(CartStoredLineSchema).max(MAX_CART_LINES),
   combos: z
-    .array(CartComboLineSchema.omit({ availability: true, image: true }))
+    .array(
+      CartComboLineSchema.omit({
+        availability: true,
+        image: true,
+        maxQuantity: true,
+      }),
+    )
     .max(MAX_CART_LINES)
     .default([]),
 });
 const CartStoredComboLineSchema = CartComboLineSchema.omit({
   availability: true,
   image: true,
+  maxQuantity: true,
 });
 type CartStoredLine = z.infer<typeof CartStoredLineSchema>;
 type CartStoredComboLine = z.infer<typeof CartStoredComboLineSchema>;
 type CartStoredState = z.infer<typeof CartStoredStateSchema>;
 type CartAvailabilityVariant = Pick<CatalogCartVariant, "variantId"> &
-  Partial<Pick<CatalogCartVariant, "inStock">> &
+  Partial<Pick<CatalogCartVariant, "inStock" | "availableQuantity">> &
   Partial<Pick<CatalogCartVariant, "image">>;
 type CustomerCartHeader = Pick<
   typeof customerCart.$inferSelect,
@@ -506,6 +513,12 @@ export class CartService {
     const variant = await this.catalog.findPurchasableVariants([variantId]);
     const resolved = variant.find((item) => item.variantId === variantId);
     if (!resolved) throw new NotFoundException("Product variant not found.");
+    if (input.quantity > resolved.availableQuantity) {
+      throw new ConflictException(
+        "Only " + resolved.availableQuantity + " of this item are available.",
+        { errorCode: "INSUFFICIENT_STOCK" },
+      );
+    }
     const line: CartStoredLine = {
       variantId,
       quantity: input.quantity,
@@ -1581,12 +1594,17 @@ export class CartService {
       ...state,
       lines: state.lines.map((line) => {
         const variant = variantsById.get(line.variantId);
+        const maxQuantity = Math.min(
+          MAX_CART_QUANTITY_PER_VARIANT,
+          variant?.availableQuantity ?? MAX_CART_QUANTITY_PER_VARIANT,
+        );
         return {
           ...line,
+          maxQuantity,
           ...(variant?.image ? { image: variant.image } : {}),
           availability: !variant
             ? "unavailable"
-            : variant.inStock === false
+            : variant.inStock === false || line.quantity > maxQuantity
               ? "out_of_stock"
               : "available",
         };
@@ -1638,8 +1656,29 @@ export class CartService {
             availability = exceedsStock ? "out_of_stock" : "unavailable";
           }
         }
+        const demandPerCombo = new Map<string, number>();
+        for (const selection of line.selections) {
+          demandPerCombo.set(
+            selection.variantId,
+            (demandPerCombo.get(selection.variantId) ?? 0) + 1,
+          );
+        }
+        const comboMax = hasSelectedCatalogData
+          ? Math.min(
+              MAX_CART_QUANTITY_PER_VARIANT,
+              ...[...demandPerCombo].map(([variantId, demand]) => {
+                const variant = selectedVariants.find(
+                  (selected) => selected.variant?.variantId === variantId,
+                )?.variant;
+                return variant
+                  ? Math.floor(variant.availableQuantity / demand)
+                  : 0;
+              }),
+            )
+          : MAX_CART_QUANTITY_PER_VARIANT;
         return {
           ...line,
+          maxQuantity: comboMax,
           ...(current
             ? {
                 slug: current.slug,
