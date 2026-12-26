@@ -85,19 +85,7 @@ type CartStoredState = z.infer<typeof CartStoredStateSchema>;
 type CartAvailabilityVariant = Pick<CatalogCartVariant, "variantId"> &
   Partial<Pick<CatalogCartVariant, "inStock" | "availableQuantity">> &
   Partial<Pick<CatalogCartVariant, "image">> &
-  Partial<
-    Pick<
-      CatalogCartVariant,
-      | "sku"
-      | "slug"
-      | "name"
-      | "color"
-      | "sizeLabel"
-      | "unitPriceBdt"
-      | "compareAtPriceBdt"
-      | "currency"
-    >
-  >;
+  Partial<Pick<CatalogCartVariant, "sku">>;
 type CustomerCartHeader = Pick<
   typeof customerCart.$inferSelect,
   "id" | "currency" | "schemaVersion" | "revision"
@@ -1613,25 +1601,14 @@ export class CartService {
         );
         return {
           ...line,
-          // Display fields always come from the current catalog variant,
-          // never a stored legacy/tampered snapshot (e.g. an old SKU).
-          product: variant
-            ? {
-                ...line.product,
-                ...(variant.sku ? { sku: variant.sku } : {}),
-                ...(variant.slug ? { slug: variant.slug } : {}),
-                ...(variant.name ? { name: variant.name } : {}),
-                ...(variant.color ? { color: variant.color } : {}),
-                ...(variant.sizeLabel ? { sizeLabel: variant.sizeLabel } : {}),
-                ...(variant.unitPriceBdt !== undefined
-                  ? { unitPriceBdt: variant.unitPriceBdt }
-                  : {}),
-                ...(variant.compareAtPriceBdt !== undefined
-                  ? { compareAtPriceBdt: variant.compareAtPriceBdt }
-                  : {}),
-                ...(variant.currency ? { currency: variant.currency } : {}),
-              }
-            : line.product,
+          // The SKU is the canonical catalog id, so it always comes from
+          // the current variant, never a stored legacy/tampered snapshot.
+          // Price and other display fields stay as the stored snapshot
+          // until the line is re-set (see cart price-refresh semantics).
+          product:
+            variant?.sku && variant.sku !== line.product.sku
+              ? { ...line.product, sku: variant.sku }
+              : line.product,
           maxQuantity,
           ...(variant?.image ? { image: variant.image } : {}),
           availability: !variant
