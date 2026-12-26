@@ -59,11 +59,14 @@ export function InfiniteProductGrid({
   query,
   pathname,
   className,
+  groupCombos = false,
 }: {
   page: CatalogPublishedProductPage;
   query: CatalogPublishedProductListQuery;
   pathname: string;
   className: string;
+  /** Virtual combo collection: group combos into subcategory sections. */
+  groupCombos?: boolean;
 }) {
   const [results, setResults] = useState(() => restoredPages.get(page) ?? page);
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
@@ -189,7 +192,7 @@ export function InfiniteProductGrid({
     [],
   );
 
-  const grouped = pathname === "/shop/categories/combo" && !query.audience;
+  const grouped = groupCombos && !query.audience && query.type !== "single";
   const sections = grouped
     ? (() => {
         const byKey = new Map<

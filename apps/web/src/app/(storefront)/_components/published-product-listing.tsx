@@ -6,6 +6,7 @@ import {
   AudienceFilterChips,
   CatalogFilters,
   CatalogResultsToolbar,
+  ProductTypeFilterChips,
 } from "@/features/catalog/catalog-filters";
 import { productPageHref } from "@/features/catalog/published-products";
 import { CatalogProductGrid } from "./catalog-product-grid";
@@ -57,6 +58,7 @@ export async function PublishedProductListing({
   const unfilteredFirstPage =
     !parsedQuery.offset &&
     !parsedQuery.audience &&
+    !parsedQuery.type &&
     !parsedQuery.color &&
     !parsedQuery.size &&
     !parsedQuery.search &&
@@ -84,6 +86,7 @@ export async function PublishedProductListing({
     category?.kind === "found" ? category.category.name : title;
   const hasActiveFilters = Boolean(
     query.audience ||
+    query.type ||
     (!categorySlug && query.category) ||
     query.color ||
     query.size ||
@@ -121,6 +124,14 @@ export async function PublishedProductListing({
         )}
       </header>
 
+      {categorySlug && (
+        <ProductTypeFilterChips
+          productTypes={page?.filters?.productTypes ?? []}
+          categoryInPath
+          pathname={pathname}
+          query={query}
+        />
+      )}
       <AudienceFilterChips
         audiences={page?.filters?.audiences ?? []}
         categoryInPath={Boolean(categorySlug)}
@@ -195,6 +206,10 @@ export async function PublishedProductListing({
             pathname={pathname}
             page={page}
             query={query}
+            groupCombos={
+              category?.kind === "found" &&
+              category.category.membershipRule === "combo_products"
+            }
           />
         )}
         {page && page.offset > 0 && (

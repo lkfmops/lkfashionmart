@@ -18,6 +18,7 @@ import type { AccessPrincipal } from "../platform/authorization/permissions.serv
 import { CatalogPolicy } from "./catalog.policy.js";
 import { invalidatePublishedFilterOptionsCache } from "./published-filter-cache.js";
 import {
+  catalogCategory,
   catalogCombo,
   catalogComboComponent,
   catalogProduct,
@@ -190,8 +191,20 @@ export class CatalogComboService {
       conditions.push(ilike(catalogProduct.name, pattern));
     }
     const products = await this.database.db
-      .select({ id: catalogProduct.id, name: catalogProduct.name })
+      .select({
+        id: catalogProduct.id,
+        name: catalogProduct.name,
+        categoryId: catalogCategory.id,
+        categoryName: catalogCategory.name,
+        categorySlug: catalogCategory.slug,
+        categoryParentId: catalogCategory.parentId,
+        categoryMembershipRule: catalogCategory.membershipRule,
+      })
       .from(catalogProduct)
+      .leftJoin(
+        catalogCategory,
+        eq(catalogCategory.id, catalogProduct.categoryId),
+      )
       .where(
         and(
           ...conditions,
@@ -238,7 +251,21 @@ export class CatalogComboService {
       productIds,
     );
     return products.map((product) => ({
-      ...product,
+      id: product.id,
+      name: product.name,
+      category:
+        product.categoryId &&
+        product.categoryName &&
+        product.categorySlug &&
+        product.categoryMembershipRule
+          ? {
+              id: product.categoryId,
+              name: product.categoryName,
+              slug: product.categorySlug,
+              parentId: product.categoryParentId,
+              membershipRule: product.categoryMembershipRule,
+            }
+          : null,
       thumbnail: thumbnailsByProduct.get(product.id)?.[0] ?? null,
       variants: (variantsByProduct.get(product.id) ?? []).map((variant) => ({
         id: variant.id,

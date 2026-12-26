@@ -39,7 +39,12 @@ export function CatalogCategorySelect({
   onChange: (categoryId: string) => void;
 }) {
   const assignableCategories = categories.filter(
-    ({ isActive, isLeaf }) => isActive && (allowParentCategories || isLeaf),
+    ({ isActive, isLeaf, membershipRule }) =>
+      isActive &&
+      (allowParentCategories || isLeaf) &&
+      // A virtual collection collects products automatically; it can
+      // never be a product's primary category.
+      (allowParentCategories || membershipRule !== "combo_products"),
   );
   const emptyLabel = assignableCategories.length
     ? "Choose a category"
@@ -65,11 +70,17 @@ export function CatalogCategorySelect({
         onValueChange={(selectedValue) => onChange(selectedValue ?? "")}
         options={categories.map((category) => ({
           value: category.id,
-          label: category.isActive
-            ? category.path
-            : `${category.path} (inactive)`,
+          label: !category.isActive
+            ? `${category.path} (inactive)`
+            : category.membershipRule === "combo_products" &&
+                !allowParentCategories
+              ? `${category.path} (virtual collection)`
+              : category.path,
           disabled:
-            !category.isActive || (!allowParentCategories && !category.isLeaf),
+            !category.isActive ||
+            (!allowParentCategories &&
+              (!category.isLeaf ||
+                category.membershipRule === "combo_products")),
         }))}
         ref={triggerRef}
         required={required}

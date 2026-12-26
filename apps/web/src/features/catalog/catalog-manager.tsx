@@ -244,6 +244,7 @@ export function CatalogManager({
       initialProduct?.combo?.components.map((component) => ({
         id: component.productId,
         name: component.productName,
+        category: component.category,
         thumbnail: component.thumbnails?.[0] ?? null,
         variants: component.variants.map((variant) => ({
           id: variant.variantId,
@@ -651,6 +652,45 @@ export function CatalogManager({
     visitedCategoryIds.add(currentCategoryId);
     currentCategoryId = categoriesById.get(currentCategoryId)?.parentId ?? null;
   }
+  // Where this product will appear in the storefront: its primary
+  // category, plus (for combos) every component product's category and
+  // each virtual combo collection. Distinct, primary first.
+  const appearsIn = (() => {
+    const entries = new Map<string, { name: string; note: string }>();
+    const primary = categoryId ? categoriesById.get(categoryId) : undefined;
+    if (primary) {
+      entries.set(primary.id, { name: primary.path, note: "primary" });
+    }
+    if (productType === "combo") {
+      const candidateById = new Map(
+        comboCandidates.map((candidate) => [candidate.id, candidate]),
+      );
+      for (const component of comboComponentValues) {
+        const category = component.productId
+          ? candidateById.get(component.productId)?.category
+          : null;
+        if (category && !entries.has(category.id)) {
+          entries.set(category.id, {
+            name: categoriesById.get(category.id)?.path ?? category.name,
+            note: "component",
+          });
+        }
+      }
+      for (const category of categoryOptions) {
+        if (
+          category.isActive &&
+          category.membershipRule === "combo_products" &&
+          !entries.has(category.id)
+        ) {
+          entries.set(category.id, {
+            name: category.path,
+            note: "virtual collection",
+          });
+        }
+      }
+    }
+    return [...entries.values()];
+  })();
   const compatibleGuides = sizeGuides.filter(
     (guide) =>
       applicableCategoryIds.has(guide.category.id) &&
@@ -1445,6 +1485,18 @@ export function CatalogManager({
                     )}
                   />
                 </div>
+
+                {appearsIn.length > 0 && (
+                  <Field>
+                    <FieldLabel>Appears in</FieldLabel>
+                    <FieldDescription>
+                      {appearsIn
+                        .map(({ name, note }) => `${name} (${note})`)
+                        .join(" · ")}
+                      . Breadcrumb and size guide follow the primary category.
+                    </FieldDescription>
+                  </Field>
+                )}
 
                 <Field>
                   <FieldLabel htmlFor="product-fit">

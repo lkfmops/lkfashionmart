@@ -32,6 +32,8 @@ import {
   type CatalogAudience,
   type CatalogAudienceFacet,
   type CatalogProductFilterOptions,
+  type CatalogProductType,
+  type CatalogProductTypeFacet,
   type CatalogPublishedProductListQuery,
 } from "@lkfashionmart/contracts";
 import { formatBdtPrice } from "@/lib/currency";
@@ -51,6 +53,7 @@ interface CatalogFiltersProps {
 
 type FilterSelection = {
   audience: string | undefined;
+  type: CatalogProductType | undefined;
   colors: readonly string[];
   sizes: readonly string[];
   minPriceBdt: number | undefined;
@@ -172,6 +175,7 @@ export function AudienceFilterChips({
             }`}
             href={getCatalogHref(pathname, currentQuery, categoryInPath, {
               audience,
+              type: currentQuery.type,
               colors: currentQuery.color ?? [],
               sizes: currentQuery.size ?? [],
               minPriceBdt: currentQuery.minPriceBdt,
@@ -181,6 +185,96 @@ export function AudienceFilterChips({
           >
             {label}
             {count !== undefined && !narrowed && (
+              <span className="font-normal tabular-nums">
+                {" "}
+                {count}
+                <span className="sr-only"> products</span>
+              </span>
+            )}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+const productTypeChips: [CatalogProductType | undefined, string][] = [
+  [undefined, "All"],
+  ["single", "Singles"],
+  ["combo", "Combos"],
+];
+
+/**
+ * Singles/Combos shortcuts on a category route. Counts are the distinct
+ * products in this category's membership; they are left out while a search
+ * or another filter narrows the list. The All chip is the canonical
+ * category URL; Singles/Combos carry only the type facet.
+ */
+export function ProductTypeFilterChips({
+  productTypes,
+  query,
+  pathname,
+  categoryInPath = false,
+}: {
+  productTypes: CatalogProductTypeFacet[];
+  query: CatalogPublishedProductListQuery;
+  pathname: string;
+  categoryInPath?: boolean;
+}) {
+  const currentQuery = useCurrentCatalogQuery(query);
+  const hasSingle = productTypes.some(
+    ({ productType }) => productType === "single",
+  );
+  const hasCombo = productTypes.some(
+    ({ productType }) => productType === "combo",
+  );
+  if ((!hasSingle || !hasCombo) && !currentQuery.type) return null;
+
+  const narrowed = Boolean(
+    currentQuery.search ||
+    currentQuery.audience ||
+    currentQuery.color?.length ||
+    currentQuery.size?.length ||
+    currentQuery.minPriceBdt !== undefined ||
+    currentQuery.maxPriceBdt !== undefined,
+  );
+  const total = productTypes.reduce(
+    (sum, { publishedProductCount }) => sum + publishedProductCount,
+    0,
+  );
+
+  return (
+    <nav
+      aria-label="Filter by product type"
+      className="mb-3 flex gap-2 overflow-x-auto py-1 lg:flex-wrap"
+    >
+      {productTypeChips.map(([type, label]) => {
+        const current = type === currentQuery.type;
+        const count =
+          type === undefined
+            ? total
+            : (productTypes.find(({ productType }) => productType === type)
+                ?.publishedProductCount ?? 0);
+        return (
+          <Link
+            aria-current={current ? "page" : undefined}
+            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-4 py-2 text-xs font-semibold uppercase tracking-wide transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
+              current
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-input bg-background text-foreground hover:border-primary hover:text-primary"
+            }`}
+            href={getCatalogHref(pathname, currentQuery, categoryInPath, {
+              audience: currentQuery.audience,
+              type,
+              colors: currentQuery.color ?? [],
+              sizes: currentQuery.size ?? [],
+              minPriceBdt: currentQuery.minPriceBdt,
+              maxPriceBdt: currentQuery.maxPriceBdt,
+            })}
+            key={label}
+          >
+            {label}
+            {!narrowed && count > 0 && (
               <span className="font-normal tabular-nums">
                 {" "}
                 {count}
@@ -343,6 +437,7 @@ function FilterForm({
   const formRef = useRef<HTMLFormElement>(null);
   const selection: FilterSelection = {
     audience: query.audience,
+    type: query.type,
     colors: query.color ?? [],
     sizes: query.size ?? [],
     minPriceBdt: query.minPriceBdt,
@@ -351,6 +446,7 @@ function FilterForm({
   const selectionKey = JSON.stringify(selection);
   const clearHref = getCatalogHref(pathname, query, categoryInPath, {
     audience: query.audience,
+    type: query.type,
     colors: [],
     sizes: [],
     minPriceBdt: undefined,
@@ -670,6 +766,7 @@ function PreservedCatalogFields({
       {query.audience && (
         <input name="audience" type="hidden" value={query.audience} />
       )}
+      {query.type && <input name="type" type="hidden" value={query.type} />}
       {omit !== "filters" &&
         (query.color ?? []).map((color) => (
           <input
@@ -801,6 +898,7 @@ function AppliedFilters({
         className="px-2 py-1 text-sm font-medium text-primary underline-offset-4 hover:underline"
         href={getCatalogHref(pathname, query, categoryInPath, {
           audience: query.audience,
+          type: query.type,
           colors: [],
           sizes: [],
           minPriceBdt: undefined,
@@ -832,6 +930,7 @@ function getActiveFilters(
       label: `Color: ${color}`,
       selection: {
         audience: query.audience,
+        type: query.type,
         colors: colors.filter((value) => value !== color),
         sizes,
         minPriceBdt: query.minPriceBdt,
@@ -845,6 +944,7 @@ function getActiveFilters(
       label: `Size: ${size}`,
       selection: {
         audience: query.audience,
+        type: query.type,
         colors,
         sizes: sizes.filter((value) => value !== size),
         minPriceBdt: query.minPriceBdt,
@@ -868,6 +968,7 @@ function getActiveFilters(
       label: `Price: ${range}`,
       selection: {
         audience: query.audience,
+        type: query.type,
         colors,
         sizes,
         minPriceBdt: undefined,
@@ -905,6 +1006,7 @@ function getCatalogHref(
     params.set("sort", query.sort);
   }
   if (selection.audience) params.set("audience", selection.audience);
+  if (selection.type) params.set("type", selection.type);
   for (const color of selection.colors) params.append("color", color);
   for (const size of selection.sizes) params.append("size", size);
   if (selection.minPriceBdt !== undefined) {
