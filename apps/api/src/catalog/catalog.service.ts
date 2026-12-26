@@ -533,7 +533,12 @@ export class CatalogService {
             combo.components.flatMap(({ productId: componentId }) => {
               const category = categoryByComponentProduct.get(componentId);
               return category && category.slug !== "combo"
-                ? [[category.slug, { name: category.name, slug: category.slug }] as const]
+                ? [
+                    [
+                      category.slug,
+                      { name: category.name, slug: category.slug },
+                    ] as const,
+                  ]
                 : [];
             }),
           ).values(),
