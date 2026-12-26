@@ -231,15 +231,12 @@ function audienceFields(product: CatalogProductDetail): {
       return { gender: "female", ageGroup: "adult" };
     case "unisex":
       return { gender: "unisex", ageGroup: "adult" };
-    case "kids":
-      return {
-        gender: /\bgirls?\b/i.test(product.name)
-          ? "female"
-          : /\bboys?\b/i.test(product.name)
-            ? "male"
-            : "unisex",
-        ageGroup: "kids",
-      };
+    case "kids": {
+      let gender: ProductFeedItem["gender"] = "unisex";
+      if (/\bgirls?\b/i.test(product.name)) gender = "female";
+      else if (/\bboys?\b/i.test(product.name)) gender = "male";
+      return { gender, ageGroup: "kids" };
+    }
     case null:
       return { gender: "", ageGroup: "" };
   }
