@@ -90,18 +90,20 @@ function toItems(
 ): ProductFeed {
   const productUrl = new URL(`/shop/products/${product.slug}`, origin);
   const shared = {
-    description: collapseWhitespace(
-      (product.descriptionDocument &&
-        productDescriptionText(product.descriptionDocument)) ||
-        product.name,
+    description: customerCopy(
+      collapseWhitespace(
+        (product.descriptionDocument &&
+          productDescriptionText(product.descriptionDocument)) ||
+          product.name,
+      ),
     ),
     condition: "new" as const,
     brand,
     gtin: null,
     ...audienceFields(product),
-    productType: product.category?.name ?? "",
+    productType: customerCopy(product.category?.name ?? ""),
     googleProductCategory: googleProductCategory(product),
-    material: collapseWhitespace(product.fabricComposition ?? ""),
+    material: customerCopy(collapseWhitespace(product.fabricComposition ?? "")),
   };
   const images = product.images.filter(
     ({ detail }) =>
@@ -158,7 +160,7 @@ function toItems(
           // Combos are single purchasable items; grouping them under
           // their own id keeps item_group_id present for every row.
           itemGroupId: product.id,
-          title: product.name,
+          title: customerCopy(product.name),
           inStock: product.inStock,
           ...prices(product.combo.price, product.compareAtPrice),
           link: productUrl.toString(),
@@ -200,7 +202,7 @@ function toItems(
       itemGroupId: product.id,
       // Variant suffix so grouped rows are distinguishable in catalogs that
       // list variants flat; the base name stays the customer-facing title.
-      title: `${product.name} - ${variant.color} / ${size}`,
+      title: customerCopy(`${product.name} - ${variant.color} / ${size}`),
       inStock: variant.inStock,
       ...prices(variant.price, variant.compareAtPrice),
       link: link.toString(),
@@ -294,6 +296,17 @@ function sizeValue(sizeLabel: string): string {
 
 function collapseWhitespace(value: string): string {
   return value.replace(/\s+/g, " ").trim();
+}
+
+/**
+ * AARAJ is a migrated legacy brand, never LKFM customer copy (owner
+ * decision; stored copy is rewritten by migration 0098). Guard the
+ * feed boundary too so a future admin paste cannot re-advertise it
+ * on Google/Meta/TikTok. Whole word only: SKUs like AAR-HZ-PO-CRM-M
+ * are identifiers and pass through untouched.
+ */
+function customerCopy(value: string): string {
+  return value.replace(/\bAARAJ\b/gi, "LKFM");
 }
 
 /** Shared CSV writer for the Meta and TikTok serializers. */
