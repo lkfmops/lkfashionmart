@@ -975,9 +975,17 @@ export class CatalogService {
       }
       // Combo products count toward the Combo category route as well as
       // their primary category, matching listPublished above.
-      if (productType === "combo" && comboCategory && categoryId !== comboCategory.id) {
+      if (
+        productType === "combo" &&
+        comboCategory &&
+        categoryId !== comboCategory.id
+      ) {
         visibleCategoryIds.add(comboCategory.id);
-        addCount(publishedProductCounts, comboCategory.id, publishedProductCount);
+        addCount(
+          publishedProductCounts,
+          comboCategory.id,
+          publishedProductCount,
+        );
         if (audience) {
           addCount(
             categoryFacets("combo").audiences,
