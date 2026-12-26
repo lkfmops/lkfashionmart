@@ -305,6 +305,21 @@ test("/kids redirects to the kids category and 404s are noindex only", async ({
   expect(contents.join(" ")).not.toContain("index, follow");
 });
 
+test("duplicate category URLs permanently redirect to the canonical category", async ({
+  page,
+}) => {
+  // Migration 0099 deactivated the duplicate "Pants" synonym layer above
+  // Trousers; its old URL and the Full-Zip alias must keep working.
+  for (const [source, destination] of [
+    ["/shop/categories/pants", "/shop/categories/trousers"],
+    ["/shop/categories/full-zip-jacket", "/shop/categories/full-zipper-jacket"],
+  ] as const) {
+    const response = await page.request.get(source, { maxRedirects: 0 });
+    expect(response.status()).toBe(308);
+    expect(response.headers()["location"]).toContain(destination);
+  }
+});
+
 test("breadcrumbs hide on mobile but keep BreadcrumbList schema", async ({
   page,
 }) => {

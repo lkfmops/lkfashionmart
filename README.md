@@ -503,7 +503,7 @@ dc run --rm migrate bootstrap-admin <user-id> --reason "Initial owner setup"
 | Roll back                             | Re-run the **deploy** job of an earlier successful Release run, or on the server `bash $OPS/deploy.sh rollback` (database changes are not undone) |
 | Status                                | `dc ps` (shortcuts from step 6)                                                                                                              |
 | Logs                                  | `dc logs -f --tail 100 api-blue` (or `web-blue`, `api-green`, `web-green`, `postgres`, `redis`; `cat /srv/sites/lkfashionmart/active-slot` shows the live slot)                                                                                  |
-| Backups                               | Every 6 hours and before each release, in `/srv/sites/lkfashionmart/backups`, kept 14 days                                                   |
+| Backups                               | Every 6 hours and before each release, verified and checksummed in `/srv/sites/lkfashionmart/backups`, kept 14 days; offsite copy, freshness and uptime alerts per [backups & monitoring](docs/operations/backups-monitoring.md) |
 
 #### Restoring a backup
 
@@ -515,9 +515,11 @@ dc exec -T postgres pg_restore -U lkfashionmart_admin -d lkfashionmart_productio
 dc start api-green web-green
 ```
 
-Copy backups off the server regularly; a backup on the same disk does not
-survive losing the server. Practise a restore into a scratch database before
-you rely on it.
+A backup on the same disk does not survive losing the server: enable the
+offsite rclone copy, freshness/uptime alerts and external monitoring in
+[backups & monitoring](docs/operations/backups-monitoring.md), verify the
+`.sha256` checksum before restoring, and practise a restore into a scratch
+database before you rely on it.
 
 PostgreSQL 16 is supported until **9 November 2028**; plan the major upgrade before
 then. Recommended host hardening for the shared server is listed in the
