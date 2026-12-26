@@ -78,6 +78,20 @@ const nextConfig: NextConfig = {
         destination: "/shop/categories/kids",
         permanent: true,
       },
+      // Duplicate-category cleanup (migration 0100): "Pants" was a synonym
+      // layer above Trousers and is deactivated; keep its old URL working.
+      {
+        source: "/shop/categories/pants",
+        destination: "/shop/categories/trousers",
+        permanent: true,
+      },
+      // The subcategory is named "Full-Zip Jacket" after its products;
+      // accept the matching slug spelling as an alias of the canonical one.
+      {
+        source: "/shop/categories/full-zip-jacket",
+        destination: "/shop/categories/full-zipper-jacket",
+        permanent: true,
+      },
     ];
   },
   async rewrites() {
