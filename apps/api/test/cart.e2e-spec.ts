@@ -35,7 +35,7 @@ describe("storefront cart", () => {
   let database: DatabaseService;
   let customer: Account;
   let otherCustomer: Account;
-  let variants: Array<{ id: string }>;
+  let variants: Array<{ id: string; sku: string }>;
 
   async function createAccount(name: string): Promise<Account> {
     const response = await auth.api.signUpEmail({
@@ -147,7 +147,10 @@ describe("storefront cart", () => {
           compareAtPriceBdt: 350,
         })),
       )
-      .returning({ id: catalogProductVariant.id });
+      .returning({
+        id: catalogProductVariant.id,
+        sku: catalogProductVariant.sku,
+      });
     await database.db.insert(inventoryStockBalance).values(
       variants.map(({ id }) => ({
         variantId: id,
