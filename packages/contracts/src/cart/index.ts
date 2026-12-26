@@ -43,7 +43,7 @@ export const CartLineSchema = z.strictObject({
     .int()
     .min(0)
     .max(MAX_CART_QUANTITY_PER_VARIANT)
-    .default(MAX_CART_QUANTITY_PER_VARIANT),
+    .optional(),
   availability: z.enum(["available", "unavailable", "out_of_stock"]),
   image: CartLineImageSchema.nullable().optional(),
   product: CartProductSnapshotSchema,
@@ -76,7 +76,7 @@ export const CartComboLineSchema = z.strictObject({
     .int()
     .min(0)
     .max(MAX_CART_QUANTITY_PER_VARIANT)
-    .default(MAX_CART_QUANTITY_PER_VARIANT),
+    .optional(),
   slug: z.string().min(1).max(120),
   name: z.string().min(1).max(160),
   unitPriceBdt: z.number().int().nonnegative().max(2_147_483_647),

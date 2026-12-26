@@ -1670,7 +1670,7 @@ export class CartService {
                 const variant = selectedVariants.find(
                   (selected) => selected.variant?.variantId === variantId,
                 )?.variant;
-                return variant
+                return variant && Number.isFinite(variant.availableQuantity)
                   ? Math.floor(variant.availableQuantity / demand)
                   : 0;
               }),

@@ -326,7 +326,9 @@ export function CartPage({ mergeMode }: { mergeMode: MergeMode }) {
                     <div className="flex items-center gap-3">
                       <Select
                         disabled={mutating || line.availability !== "available"}
-                        items={quantityOptionsFor(line.maxQuantity)}
+                        items={quantityOptionsFor(
+                          line.maxQuantity ?? MAX_CART_QUANTITY_PER_VARIANT,
+                        )}
                         value={String(line.quantity)}
                         onValueChange={(value) => {
                           if (typeof value === "string") {
@@ -341,13 +343,13 @@ export function CartPage({ mergeMode }: { mergeMode: MergeMode }) {
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent align="end">
-                          {quantityOptionsFor(line.maxQuantity).map(
-                            ({ label, value }) => (
-                              <SelectItem key={value} value={value}>
-                                {label}
-                              </SelectItem>
-                            ),
-                          )}
+                          {quantityOptionsFor(
+                            line.maxQuantity ?? MAX_CART_QUANTITY_PER_VARIANT,
+                          ).map(({ label, value }) => (
+                            <SelectItem key={value} value={value}>
+                              {label}
+                            </SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
                       <Button
@@ -419,7 +421,9 @@ export function CartPage({ mergeMode }: { mergeMode: MergeMode }) {
                         disabled={
                           mutating || combo.availability !== "available"
                         }
-                        items={quantityOptionsFor(combo.maxQuantity)}
+                        items={quantityOptionsFor(
+                          combo.maxQuantity ?? MAX_CART_QUANTITY_PER_VARIANT,
+                        )}
                         value={String(combo.quantity)}
                         onValueChange={(value) => {
                           if (typeof value === "string")
@@ -433,13 +437,13 @@ export function CartPage({ mergeMode }: { mergeMode: MergeMode }) {
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent align="end">
-                          {quantityOptionsFor(combo.maxQuantity).map(
-                            ({ label, value }) => (
-                              <SelectItem key={value} value={value}>
-                                {label}
-                              </SelectItem>
-                            ),
-                          )}
+                          {quantityOptionsFor(
+                            combo.maxQuantity ?? MAX_CART_QUANTITY_PER_VARIANT,
+                          ).map(({ label, value }) => (
+                            <SelectItem key={value} value={value}>
+                              {label}
+                            </SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
                       <Button
@@ -539,7 +543,9 @@ export function CartPage({ mergeMode }: { mergeMode: MergeMode }) {
                       {line.availability === "available" && (
                         <Select
                           disabled={isResolving}
-                          items={quantityOptionsFor(line.maxQuantity)}
+                          items={quantityOptionsFor(
+                            line.maxQuantity ?? MAX_CART_QUANTITY_PER_VARIANT,
+                          )}
                           value={String(line.quantity)}
                           onValueChange={(value) => {
                             if (typeof value === "string") {
@@ -560,13 +566,13 @@ export function CartPage({ mergeMode }: { mergeMode: MergeMode }) {
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent align="end">
-                            {quantityOptionsFor(line.maxQuantity).map(
-                              ({ label, value }) => (
-                                <SelectItem key={value} value={value}>
-                                  {label}
-                                </SelectItem>
-                              ),
-                            )}
+                            {quantityOptionsFor(
+                              line.maxQuantity ?? MAX_CART_QUANTITY_PER_VARIANT,
+                            ).map(({ label, value }) => (
+                              <SelectItem key={value} value={value}>
+                                {label}
+                              </SelectItem>
+                            ))}
                           </SelectContent>
                         </Select>
                       )}
@@ -623,7 +629,9 @@ export function CartPage({ mergeMode }: { mergeMode: MergeMode }) {
                       {combo.availability === "available" && (
                         <Select
                           disabled={isResolving}
-                          items={quantityOptionsFor(combo.maxQuantity)}
+                          items={quantityOptionsFor(
+                            combo.maxQuantity ?? MAX_CART_QUANTITY_PER_VARIANT,
+                          )}
                           value={String(combo.quantity)}
                           onValueChange={(value) => {
                             if (typeof value === "string")
@@ -644,13 +652,14 @@ export function CartPage({ mergeMode }: { mergeMode: MergeMode }) {
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent align="end">
-                            {quantityOptionsFor(combo.maxQuantity).map(
-                              ({ label, value }) => (
-                                <SelectItem key={value} value={value}>
-                                  {label}
-                                </SelectItem>
-                              ),
-                            )}
+                            {quantityOptionsFor(
+                              combo.maxQuantity ??
+                                MAX_CART_QUANTITY_PER_VARIANT,
+                            ).map(({ label, value }) => (
+                              <SelectItem key={value} value={value}>
+                                {label}
+                              </SelectItem>
+                            ))}
                           </SelectContent>
                         </Select>
                       )}
