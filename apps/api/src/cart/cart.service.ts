@@ -84,7 +84,8 @@ type CartStoredComboLine = z.infer<typeof CartStoredComboLineSchema>;
 type CartStoredState = z.infer<typeof CartStoredStateSchema>;
 type CartAvailabilityVariant = Pick<CatalogCartVariant, "variantId"> &
   Partial<Pick<CatalogCartVariant, "inStock" | "availableQuantity">> &
-  Partial<Pick<CatalogCartVariant, "image">>;
+  Partial<Pick<CatalogCartVariant, "image">> &
+  Partial<Pick<CatalogCartVariant, "sku">>;
 type CustomerCartHeader = Pick<
   typeof customerCart.$inferSelect,
   "id" | "currency" | "schemaVersion" | "revision"
@@ -1600,6 +1601,14 @@ export class CartService {
         );
         return {
           ...line,
+          // The SKU is the canonical catalog id, so it always comes from
+          // the current variant, never a stored legacy/tampered snapshot.
+          // Price and other display fields stay as the stored snapshot
+          // until the line is re-set (see cart price-refresh semantics).
+          product:
+            variant?.sku && variant.sku !== line.product.sku
+              ? { ...line.product, sku: variant.sku }
+              : line.product,
           maxQuantity,
           ...(variant?.image ? { image: variant.image } : {}),
           availability: !variant
