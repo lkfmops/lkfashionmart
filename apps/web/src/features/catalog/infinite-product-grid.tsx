@@ -191,32 +191,52 @@ export function InfiniteProductGrid({
 
   const grouped = pathname === "/shop/categories/combo" && !query.audience;
   const sections = grouped
-    ? (["kids", "men", "women", "unisex"] as const)
-        .map((audience) => ({
-          audience,
-          label:
-            audience === "kids"
+    ? (() => {
+        const byKey = new Map<
+          string,
+          {
+            key: string;
+            label: string;
+            order: number;
+            items: { product: (typeof products)[number]; index: number }[];
+          }
+        >();
+        products.forEach((product, index) => {
+          const categories = product.comboSummary?.categories ?? [];
+          const categoryKey = categories.map(({ slug }) => slug).join("+");
+          const key = `${product.audience ?? "more"}:${categoryKey || product.category?.slug || "combo"}`;
+          // Label from the product name before "Combo" (colour suffix after
+          // the dash dropped), so Henley and Sweatshirt & Jacket read as
+          // their own subcategories; grouping itself is by component
+          // categories from the API, never by name or slug lists.
+          const nameLabel = product.name
+            .split(/\s+[\u2013-]\s+/)[0]
+            ?.replace(/\s+Combo$/i, "")
+            .trim();
+          const label =
+            product.audience === "kids"
               ? "Kids Combos"
-              : audience === "men"
-                ? "Men Combos"
-                : audience === "women"
-                  ? "Women Combos"
-                  : "Unisex Combos",
-          items: products
-            .map((product, index) => ({ product, index }))
-            .filter(({ product }) => product.audience === audience),
-        }))
-        .filter((section) => section.items.length > 0)
-        .concat(
-          (() => {
-            const items = products
-              .map((product, index) => ({ product, index }))
-              .filter(({ product }) => !product.audience);
-            return items.length
-              ? [{ audience: "unisex" as const, label: "More Combos", items }]
-              : [];
-          })(),
-        )
+              : nameLabel
+                ? `${nameLabel} Combos`
+                : categories.length
+                  ? `${categories.map(({ name }) => name).join(" & ")} Combos`
+                  : "More Combos";
+          const order =
+            product.audience === "kids"
+              ? 0
+              : product.audience === "men"
+                ? 1
+                : product.audience === "women"
+                  ? 2
+                  : 3;
+          const section = byKey.get(key) ?? { key, label, order, items: [] };
+          section.items.push({ product, index });
+          byKey.set(key, section);
+        });
+        return [...byKey.values()]
+          .filter((section) => section.items.length > 0)
+          .sort((a, b) => a.order - b.order);
+      })()
     : null;
   const renderItems = (
     items: { product: (typeof products)[number]; index: number }[],
@@ -246,18 +266,20 @@ export function InfiniteProductGrid({
         <div className="space-y-10">
           {sections.map((section) => (
             <section
-              key={section.label}
-              aria-labelledby={`combo-${section.audience}`}
+              key={section.key}
+              aria-labelledby={`combo-${section.key.replace(/[^a-z0-9]+/gi, "-")}`}
             >
-              <h2
-                id={`combo-${section.audience}`}
-                className="text-foreground mb-4 text-left text-2xl font-bold uppercase tracking-tight sm:mb-8 sm:text-center sm:text-3xl"
-              >
-                {section.label}{" "}
-                <span className="text-sm font-normal text-muted-foreground">
+              <div className="mb-4 flex items-baseline justify-between gap-4 sm:mb-8">
+                <h2
+                  id={`combo-${section.key.replace(/[^a-z0-9]+/gi, "-")}`}
+                  className="text-foreground text-left text-2xl font-bold uppercase tracking-tight sm:text-3xl"
+                >
+                  {section.label}
+                </h2>
+                <span className="shrink-0 text-sm font-normal uppercase text-muted-foreground">
                   {section.items.length} products
                 </span>
-              </h2>
+              </div>
               <ul aria-busy={status === "loading"} className={className}>
                 {renderItems(section.items)}
               </ul>

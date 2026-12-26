@@ -299,11 +299,22 @@ export const CatalogComboSummarySchema = z.strictObject({
   selectionMode: CatalogComboSelectionModeSchema,
   itemCount: z.number().int().min(2).max(MAX_COMBO_COMPONENTS),
   colors: z.array(z.string().min(1).max(80)).max(MAX_COMBO_SUMMARY_COLORS),
+  /** Component product categories, for subcategory-wise combo sections. */
+  categories: z
+    .array(
+      z.strictObject({
+        name: z.string().min(1).max(80),
+        slug: z.string().min(1).max(80),
+      }),
+    )
+    .max(MAX_COMBO_COMPONENTS)
+    .default([]),
 });
 export type CatalogComboSummary = z.infer<typeof CatalogComboSummarySchema>;
 
 export function summarizeCatalogCombo(
   combo: CatalogCombo,
+  categories: CatalogComboSummary["categories"] = [],
 ): CatalogComboSummary {
   const colors =
     combo.selectionMode === "fixed_combo"
@@ -319,6 +330,7 @@ export function summarizeCatalogCombo(
     colors: uniqueOptions(colors.map((color) => color.trim()))
       .filter(Boolean)
       .slice(0, MAX_COMBO_SUMMARY_COLORS),
+    categories,
   };
 }
 
