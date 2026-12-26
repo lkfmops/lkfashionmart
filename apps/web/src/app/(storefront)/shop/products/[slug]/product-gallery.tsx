@@ -288,7 +288,7 @@ export function ProductGallery({
                         }
                         onError={() => markFailed(image.detail.src)}
                         onLoad={() => markLoaded(image.detail.src)}
-                              sizes="100vw"
+                        sizes="100vw"
                         src={image.detail.src}
                         unoptimized
                       />
