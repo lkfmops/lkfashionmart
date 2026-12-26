@@ -251,7 +251,7 @@ export function InfiniteProductGrid({
             >
               <h2
                 id={`combo-${section.audience}`}
-                className="text-left text-xl font-semibold tracking-tight"
+                className="text-foreground mb-4 text-left text-2xl font-bold uppercase tracking-tight sm:mb-8 sm:text-center sm:text-3xl"
               >
                 {section.label}{" "}
                 <span className="text-sm font-normal text-muted-foreground">
