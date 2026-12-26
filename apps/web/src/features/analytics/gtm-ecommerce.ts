@@ -34,6 +34,7 @@ export type EcommercePayload = {
   currency: typeof CURRENCY;
   value?: number;
   shipping?: number;
+  tax?: number;
   transaction_id?: string;
   item_list_id?: string;
   item_list_name?: string;
@@ -106,6 +107,9 @@ function clearStaleEventFields() {
     num_items: null,
     value: null,
     currency: null,
+    transaction_id: null,
+    shipping: null,
+    tax: null,
     item_list_id: null,
     item_list_name: null,
     shipping_tier: null,
@@ -178,6 +182,13 @@ export function sendEcommerceEvent(
     ),
     ...(value === undefined ? {} : { value }),
     currency: ecommerce.currency,
+    ...(ecommerce.transaction_id === undefined
+      ? {}
+      : { transaction_id: ecommerce.transaction_id }),
+    ...(ecommerce.shipping === undefined
+      ? {}
+      : { shipping: ecommerce.shipping }),
+    ...(ecommerce.tax === undefined ? {} : { tax: ecommerce.tax }),
     // Top-level copies so GTM maps them with plain Data Layer variables,
     // the same rule as the Meta catalog fields above.
     ...(ecommerce.item_list_id === undefined

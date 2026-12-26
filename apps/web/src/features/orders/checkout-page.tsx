@@ -67,7 +67,9 @@ type CheckoutFormValues = z.output<typeof checkoutFormSchema>;
 const checkoutPurchaseSnapshotSchema = z.object({
   currency: z.literal(CURRENCY),
   value: z.number().int().nonnegative(),
-  shipping: z.number().int().positive(),
+  shipping: z.number().int().nonnegative(),
+  // No tax is charged at checkout; GA4 still expects an explicit tax.
+  tax: z.number().int().nonnegative().default(0),
   items: z
     .array(
       z.object({
@@ -1015,6 +1017,7 @@ function createCheckoutPurchaseSnapshot(
     currency: quote.currency,
     value: quote.merchandiseGrossBdt,
     shipping: quote.delivery.grossAmountBdt,
+    tax: 0,
     items: [
       ...quote.lines
         .filter((line) => line.comboGroupId === null)

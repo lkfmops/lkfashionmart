@@ -348,11 +348,15 @@ test("recovering the same completed checkout reports Purchase once", async ({
     // Merchandise value only; delivery stays in ecommerce.shipping.
     value: 1500,
     currency: "BDT",
+    transaction_id: "ORD-026-00777",
+    shipping: 80,
+    tax: 0,
     ecommerce: {
       transaction_id: "ORD-026-00777",
       currency: "BDT",
       value: 1500,
       shipping: 80,
+      tax: 0,
       items: [
         {
           item_id: "00000000-0000-4000-8000-000000000b04",
