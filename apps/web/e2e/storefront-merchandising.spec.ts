@@ -66,6 +66,32 @@ test.describe("combo product cards", () => {
     await expect(single).toBeVisible();
     await expect(single.getByText(/Combo/)).toHaveCount(0);
   });
+
+  test("category route filters Singles and Combos with a canonical All URL", async ({
+    page,
+  }) => {
+    await page.goto("/shop/categories/t-shirts");
+    const typeNav = page.getByRole("navigation", {
+      name: "Filter by product type",
+    });
+    await expect(typeNav.getByRole("link", { name: /All/ })).toBeVisible();
+    await expect(typeNav.getByRole("link", { name: /Singles/ })).toBeVisible();
+    await typeNav.getByRole("link", { name: /Combos/ }).click();
+    await expect(page).toHaveURL("/shop/categories/t-shirts?type=combo");
+    await expect(card(page, "Classic Polo Combo 1")).toBeVisible();
+    await expect(card(page, "Grid Tee 1")).toHaveCount(0);
+    // The type facet canonicalizes to the unfiltered category.
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      "href",
+      /\/shop\/categories\/t-shirts$/,
+    );
+    await typeNav.getByRole("link", { name: /Singles/ }).click();
+    await expect(page).toHaveURL("/shop/categories/t-shirts?type=single");
+    await expect(card(page, "Grid Tee 1")).toBeVisible();
+    await expect(card(page, "Classic Polo Combo 1")).toHaveCount(0);
+    await typeNav.getByRole("link", { name: /All/ }).click();
+    await expect(page).toHaveURL("/shop/categories/t-shirts");
+  });
 });
 
 test.describe("homepage and shop audiences", () => {

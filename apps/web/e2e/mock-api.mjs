@@ -681,7 +681,7 @@ function gridComboFixtures() {
     id: id(),
     slug: `classic-polo-combo-${index + 1}`,
     name: `Classic Polo Combo ${index + 1}`,
-    category: null,
+    category: categoryReference(tshirtCategory),
     createdAt: `2026-11-0${index + 1}T00:00:00.000Z`,
     combo: {
       price: { amountBdt: 1800 },
@@ -1848,6 +1848,7 @@ const server = createServer(async (request, response) => {
     send(response, 200, {
       categories: publicCategoryFilters(publishedProducts),
       audiences: publicAudienceFilters(publishedProducts),
+      productTypes: publicProductTypeFilters(publishedProducts),
       colors: uniqueFilterValues(purchasableVariants.map(({ color }) => color)),
       sizes: sortSizeValues(
         uniqueFilterValues(
@@ -2356,6 +2357,7 @@ function makeCategory(name, slug, parentId = null) {
     slug,
     parentId,
     isActive: true,
+    membershipRule: "manual",
     editRevision: 1,
     createdAt: now,
     updatedAt: now,
@@ -2388,14 +2390,14 @@ function refreshCategoryTree() {
 }
 
 function categoryOption(category) {
-  const { id, name, slug, parentId, path, isLeaf } = category;
-  return { id, name, slug, parentId, path, isLeaf };
+  const { id, name, slug, parentId, path, isLeaf, membershipRule } = category;
+  return { id, name, slug, parentId, path, isLeaf, membershipRule };
 }
 
 function categoryReference(category) {
   if (!category) return null;
-  const { id, name, slug, parentId } = category;
-  return { id, name, slug, parentId };
+  const { id, name, slug, parentId, membershipRule } = category;
+  return { id, name, slug, parentId, membershipRule };
 }
 
 function isActiveCategory(categoryId) {
@@ -2439,6 +2441,58 @@ function categoryMatches(categoryId, slug) {
       : null;
   }
   return false;
+}
+
+// As the API: primary category, component categories (combos) and virtual
+// combo collections, distinct per product.
+function productMembershipCategoryIds(product, source) {
+  const seeds = [product.category?.id];
+  if (product.productType === "combo" && product.combo) {
+    for (const component of product.combo.components) {
+      seeds.push(
+        component.category?.id ??
+          source.find(({ id }) => id === component.productId)?.category?.id,
+      );
+    }
+    for (const category of categories) {
+      if (category.membershipRule === "combo_products" && category.isActive) {
+        seeds.push(category.id);
+      }
+    }
+  }
+  const expanded = new Set();
+  for (const seed of seeds) {
+    let current = categories.find(({ id }) => id === seed);
+    const visited = new Set();
+    while (current && !visited.has(current.id)) {
+      visited.add(current.id);
+      expanded.add(current.id);
+      current = current.parentId
+        ? categories.find(({ id }) => id === current.parentId)
+        : null;
+    }
+  }
+  return expanded;
+}
+
+function productMatchesCategory(product, slug, source) {
+  const root = categories.find(
+    (category) => category.slug === slug && category.isActive,
+  );
+  return Boolean(
+    root && productMembershipCategoryIds(product, source).has(root.id),
+  );
+}
+
+function publicProductTypeFilters(source) {
+  return ["single", "combo"].flatMap((productType) => {
+    const publishedProductCount = source.filter(
+      (product) => (product.productType ?? "single") === productType,
+    ).length;
+    return publishedProductCount > 0
+      ? [{ productType, publishedProductCount }]
+      : [];
+  });
 }
 
 function productDetail(product, management = false) {
@@ -2623,7 +2677,7 @@ function sendPublishedProductPage(response, source, url) {
   const query = parsed.data;
   const facetSource = query.category
     ? source.filter((product) =>
-        categoryMatches(product.category?.id, query.category),
+        productMatchesCategory(product, query.category, source),
       )
     : source;
   const matching = source.filter((product) => {
@@ -2644,8 +2698,11 @@ function sendPublishedProductPage(response, source, url) {
     if (query.audience && product.audience !== query.audience) return false;
     if (
       query.category &&
-      !categoryMatches(product.category?.id, query.category)
+      !productMatchesCategory(product, query.category, source)
     ) {
+      return false;
+    }
+    if (query.type && (product.productType ?? "single") !== query.type) {
       return false;
     }
     const colors = (query.color ?? []).map(normalize);
@@ -2767,6 +2824,7 @@ function sendPublishedProductPage(response, source, url) {
       : {
           categories: publicCategoryFilters(source),
           audiences: publicAudienceFilters(facetSource),
+          productTypes: publicProductTypeFilters(facetSource),
           colors: uniqueFilterValues(
             facetSource.flatMap((product) =>
               product.variants
@@ -2818,18 +2876,12 @@ function publicCategoryFilters(source) {
   const visible = new Set();
   const publishedProductCounts = new Map();
   for (const product of source) {
-    let current = product.category;
-    const visited = new Set();
-    while (current && !visited.has(current.id)) {
-      visited.add(current.id);
-      visible.add(current.id);
+    for (const categoryId of productMembershipCategoryIds(product, source)) {
+      visible.add(categoryId);
       publishedProductCounts.set(
-        current.id,
-        (publishedProductCounts.get(current.id) ?? 0) + 1,
+        categoryId,
+        (publishedProductCounts.get(categoryId) ?? 0) + 1,
       );
-      current = current.parentId
-        ? categories.find(({ id }) => id === current.parentId)
-        : null;
     }
   }
   return refreshCategoryTree()

@@ -16,6 +16,7 @@ import {
 import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { AuditTransaction } from "../platform/audit/audit.types.js";
 import {
+  catalogCategory,
   catalogCombo,
   catalogComboComponent,
   catalogProduct,
@@ -144,11 +145,20 @@ export async function loadCombos(
       productName: catalogProduct.name,
       fixedColor: catalogComboComponent.fixedColor,
       sortOrder: catalogComboComponent.sortOrder,
+      categoryId: catalogCategory.id,
+      categoryName: catalogCategory.name,
+      categorySlug: catalogCategory.slug,
+      categoryParentId: catalogCategory.parentId,
+      categoryMembershipRule: catalogCategory.membershipRule,
     })
     .from(catalogComboComponent)
     .innerJoin(
       catalogProduct,
       eq(catalogProduct.id, catalogComboComponent.productId),
+    )
+    .leftJoin(
+      catalogCategory,
+      eq(catalogCategory.id, catalogProduct.categoryId),
     )
     .where(inArray(catalogComboComponent.comboProductId, [...productIds]))
     .orderBy(
@@ -188,6 +198,19 @@ export async function loadCombos(
             id: component.id,
             productId: component.productId,
             productName: component.productName,
+            category:
+              component.categoryId &&
+              component.categoryName &&
+              component.categorySlug &&
+              component.categoryMembershipRule
+                ? {
+                    id: component.categoryId,
+                    name: component.categoryName,
+                    slug: component.categorySlug,
+                    parentId: component.categoryParentId,
+                    membershipRule: component.categoryMembershipRule,
+                  }
+                : null,
             fixedColor: component.fixedColor,
             ...(includeThumbnails
               ? {

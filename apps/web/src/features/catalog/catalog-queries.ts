@@ -50,6 +50,7 @@ export type CatalogPageSearchParams = {
   offset?: string | string[];
   audience?: string | string[];
   category?: string | string[];
+  type?: string | string[];
   color?: string | string[];
   size?: string | string[];
   minPriceBdt?: string | string[];
@@ -96,6 +97,7 @@ export function parsePublishedCatalogPageQuery(
     searchParams.offset,
     searchParams.audience,
     searchParams.category,
+    searchParams.type,
     searchParams.sort,
     searchParams.search,
     searchParams.minPriceBdt,
@@ -119,6 +121,7 @@ export function parsePublishedCatalogPageQuery(
       typeof searchParams.category === "string"
         ? searchParams.category
         : undefined,
+    type: typeof searchParams.type === "string" ? searchParams.type : undefined,
     color: searchParams.color,
     size: searchParams.size,
     minPriceBdt:
@@ -134,16 +137,19 @@ export function parsePublishedCatalogPageQuery(
 }
 
 /**
- * Each page of the default list is its own canonical URL. Searched, filtered,
- * sorted, resized and invalid lists repeat those pages, so they return null and
- * are kept out of the index, as Google's pagination guidance recommends.
+ * Each page of the default list is its own canonical URL. A Singles/Combos
+ * type filter is a facet of the same category, so it canonicalizes to the
+ * unfiltered category URL instead of competing with it in the index.
+ * Searched, otherwise filtered, sorted, resized and invalid lists repeat
+ * those pages, so they return null and are kept out of the index, as
+ * Google's pagination guidance recommends.
  */
 export function catalogCanonical(
   pathname: string,
   searchParams: CatalogPageSearchParams,
 ) {
   const query = parsePublishedCatalogPageQuery(searchParams);
-  const { limit, offset, ...criteria } = query ?? {};
+  const { limit, offset, type, ...criteria } = query ?? {};
   if (
     !query ||
     limit !== DEFAULT_PUBLIC_CATALOG_PAGE_SIZE ||
@@ -151,6 +157,7 @@ export function catalogCanonical(
   ) {
     return null;
   }
+  if (type) return pathname;
   return offset ? `${pathname}?offset=${offset}` : pathname;
 }
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CatalogCategoryReferenceSchema } from "./categories.js";
 import {
   CatalogProductImageVariantSchema,
   MAX_CATALOG_PRODUCT_MEDIA,
@@ -141,6 +142,8 @@ export const CatalogComboComponentSchema = z.strictObject({
   id: z.uuid(),
   productId: z.uuid(),
   productName: z.string().min(1).max(160),
+  /** The component product's primary category, when it has one. */
+  category: CatalogCategoryReferenceSchema.nullable().optional(),
   fixedColor: z.string().min(1).max(80).nullable(),
   thumbnails: z
     .array(CatalogComboThumbnailSchema)
@@ -342,6 +345,7 @@ export type CatalogComboManage = z.infer<typeof CatalogComboManageSchema>;
 export const CatalogComboCandidateSchema = z.strictObject({
   id: z.uuid(),
   name: z.string().min(1).max(160),
+  category: CatalogCategoryReferenceSchema.nullable().optional(),
   thumbnail: CatalogComboThumbnailSchema.nullable().optional(),
   variants: z
     .array(

@@ -23,6 +23,7 @@ import type {
   CatalogCombo,
   CatalogAudience,
   CatalogAudienceFacet,
+  CatalogProductTypeFacet,
 } from "@lkfashionmart/contracts";
 import {
   API_V1_BASE_PATH,
@@ -56,9 +57,9 @@ import {
   type CatalogProductUpdateInput,
 } from "@lkfashionmart/contracts/product-details";
 import {
+  alias,
   and,
   asc,
-  count,
   desc,
   eq,
   exists,
@@ -325,21 +326,44 @@ export class CatalogService {
     if (query.audience) {
       conditions.push(eq(catalogProduct.audience, query.audience));
     }
+    if (query.type) {
+      conditions.push(eq(catalogProduct.productType, query.type));
+    }
     if (query.category) {
-      const categoryIds = await this.getCategorySubtreeIds(query.category);
-      // Combo is a product type as well as a category: a combo whose primary
-      // category is e.g. Kids must still appear in the Combo category route,
-      // without duplicating the product or losing its primary category.
-      conditions.push(
-        categoryIds.length
-          ? query.category === "combo"
-            ? or(
-                inArray(catalogProduct.categoryId, categoryIds),
-                eq(catalogProduct.productType, "combo"),
-              )!
-            : inArray(catalogProduct.categoryId, categoryIds)
-          : sql`false`,
-      );
+      const membership = await this.resolveCategoryMembership(query.category);
+      if (!membership) {
+        conditions.push(sql`false`);
+      } else {
+        // One canonical product, several memberships: a combo appears in
+        // its primary category, in every component product's category and
+        // in any virtual combo collection. The OR keeps it a single row.
+        const componentProduct = alias(catalogProduct, "component_product");
+        const componentInCategory = this.database.db
+          .select({ id: catalogComboComponent.id })
+          .from(catalogComboComponent)
+          .innerJoin(
+            componentProduct,
+            eq(componentProduct.id, catalogComboComponent.productId),
+          )
+          .where(
+            and(
+              eq(catalogComboComponent.comboProductId, catalogProduct.id),
+              inArray(componentProduct.categoryId, membership.categoryIds),
+            ),
+          );
+        conditions.push(
+          or(
+            inArray(catalogProduct.categoryId, membership.categoryIds),
+            and(
+              eq(catalogProduct.productType, "combo"),
+              exists(componentInCategory),
+            ),
+            ...(membership.membershipRule === "combo_products"
+              ? [eq(catalogProduct.productType, "combo")]
+              : []),
+          )!,
+        );
+      }
     }
 
     if (hasVariantFilters(query)) {
@@ -534,7 +558,7 @@ export class CatalogService {
           ...new Map(
             combo.components.flatMap(({ productId: componentId }) => {
               const category = categoryByComponentProduct.get(componentId);
-              return category && category.slug !== "combo"
+              return category && category.membershipRule !== "combo_products"
                 ? [
                     [
                       category.slug,
@@ -818,17 +842,21 @@ export class CatalogService {
     ];
   }
 
-  private async getCategorySubtreeIds(slug: string): Promise<string[]> {
+  private async resolveCategoryMembership(slug: string): Promise<{
+    categoryIds: string[];
+    membershipRule: "manual" | "combo_products";
+  } | null> {
     const categories = await this.database.db
       .select({
         id: catalogCategory.id,
         slug: catalogCategory.slug,
         parentId: catalogCategory.parentId,
+        membershipRule: catalogCategory.membershipRule,
       })
       .from(catalogCategory)
       .where(eq(catalogCategory.isActive, true));
     const root = categories.find((category) => category.slug === slug);
-    if (!root) return [];
+    if (!root) return null;
     const ids = new Set([root.id]);
     const categoriesById = new Map(
       categories.map((category) => [category.id, category]),
@@ -845,7 +873,7 @@ export class CatalogService {
         parentId = categoriesById.get(parentId)?.parentId ?? null;
       }
     }
-    return [...ids];
+    return { categoryIds: [...ids], membershipRule: root.membershipRule };
   }
 
   async getPublishedProductFilterOptions(
@@ -854,96 +882,149 @@ export class CatalogService {
     const cached = await readPublishedFilterOptionsCache();
     if (cached) return filterOptionsForCategory(cached, categorySlug);
 
-    const [productCounts, variantValues, comboVariantValues, categoryOptions] =
-      await Promise.all([
-        this.database.db
-          .select({
-            categoryId: catalogProduct.categoryId,
-            audience: catalogProduct.audience,
-            productType: catalogProduct.productType,
-            publishedProductCount: count(),
-          })
-          .from(catalogProduct)
-          .where(and(...this.publishedProductEligibilityConditions()))
-          .groupBy(
-            catalogProduct.categoryId,
-            catalogProduct.audience,
-            catalogProduct.productType,
+    const [
+      eligibleProducts,
+      componentCategoryRows,
+      variantValues,
+      comboVariantValues,
+      categoryOptions,
+    ] = await Promise.all([
+      this.database.db
+        .select({
+          id: catalogProduct.id,
+          categoryId: catalogProduct.categoryId,
+          audience: catalogProduct.audience,
+          productType: catalogProduct.productType,
+        })
+        .from(catalogProduct)
+        .where(and(...this.publishedProductEligibilityConditions())),
+      this.database.db
+        .select({
+          comboProductId: catalogComboComponent.comboProductId,
+          categoryId: catalogProduct.categoryId,
+        })
+        .from(catalogComboComponent)
+        .innerJoin(
+          catalogProduct,
+          eq(catalogProduct.id, catalogComboComponent.productId),
+        ),
+      this.database.db
+        .select({
+          productId: catalogProduct.id,
+          color: catalogProductVariant.color,
+          size: catalogProductVariant.sizeLabel,
+          minPriceBdt: sql<number>`min(${catalogProductVariant.priceBdt})`,
+          maxPriceBdt: sql<number>`max(${catalogProductVariant.priceBdt})`,
+        })
+        .from(catalogProductVariant)
+        .innerJoin(
+          catalogProduct,
+          eq(catalogProductVariant.productId, catalogProduct.id),
+        )
+        .where(
+          and(
+            ...this.publishedProductEligibilityConditions(),
+            eq(catalogProductVariant.isActive, true),
+            isNotNull(catalogProductVariant.priceBdt),
           ),
-        this.database.db
-          .select({
-            categoryId: catalogProduct.categoryId,
-            color: catalogProductVariant.color,
-            size: catalogProductVariant.sizeLabel,
-            minPriceBdt: sql<number>`min(${catalogProductVariant.priceBdt})`,
-            maxPriceBdt: sql<number>`max(${catalogProductVariant.priceBdt})`,
-          })
-          .from(catalogProductVariant)
-          .innerJoin(
-            catalogProduct,
-            eq(catalogProductVariant.productId, catalogProduct.id),
-          )
-          .where(
-            and(
-              ...this.publishedProductEligibilityConditions(),
-              eq(catalogProductVariant.isActive, true),
-              isNotNull(catalogProductVariant.priceBdt),
-            ),
-          )
-          .groupBy(
-            catalogProduct.categoryId,
-            catalogProductVariant.color,
-            catalogProductVariant.sizeLabel,
-          ),
-        this.database.db
-          .select({
-            categoryId: catalogProduct.categoryId,
-            color: catalogProductVariant.color,
-            size: catalogProductVariant.sizeLabel,
-            minPriceBdt: catalogCombo.priceBdt,
-            maxPriceBdt: catalogCombo.priceBdt,
-          })
-          .from(catalogCombo)
-          .innerJoin(
-            catalogProduct,
-            eq(catalogCombo.productId, catalogProduct.id),
-          )
-          .innerJoin(
-            catalogComboComponent,
-            eq(catalogComboComponent.comboProductId, catalogCombo.productId),
-          )
-          .innerJoin(
-            catalogProductVariant,
-            eq(
-              catalogProductVariant.productId,
-              catalogComboComponent.productId,
-            ),
-          )
-          .where(
-            and(
-              ...this.publishedProductEligibilityConditions(),
-              eq(catalogProductVariant.isActive, true),
-              isNotNull(catalogProductVariant.priceBdt),
-              or(
-                isNull(catalogComboComponent.fixedColor),
-                sql`lower(btrim(${catalogComboComponent.fixedColor})) = lower(btrim(${catalogProductVariant.color}))`,
-              ),
+        )
+        .groupBy(
+          catalogProduct.id,
+          catalogProductVariant.color,
+          catalogProductVariant.sizeLabel,
+        ),
+      this.database.db
+        .select({
+          productId: catalogProduct.id,
+          color: catalogProductVariant.color,
+          size: catalogProductVariant.sizeLabel,
+          minPriceBdt: catalogCombo.priceBdt,
+          maxPriceBdt: catalogCombo.priceBdt,
+        })
+        .from(catalogCombo)
+        .innerJoin(
+          catalogProduct,
+          eq(catalogCombo.productId, catalogProduct.id),
+        )
+        .innerJoin(
+          catalogComboComponent,
+          eq(catalogComboComponent.comboProductId, catalogCombo.productId),
+        )
+        .innerJoin(
+          catalogProductVariant,
+          eq(catalogProductVariant.productId, catalogComboComponent.productId),
+        )
+        .where(
+          and(
+            ...this.publishedProductEligibilityConditions(),
+            eq(catalogProductVariant.isActive, true),
+            isNotNull(catalogProductVariant.priceBdt),
+            or(
+              isNull(catalogComboComponent.fixedColor),
+              sql`lower(btrim(${catalogComboComponent.fixedColor})) = lower(btrim(${catalogProductVariant.color}))`,
             ),
           ),
-        this.categories.listPublic(),
-      ]);
-    const allVariantValues = [
-      ...variantValues.map((row) => ({ ...row, isCombo: false })),
-      ...comboVariantValues.map((row) => ({ ...row, isCombo: true })),
-    ];
+        ),
+      this.categories.listPublic(),
+    ]);
+    const allVariantValues = [...variantValues, ...comboVariantValues];
 
     const categoriesById = new Map(
       categoryOptions.categories.map((category) => [category.id, category]),
     );
+    const virtualCategoryIds = categoryOptions.categories
+      .filter(({ membershipRule }) => membershipRule === "combo_products")
+      .map(({ id }) => id);
+    const componentCategoryIdsByCombo = new Map<string, string[]>();
+    for (const { comboProductId, categoryId } of componentCategoryRows) {
+      if (!categoryId) continue;
+      const rows = componentCategoryIdsByCombo.get(comboProductId) ?? [];
+      rows.push(categoryId);
+      componentCategoryIdsByCombo.set(comboProductId, rows);
+    }
+    // Distinct membership per product: primary category, every component
+    // category (combos) and virtual combo collections, each expanded to
+    // its ancestors once, so counts never double-count one product.
+    const membershipCategoryIds = (product: {
+      id: string;
+      categoryId: string | null;
+      productType: "single" | "combo";
+    }): Set<string> => {
+      const seeds = [
+        ...(product.categoryId ? [product.categoryId] : []),
+        ...(product.productType === "combo"
+          ? [
+              ...(componentCategoryIdsByCombo.get(product.id) ?? []),
+              ...virtualCategoryIds,
+            ]
+          : []),
+      ];
+      const expanded = new Set<string>();
+      for (const seed of seeds) {
+        let currentId: string | null = seed;
+        const visited = new Set<string>();
+        while (currentId && !visited.has(currentId)) {
+          visited.add(currentId);
+          const category = categoriesById.get(currentId);
+          if (!category) break;
+          expanded.add(currentId);
+          currentId = category.parentId;
+        }
+      }
+      return expanded;
+    };
+    const membershipByProduct = new Map(
+      eligibleProducts.map((product) => [
+        product.id,
+        membershipCategoryIds(product),
+      ]),
+    );
+
     const categoryFacetValues = new Map<
       string,
       {
         audiences: Map<CatalogAudience, number>;
+        productTypes: Map<"single" | "combo", number>;
         colors: Set<string>;
         sizes: Set<string>;
         priceRange: CatalogPriceRange | null;
@@ -954,6 +1035,7 @@ export class CatalogService {
       if (!values) {
         values = {
           audiences: new Map(),
+          productTypes: new Map(),
           colors: new Set(),
           sizes: new Set(),
           priceRange: null,
@@ -969,85 +1051,43 @@ export class CatalogService {
         maxPriceBdt: row.maxPriceBdt,
       };
       priceRange = mergePriceRanges(priceRange, range);
-
-      let currentId: string | null = row.categoryId;
-      const visited = new Set<string>();
-      while (currentId && !visited.has(currentId)) {
-        visited.add(currentId);
-        const category = categoriesById.get(currentId);
-        if (!category) break;
+      for (const categoryId of membershipByProduct.get(row.productId) ?? []) {
+        const category = categoriesById.get(categoryId);
+        if (!category) continue;
         const values = categoryFacets(category.slug);
-        values.priceRange = mergePriceRanges(values.priceRange, range);
-        values.colors.add(row.color);
-        values.sizes.add(row.size);
-        currentId = category.parentId;
-      }
-      if (row.isCombo) {
-        const values = categoryFacets("combo");
         values.priceRange = mergePriceRanges(values.priceRange, range);
         values.colors.add(row.color);
         values.sizes.add(row.size);
       }
     }
 
-    const visibleCategoryIds = new Set<string>();
     const publishedProductCounts = new Map<string, number>();
     const audienceCounts = new Map<CatalogAudience, number>();
-    const comboCategory = categoryOptions.categories.find(
-      (category) => category.slug === "combo",
-    );
-    for (const {
-      audience,
-      categoryId,
-      productType,
-      publishedProductCount,
-    } of productCounts) {
-      if (audience) addCount(audienceCounts, audience, publishedProductCount);
-      let currentId = categoryId;
-      while (currentId) {
-        visibleCategoryIds.add(currentId);
-        addCount(publishedProductCounts, currentId, publishedProductCount);
-        const category = categoriesById.get(currentId);
-        if (audience && category) {
-          addCount(
-            categoryFacets(category.slug).audiences,
-            audience,
-            publishedProductCount,
-          );
+    const productTypeCounts = new Map<"single" | "combo", number>();
+    for (const product of eligibleProducts) {
+      if (product.audience) addCount(audienceCounts, product.audience, 1);
+      addCount(productTypeCounts, product.productType, 1);
+      for (const categoryId of membershipByProduct.get(product.id) ?? []) {
+        addCount(publishedProductCounts, categoryId, 1);
+        const category = categoriesById.get(categoryId);
+        if (!category) continue;
+        const facets = categoryFacets(category.slug);
+        if (product.audience) {
+          addCount(facets.audiences, product.audience, 1);
         }
-        currentId = category?.parentId ?? null;
-      }
-      // Combo products count toward the Combo category route as well as
-      // their primary category, matching listPublished above.
-      if (
-        productType === "combo" &&
-        comboCategory &&
-        categoryId !== comboCategory.id
-      ) {
-        visibleCategoryIds.add(comboCategory.id);
-        addCount(
-          publishedProductCounts,
-          comboCategory.id,
-          publishedProductCount,
-        );
-        if (audience) {
-          addCount(
-            categoryFacets("combo").audiences,
-            audience,
-            publishedProductCount,
-          );
-        }
+        addCount(facets.productTypes, product.productType, 1);
       }
     }
 
     const options: CatalogProductFilterOptions = {
       categories: categoryOptions.categories
-        .filter(({ id }) => visibleCategoryIds.has(id))
+        .filter(({ id }) => publishedProductCounts.has(id))
         .map((category) => ({
           ...category,
           publishedProductCount: publishedProductCounts.get(category.id) ?? 0,
         })),
       audiences: audienceFacets(audienceCounts),
+      productTypes: productTypeFacets(productTypeCounts),
       colors: uniqueFilterValues(allVariantValues.map(({ color }) => color)),
       sizes: sortSizeValues(
         uniqueFilterValues(allVariantValues.map(({ size }) => size)),
@@ -1061,6 +1101,7 @@ export class CatalogService {
           slug,
           {
             audiences: audienceFacets(values.audiences),
+            productTypes: productTypeFacets(values.productTypes),
             colors: uniqueFilterValues([...values.colors]),
             sizes: sortSizeValues(uniqueFilterValues([...values.sizes])),
             priceRange: values.priceRange,
@@ -1576,6 +1617,7 @@ function filterOptionsForCategory(
   return {
     ...cache.options,
     audiences: facets?.audiences ?? [],
+    productTypes: facets?.productTypes ?? [],
     colors: facets?.colors ?? [],
     sizes: facets?.sizes ?? [],
     priceRange: facets?.priceRange ?? null,
@@ -1593,6 +1635,17 @@ function audienceFacets(
     const publishedProductCount = counts.get(audience) ?? 0;
     return publishedProductCount > 0
       ? [{ audience, publishedProductCount }]
+      : [];
+  });
+}
+
+function productTypeFacets(
+  counts: Map<"single" | "combo", number>,
+): CatalogProductTypeFacet[] {
+  return (["single", "combo"] as const).flatMap((productType) => {
+    const publishedProductCount = counts.get(productType) ?? 0;
+    return publishedProductCount > 0
+      ? [{ productType, publishedProductCount }]
       : [];
   });
 }

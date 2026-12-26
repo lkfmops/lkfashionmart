@@ -21,6 +21,8 @@ import { AccessService } from "../src/platform/authorization/access.service.js";
 import { getRedisClient } from "../src/platform/redis/redis-client.js";
 import {
   catalogCategory,
+  catalogCombo,
+  catalogComboComponent,
   catalogProduct,
   catalogProductMedia,
   catalogProductVariant,
@@ -2238,4 +2240,180 @@ describe("catalog and security audit", () => {
       ),
     ).toBe(true);
   }, 30_000);
+  it("shows a combo in its primary, component and virtual categories once", async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const [primaryCategory, componentCategory, virtualCategory] =
+      await database.db
+        .insert(catalogCategory)
+        .values([
+          { name: "Membership Primary", slug: `membership-primary-${suffix}` },
+          {
+            name: "Membership Component",
+            slug: `membership-component-${suffix}`,
+          },
+          {
+            name: "Membership Virtual",
+            slug: `membership-virtual-${suffix}`,
+            membershipRule: "combo_products",
+          },
+        ])
+        .returning();
+    const seedProduct = async (input: {
+      slug: string;
+      name: string;
+      productType: "single" | "combo";
+      categoryId: string;
+    }) => {
+      const [product] = await database.db
+        .insert(catalogProduct)
+        .values({
+          ...input,
+          audience: "unisex",
+          description: `${input.name} description`,
+          isPublished: true,
+        })
+        .returning();
+      productIdsToClean.add(product!.id);
+      await database.db
+        .insert(catalogProductMedia)
+        .values(readyCatalogImageValues(product!.id, staff.id));
+      return product!;
+    };
+    const primarySingle = await seedProduct({
+      slug: `membership-primary-single-${suffix}`,
+      name: "Membership Primary Single",
+      productType: "single",
+      categoryId: primaryCategory!.id,
+    });
+    const componentSingle = await seedProduct({
+      slug: `membership-component-single-${suffix}`,
+      name: "Membership Component Single",
+      productType: "single",
+      categoryId: componentCategory!.id,
+    });
+    const combo = await seedProduct({
+      slug: `membership-combo-${suffix}`,
+      name: "Membership Combo",
+      productType: "combo",
+      categoryId: primaryCategory!.id,
+    });
+    await database.db.insert(catalogProductVariant).values(
+      [primarySingle, componentSingle].map((product, index) => ({
+        productId: product.id,
+        sku: `MEMBERSHIP-${suffix}-${index}`,
+        color: "Black",
+        sizeLabel: "M",
+        priceBdt: 500,
+      })),
+    );
+    await database.db.insert(catalogCombo).values({
+      productId: combo.id,
+      selectionMode: "fixed_combo",
+      itemCount: 2,
+      priceBdt: 900,
+    });
+    await database.db.insert(catalogComboComponent).values([
+      {
+        comboProductId: combo.id,
+        productId: primarySingle.id,
+        fixedColor: "Black",
+        sortOrder: 0,
+      },
+      {
+        comboProductId: combo.id,
+        productId: componentSingle.id,
+        fixedColor: "Black",
+        sortOrder: 1,
+      },
+    ]);
+    await getRedisClient().del(getPublishedFilterOptionsCacheKey());
+
+    const listSlugs = async (query: string) => {
+      const response = await request(app.getHttpServer())
+        .get(`/api/v1/catalog/products?${query}`)
+        .expect(200);
+      return {
+        slugs: (response.body.products as { slug: string }[]).map(
+          ({ slug }) => slug,
+        ),
+        filters: response.body.filters,
+      };
+    };
+    try {
+      // Primary membership, counted once even though a component shares it.
+      const primary = await listSlugs(`category=${primaryCategory!.slug}`);
+      expect(primary.slugs).toContain(combo.slug);
+      expect(primary.slugs.filter((slug) => slug === combo.slug)).toHaveLength(
+        1,
+      );
+      expect(primary.filters.productTypes).toEqual([
+        { productType: "single", publishedProductCount: 1 },
+        { productType: "combo", publishedProductCount: 1 },
+      ]);
+      // Component membership.
+      const component = await listSlugs(`category=${componentCategory!.slug}`);
+      expect(component.slugs).toContain(combo.slug);
+      expect(component.slugs).toContain(componentSingle.slug);
+      // Virtual collection membership, whatever its slug is.
+      const virtual = await listSlugs(`category=${virtualCategory!.slug}`);
+      expect(virtual.slugs).toContain(combo.slug);
+      expect(virtual.slugs).not.toContain(primarySingle.slug);
+      // Singles/Combos type filter inside a category.
+      const combosOnly = await listSlugs(
+        `category=${primaryCategory!.slug}&type=combo`,
+      );
+      expect(combosOnly.slugs).toEqual([combo.slug]);
+      const singlesOnly = await listSlugs(
+        `category=${primaryCategory!.slug}&type=single`,
+      );
+      expect(singlesOnly.slugs).toEqual([primarySingle.slug]);
+      // Distinct category counts in filter options.
+      const options = await request(app.getHttpServer())
+        .get("/api/v1/catalog/products/filters")
+        .expect(200);
+      const countFor = (slug: string) =>
+        (
+          options.body.categories as {
+            slug: string;
+            publishedProductCount: number;
+          }[]
+        ).find((category) => category.slug === slug)?.publishedProductCount;
+      expect(countFor(primaryCategory!.slug)).toBe(2);
+      expect(countFor(componentCategory!.slug)).toBe(2);
+      expect(countFor(virtualCategory!.slug)).toBe(1);
+      // A virtual collection cannot become a primary category.
+      await request(app.getHttpServer())
+        .patch(`/api/v1/catalog/products/${combo.id}`)
+        .set("Cookie", staff.cookie)
+        .set("Origin", origin)
+        .set("If-Match", productEtag(combo.id, combo.editRevision))
+        .send({
+          categoryId: virtualCategory!.id,
+          reason: "Try virtual primary category",
+        })
+        .expect(400);
+    } finally {
+      await database.db
+        .delete(catalogProduct)
+        .where(eq(catalogProduct.id, combo.id));
+      productIdsToClean.delete(combo.id);
+      await database.db
+        .delete(catalogProduct)
+        .where(
+          inArray(catalogProduct.id, [primarySingle.id, componentSingle.id]),
+        );
+      productIdsToClean.delete(primarySingle.id);
+      productIdsToClean.delete(componentSingle.id);
+      await database.db
+        .delete(catalogCategory)
+        .where(
+          inArray(catalogCategory.id, [
+            primaryCategory!.id,
+            componentCategory!.id,
+            virtualCategory!.id,
+          ]),
+        );
+      await getRedisClient().del(getPublishedFilterOptionsCacheKey());
+    }
+  });
 });

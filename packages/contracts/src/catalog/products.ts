@@ -91,9 +91,12 @@ export const CatalogManagedProductVariantSchema = z.strictObject({
   isActive: z.boolean(),
 });
 
+export const CatalogProductTypeSchema = z.enum(["single", "combo"]);
+export type CatalogProductType = z.infer<typeof CatalogProductTypeSchema>;
+
 export const CatalogProductSchema = z.strictObject({
   id: z.uuid(),
-  productType: z.enum(["single", "combo"]).default("single"),
+  productType: CatalogProductTypeSchema.default("single"),
   slug: CatalogProductSlugSchema,
   name: z.string().min(1).max(160),
   description: z.string().max(5000).nullable(),
@@ -203,6 +206,11 @@ export const CatalogPublishedProductListQuerySchema = z
     search: CatalogSearchQuerySchema,
     audience: OptionalCatalogAudienceQuerySchema,
     category: OptionalCatalogCategoryQuerySchema,
+    // Storefront Singles/Combos filter; absent means both.
+    type: z.preprocess(
+      (value) => (value === "" ? undefined : value),
+      CatalogProductTypeSchema.optional(),
+    ),
     color: OptionalCatalogColorQuerySchema,
     size: OptionalCatalogSizeQuerySchema,
     minPriceBdt: OptionalCatalogPriceQuerySchema,
@@ -249,10 +257,20 @@ export const CatalogAudienceFacetSchema = z.strictObject({
 });
 export type CatalogAudienceFacet = z.infer<typeof CatalogAudienceFacetSchema>;
 
+export const CatalogProductTypeFacetSchema = z.strictObject({
+  productType: CatalogProductTypeSchema,
+  publishedProductCount: z.number().int().positive(),
+});
+export type CatalogProductTypeFacet = z.infer<
+  typeof CatalogProductTypeFacetSchema
+>;
+
 export const CatalogProductFilterOptionsSchema = z.strictObject({
   categories: CatalogPublishedCategoryOptionSchema.array(),
   // Only audiences with published products, so no filter leads nowhere.
   audiences: CatalogAudienceFacetSchema.array().default([]),
+  // Distinct Singles/Combos counts for the requested category membership.
+  productTypes: CatalogProductTypeFacetSchema.array().optional(),
   colors: z.string().min(1).max(80).array(),
   sizes: z.string().min(1).max(40).array(),
   priceRange: CatalogPriceRangeSchema.nullable().default(null),

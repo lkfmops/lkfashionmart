@@ -41,6 +41,15 @@ export const catalogCategory = catalogSchema.table(
     imageWidth: integer("image_width"),
     imageHeight: integer("image_height"),
     isActive: boolean("is_active").notNull().default(true),
+    /**
+     * "manual" categories hold assigned products; "combo_products" is a
+     * virtual collection containing every combo product automatically.
+     * A product's primary category is always a manual category.
+     */
+    membershipRule: text("membership_rule")
+      .$type<"manual" | "combo_products">()
+      .notNull()
+      .default("manual"),
     editRevision: integer("edit_revision").notNull().default(1),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -51,6 +60,10 @@ export const catalogCategory = catalogSchema.table(
   },
   (table) => [
     uniqueIndex("category_slug_uidx").on(table.slug),
+    check(
+      "category_membership_rule_check",
+      sql`${table.membershipRule} in ('manual', 'combo_products')`,
+    ),
     index("category_parent_idx").on(table.parentId),
     check(
       "category_name_nonempty_check",

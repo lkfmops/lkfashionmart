@@ -21,11 +21,27 @@ export const CatalogCategorySlugSuggestionSchema = z.strictObject({
   slug: CatalogCategorySlugSchema,
 });
 
+/**
+ * How a category collects products. "manual" categories hold the products
+ * assigned to them (a product's primary category is always manual);
+ * "combo_products" is a virtual collection that automatically contains
+ * every combo product, whatever its primary category is.
+ */
+export const CatalogCategoryMembershipRuleSchema = z.enum([
+  "manual",
+  "combo_products",
+]);
+export type CatalogCategoryMembershipRule = z.infer<
+  typeof CatalogCategoryMembershipRuleSchema
+>;
+
 export const CatalogCategoryReferenceSchema = z.strictObject({
   id: z.uuid(),
   name: z.string().min(1).max(80),
   slug: CatalogCategorySlugSchema,
   parentId: z.uuid().nullable(),
+  // Absent on payloads cached before virtual collections existed: manual.
+  membershipRule: CatalogCategoryMembershipRuleSchema.optional(),
 });
 
 export const CatalogCategoryImageSchema = z.strictObject({

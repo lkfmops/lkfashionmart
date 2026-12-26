@@ -29,11 +29,13 @@ export function CatalogProductGrid({
   page,
   query,
   pathname,
+  groupCombos = false,
 }: {
   toolbar: ReactNode;
   page: CatalogPublishedProductPage;
   query: CatalogPublishedProductListQuery;
   pathname: string;
+  groupCombos?: boolean;
 }) {
   const [columns, setColumns] = useState<ColumnCount>(4);
 
@@ -66,6 +68,7 @@ export function CatalogProductGrid({
         page={page}
         query={query}
         pathname={pathname}
+        groupCombos={groupCombos}
         className={`mt-5 grid gap-x-1 gap-y-3 sm:gap-x-1.5 sm:gap-y-4 lg:gap-x-2 ${columnClasses[columns]}`}
       />
     </>

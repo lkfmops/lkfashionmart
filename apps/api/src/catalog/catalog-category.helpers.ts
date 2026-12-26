@@ -38,6 +38,11 @@ export async function requireActiveLeafCategory(
   if (child) {
     throw new BadRequestException("Products must use a leaf category.");
   }
+  if (category.membershipRule !== "manual") {
+    throw new BadRequestException(
+      "A virtual collection cannot be a product's primary category. Choose the category the product belongs to; combos appear in the collection automatically.",
+    );
+  }
   return category;
 }
 
@@ -82,6 +87,7 @@ export async function loadCategoryReferences(
       name: catalogCategory.name,
       slug: catalogCategory.slug,
       parentId: catalogCategory.parentId,
+      membershipRule: catalogCategory.membershipRule,
     })
     .from(catalogCategory)
     .where(inArray(catalogCategory.id, ids));
