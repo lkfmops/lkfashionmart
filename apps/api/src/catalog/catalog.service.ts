@@ -325,9 +325,17 @@ export class CatalogService {
     }
     if (query.category) {
       const categoryIds = await this.getCategorySubtreeIds(query.category);
+      // Combo is a product type as well as a category: a combo whose primary
+      // category is e.g. Kids must still appear in the Combo category route,
+      // without duplicating the product or losing its primary category.
       conditions.push(
         categoryIds.length
-          ? inArray(catalogProduct.categoryId, categoryIds)
+          ? query.category === "combo"
+            ? or(
+                inArray(catalogProduct.categoryId, categoryIds),
+                eq(catalogProduct.productType, "combo"),
+              )!
+            : inArray(catalogProduct.categoryId, categoryIds)
           : sql`false`,
       );
     }
@@ -808,11 +816,16 @@ export class CatalogService {
           .select({
             categoryId: catalogProduct.categoryId,
             audience: catalogProduct.audience,
+            productType: catalogProduct.productType,
             publishedProductCount: count(),
           })
           .from(catalogProduct)
           .where(and(...this.publishedProductEligibilityConditions()))
-          .groupBy(catalogProduct.categoryId, catalogProduct.audience),
+          .groupBy(
+            catalogProduct.categoryId,
+            catalogProduct.audience,
+            catalogProduct.productType,
+          ),
         this.database.db
           .select({
             categoryId: catalogProduct.categoryId,
@@ -875,7 +888,10 @@ export class CatalogService {
           ),
         this.categories.listPublic(),
       ]);
-    const allVariantValues = [...variantValues, ...comboVariantValues];
+    const allVariantValues = [
+      ...variantValues.map((row) => ({ ...row, isCombo: false })),
+      ...comboVariantValues.map((row) => ({ ...row, isCombo: true })),
+    ];
 
     const categoriesById = new Map(
       categoryOptions.categories.map((category) => [category.id, category]),
@@ -922,14 +938,24 @@ export class CatalogService {
         values.sizes.add(row.size);
         currentId = category.parentId;
       }
+      if (row.isCombo) {
+        const values = categoryFacets("combo");
+        values.priceRange = mergePriceRanges(values.priceRange, range);
+        values.colors.add(row.color);
+        values.sizes.add(row.size);
+      }
     }
 
     const visibleCategoryIds = new Set<string>();
     const publishedProductCounts = new Map<string, number>();
     const audienceCounts = new Map<CatalogAudience, number>();
+    const comboCategory = categoryOptions.categories.find(
+      (category) => category.slug === "combo",
+    );
     for (const {
       audience,
       categoryId,
+      productType,
       publishedProductCount,
     } of productCounts) {
       if (audience) addCount(audienceCounts, audience, publishedProductCount);
@@ -946,6 +972,27 @@ export class CatalogService {
           );
         }
         currentId = category?.parentId ?? null;
+      }
+      // Combo products count toward the Combo category route as well as
+      // their primary category, matching listPublished above.
+      if (
+        productType === "combo" &&
+        comboCategory &&
+        categoryId !== comboCategory.id
+      ) {
+        visibleCategoryIds.add(comboCategory.id);
+        addCount(
+          publishedProductCounts,
+          comboCategory.id,
+          publishedProductCount,
+        );
+        if (audience) {
+          addCount(
+            categoryFacets("combo").audiences,
+            audience,
+            publishedProductCount,
+          );
+        }
       }
     }
 
