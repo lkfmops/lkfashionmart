@@ -9,17 +9,11 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: "*",
         allow: "/",
-        // Transactional/private routes carry no search value; page-level
-        // noindex stays as the second line of defence.
-        disallow: [
-          "/admin/",
-          "/account/",
-          "/cart",
-          "/checkout/",
-          "/customer/",
-          "/orders/",
-          "/reviews/",
-        ],
+        // Exact transactional routes (no trailing slash: "/checkout/"
+        // would not match "/checkout"). /orders/ is deliberately NOT
+        // disallowed: an indexed order URL can only drop out once a
+        // crawler can fetch it and see its noindex meta/X-Robots-Tag.
+        disallow: ["/admin", "/account", "/cart", "/checkout"],
       },
     ],
     sitemap: new URL("/sitemap.xml", getStorefrontOrigin()).toString(),
