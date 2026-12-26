@@ -17,7 +17,7 @@ export function AddToCart({
 }: {
   variantId: string | null;
   /** Stock-capped maximum quantity for the selected variant. */
-  maxQuantity?: number;
+  maxQuantity?: number | undefined;
   /** The product, or the chosen color and size, has no stock. */
   soldOut?: boolean;
   stickyPrice?: ReactNode;
