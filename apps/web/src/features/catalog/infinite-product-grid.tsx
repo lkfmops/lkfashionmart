@@ -222,31 +222,37 @@ export function InfiniteProductGrid({
     items: { product: (typeof products)[number]; index: number }[],
   ) =>
     items.map(({ product, index }) => (
-          <li
-            className="min-w-0"
-            key={product.id}
-            onClick={(event) => {
-              if (!(event.target as HTMLElement).closest("a")) return;
-              const item = listEcommerceItem(product, index);
-              sendEcommerceEvent("select_item", {
-                currency: CURRENCY,
-                ...(item.price === undefined ? {} : { value: item.price }),
-                item_list_id: pathname,
-                item_list_name: pathname,
-                items: [item],
-              });
-            }}
-          >
-            <GridCard product={product} eager={index < ROW_CARDS} />
-          </li>
+      <li
+        className="min-w-0"
+        key={product.id}
+        onClick={(event) => {
+          if (!(event.target as HTMLElement).closest("a")) return;
+          const item = listEcommerceItem(product, index);
+          sendEcommerceEvent("select_item", {
+            currency: CURRENCY,
+            ...(item.price === undefined ? {} : { value: item.price }),
+            item_list_id: pathname,
+            item_list_name: pathname,
+            items: [item],
+          });
+        }}
+      >
+        <GridCard product={product} eager={index < ROW_CARDS} />
+      </li>
     ));
   return (
     <>
       {sections ? (
         <div className="space-y-10">
           {sections.map((section) => (
-            <section key={section.label} aria-labelledby={`combo-${section.audience}`}>
-              <h2 id={`combo-${section.audience}`} className="text-left text-xl font-semibold tracking-tight">
+            <section
+              key={section.label}
+              aria-labelledby={`combo-${section.audience}`}
+            >
+              <h2
+                id={`combo-${section.audience}`}
+                className="text-left text-xl font-semibold tracking-tight"
+              >
                 {section.label}{" "}
                 <span className="text-sm font-normal text-muted-foreground">
                   {section.items.length} products
@@ -259,15 +265,15 @@ export function InfiniteProductGrid({
           ))}
         </div>
       ) : (
-      <ul ref={list} aria-busy={status === "loading"} className={className}>
-        {renderItems(products.map((product, index) => ({ product, index })))}
-        {status === "loading" &&
-          Array.from({ length: ROW_CARDS }, (_, index) => (
-            <li aria-hidden="true" className="min-w-0" key={index}>
-              <ProductCardSkeleton />
-            </li>
-          ))}
-      </ul>
+        <ul ref={list} aria-busy={status === "loading"} className={className}>
+          {renderItems(products.map((product, index) => ({ product, index })))}
+          {status === "loading" &&
+            Array.from({ length: ROW_CARDS }, (_, index) => (
+              <li aria-hidden="true" className="min-w-0" key={index}>
+                <ProductCardSkeleton />
+              </li>
+            ))}
+        </ul>
       )}
       <p
         role="status"
