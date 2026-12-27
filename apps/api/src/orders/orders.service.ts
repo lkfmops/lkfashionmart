@@ -215,6 +215,7 @@ type ManagedOrderListRecord = Pick<
   | "addressSnapshot"
   | "deliverySnapshot"
   | "status"
+  | "channel"
   | "fulfillmentStatus"
   | "collectionStatus"
   | "deliveryProvider"
@@ -255,6 +256,7 @@ const MANAGED_ORDER_LIST_SELECTION = {
   addressSnapshot: customerOrder.addressSnapshot,
   deliverySnapshot: customerOrder.deliverySnapshot,
   status: customerOrder.status,
+  channel: customerOrder.channel,
   fulfillmentStatus: customerOrder.fulfillmentStatus,
   collectionStatus: customerOrder.collectionStatus,
   deliveryProvider: customerOrder.deliveryProvider,
@@ -1531,6 +1533,7 @@ export class OrdersService implements OrdersPathaoPort {
             })),
           ],
           status: row.status,
+          channel: row.channel,
           fulfillmentStatus: row.fulfillmentStatus,
           collectionStatus: row.collectionStatus,
           deliveryProvider: row.deliveryProvider,
@@ -5515,6 +5518,7 @@ function shouldPrioritizeHeldOrders(query: OrderListQuery): boolean {
 function managedOrderFilters(query: OrderListQuery) {
   return [
     query.status ? eq(customerOrder.status, query.status) : undefined,
+    query.channel ? eq(customerOrder.channel, query.channel) : undefined,
     query.fulfillmentStatus
       ? or(
           eq(customerOrder.fulfillmentStatus, query.fulfillmentStatus),
