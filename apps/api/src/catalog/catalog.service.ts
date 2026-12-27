@@ -1149,7 +1149,8 @@ export class CatalogService {
       ),
     };
     await writePublishedFilterOptionsCache(cache);
-    if (!hasScopedFilters) return filterOptionsForCategory(cache, categorySlug);
+    if (!hasScopedFilters)
+      return filterOptionsForCategory(cache, categorySlug);
     // Scoped facets: sizes/colors/price must come only from products the
     // customer is actually browsing (audience/search/type/category), so
     // kids/search views never offer adult sizes. Computed from the same
@@ -1189,7 +1190,8 @@ export class CatalogService {
     const scopedAudienceCounts = new Map<CatalogAudience, number>();
     const scopedTypeCounts = new Map<"single" | "combo", number>();
     for (const product of scopedProducts) {
-      if (product.audience) addCount(scopedAudienceCounts, product.audience, 1);
+      if (product.audience)
+        addCount(scopedAudienceCounts, product.audience, 1);
       addCount(scopedTypeCounts, product.productType, 1);
     }
     let scopedPriceRange: CatalogPriceRange | null = null;
