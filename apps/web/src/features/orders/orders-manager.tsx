@@ -4,7 +4,10 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Copy, Eye, Printer } from "lucide-react";
-import type { OrderListQuery } from "@lkfashionmart/contracts";
+import {
+  ORDER_CHANNEL_LABELS,
+  type OrderListQuery,
+} from "@lkfashionmart/contracts";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -85,6 +88,15 @@ export function OrdersManager({
         id: "status",
         header: "Order status",
         cell: ({ row }) => <OrderStatusBadge status={row.original.status} />,
+      }),
+      columnHelper.display({
+        id: "channel",
+        header: "Channel",
+        cell: ({ row }) => (
+          <Badge variant="outline">
+            {ORDER_CHANNEL_LABELS[row.original.channel]}
+          </Badge>
+        ),
       }),
       columnHelper.display({
         id: "delivery",
@@ -293,6 +305,15 @@ export function OrdersManager({
                 { label: "On hold", value: "on_hold" },
                 { label: "Cancelled", value: "cancelled" },
               ],
+            },
+            {
+              name: "channel",
+              label: "Channel",
+              value: query.channel ?? "",
+              allLabel: "All channels",
+              options: Object.entries(ORDER_CHANNEL_LABELS).map(
+                ([value, label]) => ({ label, value }),
+              ),
             },
             {
               name: "fulfillmentStatus",
