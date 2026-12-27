@@ -123,6 +123,7 @@ jobs:
         run: pnpm --filter @lkfashionmart/web exec playwright install --with-deps chromium
       - if: steps.pw.outputs.cache-hit == 'true'
         run: pnpm --filter @lkfashionmart/web exec playwright install-deps chromium
+      - run: pnpm run build:packages
       - run: pnpm --filter @lkfashionmart/web test:e2e
       - name: E2E Test (Browser to API)
         run: pnpm --filter @lkfashionmart/web test:e2e:integration
