@@ -467,7 +467,7 @@ export const OrderManagementListSchema = z.strictObject({
         )
         .max(MAX_ORDER_COMPONENT_LINES),
       status: OrderStatusSchema,
-  channel: OrderChannelSchema.default("other"),
+      channel: OrderChannelSchema.default("other"),
       fulfillmentStatus: z.enum([
         "not_started",
         "awaiting_dispatch",
