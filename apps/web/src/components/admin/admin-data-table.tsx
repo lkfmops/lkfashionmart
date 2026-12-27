@@ -46,7 +46,7 @@ export type AdminDataTableFilter = {
   label: string;
   allLabel?: string;
   value: string;
-  options: readonly { label: string; value: string }[];
+  options: readonly { icon?: ReactNode; label: string; value: string }[];
 };
 
 type TableQuery = Readonly<Record<string, string | number | undefined>>;
@@ -257,7 +257,10 @@ export function AdminDataTable<TData extends RowData & { id: string }>({
                 <SelectContent align="start">
                   {items.map((option) => (
                     <SelectItem key={option.value} value={option.value}>
-                      {option.label}
+                      <span className="inline-flex items-center gap-1.5">
+                        {option.icon}
+                        {option.label}
+                      </span>
                     </SelectItem>
                   ))}
                 </SelectContent>

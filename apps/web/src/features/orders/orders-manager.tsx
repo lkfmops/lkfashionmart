@@ -27,6 +27,7 @@ import { OrderDetailsSheet } from "./order-details-sheet";
 import { OrdersCreatedRangeFilter } from "./orders-created-range-filter";
 import { humanizePathaoStatus } from "./orders-format";
 import { OrderStatusBadge, ShipmentStatusBadge } from "./order-status-badges";
+import { OrderChannelIcon, OrderChannelLabel } from "./order-channel-icon";
 
 const columnHelper = createDataTableColumnHelper<ManagedOrderRow>();
 const deliveryZoneLabels: Record<
@@ -94,7 +95,7 @@ export function OrdersManager({
         header: "Channel",
         cell: ({ row }) => (
           <Badge variant="outline">
-            {ORDER_CHANNEL_LABELS[row.original.channel]}
+            <OrderChannelLabel channel={row.original.channel} />
           </Badge>
         ),
       }),
@@ -312,7 +313,15 @@ export function OrdersManager({
               value: query.channel ?? "",
               allLabel: "All channels",
               options: Object.entries(ORDER_CHANNEL_LABELS).map(
-                ([value, label]) => ({ label, value }),
+                ([value, label]) => ({
+                  icon: (
+                    <OrderChannelIcon
+                      channel={value as keyof typeof ORDER_CHANNEL_LABELS}
+                    />
+                  ),
+                  label,
+                  value,
+                }),
               ),
             },
             {
