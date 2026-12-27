@@ -4,7 +4,6 @@ import { useEffect, useState, type SubmitEvent } from "react";
 import Link from "next/link";
 import { FileText, Pencil } from "lucide-react";
 import {
-  ORDER_CHANNEL_LABELS,
   type OrderManagementDetail,
   type OrderStatusUpdateInput,
 } from "@lkfashionmart/contracts";
@@ -31,6 +30,7 @@ import type { OrderItems } from "./order-item-card";
 import { OrderItemsEditor } from "./order-items-editor";
 import { OrderRestockPanel } from "./order-restock-panel";
 import { OrderStatusMenu } from "./order-status-menu";
+import { OrderChannelLabel } from "./order-channel-icon";
 import { CancelOrderDialog, HoldOrderDialog } from "./order-status-dialogs";
 import {
   fetchManagedOrder,
@@ -376,8 +376,8 @@ function OrderDetailsSheetContent({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap gap-2">
                   <OrderStatusBadge status={order.status} />
-                  <span className="text-sm text-muted-foreground">
-                    via {ORDER_CHANNEL_LABELS[order.channel]}
+                  <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+                    via <OrderChannelLabel channel={order.channel} />
                     {order.utmSource ? ` · UTM: ${order.utmSource}` : ""}
                   </span>
                   {!(
