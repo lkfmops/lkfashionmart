@@ -6906,7 +6906,7 @@ describe("COD Orders and checkout", () => {
       dispatchedBy: null,
     });
     expect(await stockFor(fixture.variantId)).toMatchObject({
-      quantityOnHand: 0,
+      quantityOnHand: 1,
       quantityReserved: 0,
     });
   });
@@ -7359,7 +7359,7 @@ describe("COD Orders and checkout", () => {
       app.get(PathaoService).processPendingWebhooks(),
       app.get(PathaoService).processPendingWebhooks(),
     ]);
-    const [preDispatchEvent] = await database.db
+    const [pickedEvent] = await database.db
       .select()
       .from(pathaoWebhookInbox)
       .where(
@@ -7368,27 +7368,16 @@ describe("COD Orders and checkout", () => {
           eq(pathaoWebhookInbox.eventName, "order.picked"),
         ),
       );
-    expect(preDispatchEvent).toMatchObject({
+    expect(pickedEvent).toMatchObject({
       processingState: "verified",
       providerOrderStatus: "picked",
       lastErrorCode: null,
     });
-    expect((await stockFor(fixture.variantId)).quantityReserved).toBe(1);
-    expect((await stockFor(fixture.variantId)).quantityOnHand).toBe(2);
-
-    const dispatch = await dispatchOrder(
-      fixture.id,
-      staff.cookie,
-      randomUUID(),
-      {
-        deliveryProvider: "pathao",
-        deliveryOperator: "LK Fashion Mart Dispatch Desk",
-      },
-    ).expect(201);
-    expect(dispatch.body).toMatchObject({
+    expect(await orderById(fixture.id)).toMatchObject({
       fulfillmentStatus: "dispatched",
-      collectionStatus: "uncollected",
-      codAmountDueBdt: order.codAmountDueBdt,
+      deliveryProvider: "pathao",
+      handoffReference: "PATHAO-TEST-0001",
+      dispatchedBy: null,
     });
     expect((await stockFor(fixture.variantId)).quantityOnHand).toBe(1);
     expect((await stockFor(fixture.variantId)).quantityReserved).toBe(0);
