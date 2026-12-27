@@ -498,9 +498,7 @@ export class CatalogService {
         )
         .limit(query.limit + 1)
         .offset(query.cursor ? 0 : query.offset),
-      query.cursor
-        ? null
-        : this.getPublishedProductFilterOptions(query.category),
+      query.cursor ? null : this.getPublishedProductFilterOptions(query),
     ]);
 
     const selectedRows = rows
@@ -903,10 +901,18 @@ export class CatalogService {
   }
 
   async getPublishedProductFilterOptions(
-    categorySlug?: string,
+    query: Pick<
+      CatalogPublishedProductListQuery,
+      "category" | "audience" | "search" | "type"
+    > = {},
   ): Promise<CatalogProductFilterOptions> {
+    const categorySlug = query.category;
+    const hasScopedFilters = Boolean(
+      query.audience || query.search || query.type,
+    );
     const cached = await readPublishedFilterOptionsCache();
-    if (cached) return filterOptionsForCategory(cached, categorySlug);
+    if (cached && !hasScopedFilters)
+      return filterOptionsForCategory(cached, categorySlug);
 
     const [
       eligibleProducts,
@@ -921,6 +927,11 @@ export class CatalogService {
           categoryId: catalogProduct.categoryId,
           audience: catalogProduct.audience,
           productType: catalogProduct.productType,
+          name: catalogProduct.name,
+          description: catalogProduct.description,
+          fit: catalogProduct.fit,
+          fabricComposition: catalogProduct.fabricComposition,
+          careInstructions: catalogProduct.careInstructions,
         })
         .from(catalogProduct)
         .where(and(...this.publishedProductEligibilityConditions())),
@@ -1136,7 +1147,65 @@ export class CatalogService {
       ),
     };
     await writePublishedFilterOptionsCache(cache);
-    return filterOptionsForCategory(cache, categorySlug);
+    if (!hasScopedFilters) return filterOptionsForCategory(cache, categorySlug);
+    // Scoped facets: sizes/colors/price must come only from products the
+    // customer is actually browsing (audience/search/type/category), so
+    // kids/search views never offer adult sizes. Computed from the same
+    // eligible rows; no extra query and no hardcoded size lists.
+    const categoryId = categorySlug
+      ? categoryOptions.categories.find(({ slug }) => slug === categorySlug)?.id
+      : undefined;
+    const term = query.search?.trim().toLowerCase();
+    const scopedProducts = eligibleProducts.filter((product) => {
+      if (query.audience && product.audience !== query.audience) return false;
+      if (query.type && product.productType !== query.type) return false;
+      if (
+        categorySlug &&
+        (!categoryId || !membershipByProduct.get(product.id)?.has(categoryId))
+      )
+        return false;
+      if (term) {
+        const haystack = [
+          product.name,
+          product.description,
+          product.fit,
+          product.fabricComposition,
+          product.careInstructions,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        if (!haystack.includes(term)) return false;
+      }
+      return true;
+    });
+    const scopedIds = new Set(scopedProducts.map(({ id }) => id));
+    const scopedVariants = allVariantValues.filter(({ productId }) =>
+      scopedIds.has(productId),
+    );
+    const scopedAudienceCounts = new Map<CatalogAudience, number>();
+    const scopedTypeCounts = new Map<"single" | "combo", number>();
+    for (const product of scopedProducts) {
+      if (product.audience) addCount(scopedAudienceCounts, product.audience, 1);
+      addCount(scopedTypeCounts, product.productType, 1);
+    }
+    let scopedPriceRange: CatalogPriceRange | null = null;
+    for (const row of scopedVariants) {
+      scopedPriceRange = mergePriceRanges(scopedPriceRange, {
+        minPriceBdt: row.minPriceBdt,
+        maxPriceBdt: row.maxPriceBdt,
+      });
+    }
+    return {
+      ...options,
+      audiences: audienceFacets(scopedAudienceCounts),
+      productTypes: productTypeFacets(scopedTypeCounts),
+      colors: uniqueFilterValues(scopedVariants.map(({ color }) => color)),
+      sizes: sortSizeValues(
+        uniqueFilterValues(scopedVariants.map(({ size }) => size)),
+      ),
+      priceRange: scopedPriceRange,
+    };
   }
 
   async findPublished(slug: string): Promise<CatalogProductDetail> {
