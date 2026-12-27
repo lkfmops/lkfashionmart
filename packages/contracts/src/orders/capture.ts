@@ -9,6 +9,14 @@ export const OrderChannelSchema = z.enum([
 ]);
 export type OrderChannel = z.infer<typeof OrderChannelSchema>;
 
+export const ORDER_CHANNEL_LABELS: Record<OrderChannel, string> = {
+  website: "Website",
+  whatsapp: "WhatsApp",
+  messenger: "Messenger",
+  phone: "Phone",
+  other: "Other",
+};
+
 export const CancelReasonCodeSchema = z.enum(["C1", "C2", "C3", "C4", "C5"]);
 export type CancelReasonCode = z.infer<typeof CancelReasonCodeSchema>;
 

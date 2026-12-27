@@ -92,6 +92,7 @@ const OptionalOrderSearchSchema = z.preprocess(
 export const OrderListQuerySchema = OffsetPaginationQuerySchema.extend({
   search: OptionalOrderSearchSchema,
   status: OrderStatusSchema.optional(),
+  channel: OrderChannelSchema.optional(),
   fulfillmentStatus: OrderFulfillmentStatusSchema.optional(),
   collectionStatus: z.literal("discrepancy").optional(),
   createdFrom: z.iso.datetime({ offset: true }).optional(),
@@ -466,6 +467,7 @@ export const OrderManagementListSchema = z.strictObject({
         )
         .max(MAX_ORDER_COMPONENT_LINES),
       status: OrderStatusSchema,
+      channel: OrderChannelSchema.default("other"),
       fulfillmentStatus: z.enum([
         "not_started",
         "awaiting_dispatch",
