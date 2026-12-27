@@ -118,6 +118,9 @@ function clearStaleEventFields() {
     search_term: null,
     contact_channel: null,
     contact_location: null,
+    page_location: null,
+    page_title: null,
+    page_referrer: null,
   });
 }
 
@@ -258,7 +261,7 @@ const pageViewQueryParameters = new Set([
   "fbclid",
 ]);
 
-export function sendPageView(pathname: string) {
+export function sendPageView(pathname: string, pageReferrer?: string) {
   if (typeof window === "undefined") return false;
 
   const pageUrl = new URL(window.location.href);
@@ -276,6 +279,7 @@ export function sendPageView(pathname: string) {
     event_id: window.crypto.randomUUID(),
     page_location: `${pageUrl.origin}${pathname}${pageUrl.search}`,
     page_title: document.title,
+    page_referrer: pageReferrer ?? document.referrer,
   });
   return true;
 }
