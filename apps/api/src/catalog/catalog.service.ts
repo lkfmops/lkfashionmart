@@ -498,9 +498,7 @@ export class CatalogService {
         )
         .limit(query.limit + 1)
         .offset(query.cursor ? 0 : query.offset),
-      query.cursor
-        ? null
-        : this.getPublishedProductFilterOptions(query),
+      query.cursor ? null : this.getPublishedProductFilterOptions(query),
     ]);
 
     const selectedRows = rows
@@ -1149,15 +1147,13 @@ export class CatalogService {
       ),
     };
     await writePublishedFilterOptionsCache(cache);
-    if (!hasScopedFilters)
-      return filterOptionsForCategory(cache, categorySlug);
+    if (!hasScopedFilters) return filterOptionsForCategory(cache, categorySlug);
     // Scoped facets: sizes/colors/price must come only from products the
     // customer is actually browsing (audience/search/type/category), so
     // kids/search views never offer adult sizes. Computed from the same
     // eligible rows; no extra query and no hardcoded size lists.
     const categoryId = categorySlug
-      ? categoryOptions.categories.find(({ slug }) => slug === categorySlug)
-          ?.id
+      ? categoryOptions.categories.find(({ slug }) => slug === categorySlug)?.id
       : undefined;
     const term = query.search?.trim().toLowerCase();
     const scopedProducts = eligibleProducts.filter((product) => {
@@ -1190,8 +1186,7 @@ export class CatalogService {
     const scopedAudienceCounts = new Map<CatalogAudience, number>();
     const scopedTypeCounts = new Map<"single" | "combo", number>();
     for (const product of scopedProducts) {
-      if (product.audience)
-        addCount(scopedAudienceCounts, product.audience, 1);
+      if (product.audience) addCount(scopedAudienceCounts, product.audience, 1);
       addCount(scopedTypeCounts, product.productType, 1);
     }
     let scopedPriceRange: CatalogPriceRange | null = null;
