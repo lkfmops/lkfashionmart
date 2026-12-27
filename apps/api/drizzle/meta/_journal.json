@@ -708,6 +708,13 @@
       "when": 1798287337435,
       "tag": "0100_duplicate_category_cleanup",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1798290937435,
+      "tag": "0101_footer_trousers_tshirt_categories",
+      "breakpoints": true
     }
   ]
 }
