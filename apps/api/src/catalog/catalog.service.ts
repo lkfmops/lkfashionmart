@@ -906,7 +906,7 @@ export class CatalogService {
     query: Pick<
       CatalogPublishedProductListQuery,
       "category" | "audience" | "search" | "type"
-    >,
+    > = {},
   ): Promise<CatalogProductFilterOptions> {
     const categorySlug = query.category;
     const hasScopedFilters = Boolean(
