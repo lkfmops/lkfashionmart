@@ -111,6 +111,10 @@ function SinglePageCheckout({
   const [quote, setQuote] = useState<AuthoritativeQuote | null>(null);
   const [quotePending, setQuotePending] = useState(Boolean(initialQuoteId));
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [placedOrder, setPlacedOrder] = useState<Pick<
+    OrderCreated,
+    "id" | "reference"
+  > | null>(null);
   const checkoutEventSent = useRef(false);
   const quotedEventIds = useRef(new Set<string>());
   const checkoutAttempt = useRef<{ quoteId: string; key: string } | null>(null);
@@ -278,6 +282,15 @@ function SinglePageCheckout({
     window.history.replaceState(window.history.state, "", url.toString());
   }, []);
 
+  const goToPlacedOrder = useCallback(
+    (order: Pick<OrderCreated, "id" | "reference">) => {
+      setPlacedOrder(order);
+      router.replace(`/orders/${order.id}`);
+      void refreshCart().catch(() => undefined);
+    },
+    [refreshCart, router],
+  );
+
   useEffect(() => {
     if (!initialQuoteId) return;
     let active = true;
@@ -293,8 +306,7 @@ function SinglePageCheckout({
           if (snapshot) {
             trackCreatedOrderPurchase(order, initialQuoteId, snapshot);
           }
-          await refreshCart();
-          if (active) router.replace(`/orders/${order.id}`);
+          if (active) goToPlacedOrder(order);
         })
         .catch((reason: unknown) => {
           if (!active) return;
@@ -318,7 +330,7 @@ function SinglePageCheckout({
     return () => {
       active = false;
     };
-  }, [initialQuoteId, refreshCart, router]);
+  }, [goToPlacedOrder, initialQuoteId]);
 
   async function submit(values: CheckoutFormValues) {
     if (!quote) {
@@ -355,8 +367,7 @@ function SinglePageCheckout({
       const order = await createCodOrder(input, key);
       captureStopped.current = true;
       trackCreatedOrderPurchase(order, quote.id, purchaseSnapshot);
-      await refreshCart();
-      router.push(`/orders/${order.id}`);
+      goToPlacedOrder(order);
     } catch (reason) {
       if (
         reason instanceof OrderRequestError &&
@@ -378,8 +389,7 @@ function SinglePageCheckout({
           const existing = await resumeCodOrder(key);
           captureStopped.current = true;
           trackCreatedOrderPurchase(existing, quote.id, purchaseSnapshot);
-          await refreshCart();
-          router.push(`/orders/${existing.id}`);
+          goToPlacedOrder(existing);
           return;
         } catch (resumeError) {
           if (
@@ -420,6 +430,8 @@ function SinglePageCheckout({
     }
   }
 
+  const isCartEmpty = cart.lines.length === 0 && cart.combos.length === 0;
+
   if (!ready && !cartError) return <CheckoutPageSkeleton />;
 
   return (
@@ -448,7 +460,16 @@ function SinglePageCheckout({
           </div>
         )}
 
-        {ready && cart.lines.length === 0 && cart.combos.length === 0 && (
+        {placedOrder && (
+          <section className="mt-8 border-t border-border py-6" role="status">
+            <h2 className="font-semibold">Order placed</h2>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Order {placedOrder.reference} — opening your order…
+            </p>
+          </section>
+        )}
+
+        {!placedOrder && ready && isCartEmpty && (
           <section className="mt-8 border-t border-border py-6">
             <h2 className="font-semibold">Your cart is empty</h2>
             <p className="mt-2 text-sm text-muted-foreground">
@@ -463,7 +484,7 @@ function SinglePageCheckout({
           </section>
         )}
 
-        {ready && (cart.lines.length > 0 || cart.combos.length > 0) && (
+        {!placedOrder && ready && !isCartEmpty && (
           <div className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,0.8fr)] lg:gap-12">
             <div className="grid content-start gap-10">
               {/* Clarity masking: name/phone/address must never be recorded. */}
