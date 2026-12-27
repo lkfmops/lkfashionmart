@@ -909,7 +909,9 @@ export class CatalogService {
     >,
   ): Promise<CatalogProductFilterOptions> {
     const categorySlug = query.category;
-    const hasScopedFilters = Boolean(query.audience || query.search || query.type);
+    const hasScopedFilters = Boolean(
+      query.audience || query.search || query.type,
+    );
     const cached = await readPublishedFilterOptionsCache();
     if (cached && !hasScopedFilters)
       return filterOptionsForCategory(cached, categorySlug);
@@ -1162,8 +1164,7 @@ export class CatalogService {
       if (query.type && product.productType !== query.type) return false;
       if (
         categorySlug &&
-        (!categoryId ||
-          !membershipByProduct.get(product.id)?.has(categoryId))
+        (!categoryId || !membershipByProduct.get(product.id)?.has(categoryId))
       )
         return false;
       if (term) {
@@ -1188,8 +1189,7 @@ export class CatalogService {
     const scopedAudienceCounts = new Map<CatalogAudience, number>();
     const scopedTypeCounts = new Map<"single" | "combo", number>();
     for (const product of scopedProducts) {
-      if (product.audience)
-        addCount(scopedAudienceCounts, product.audience, 1);
+      if (product.audience) addCount(scopedAudienceCounts, product.audience, 1);
       addCount(scopedTypeCounts, product.productType, 1);
     }
     let scopedPriceRange: CatalogPriceRange | null = null;
