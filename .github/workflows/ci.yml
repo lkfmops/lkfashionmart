@@ -144,5 +144,3 @@ jobs:
       - name: E2E Test (Production Storefront)
         run: pnpm --filter @lkfashionmart/web test:e2e:production
         env: { API_INTERNAL_URL: "http://127.0.0.1:3191" }
-
-       
