@@ -141,6 +141,12 @@ function SinglePageCheckout({
   });
   const draftFields = useWatch({ control });
 
+  // Direct load/reload: cart store starts not-ready and nothing else on
+  // this page fetches it, so without this the skeleton never resolves.
+  useEffect(() => {
+    if (!ready) void refreshCart();
+  }, [ready, refreshCart]);
+
   useEffect(() => {
     const phone = draftFields.phone?.trim() ?? "";
     if (

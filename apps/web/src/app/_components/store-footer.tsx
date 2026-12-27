@@ -123,8 +123,7 @@ export async function StoreFooter() {
       <div className="-mx-5 border-t border-border px-5">
         <div className="container mx-auto flex w-full flex-col gap-3 py-6 text-xs leading-5 text-muted-foreground lg:flex-row lg:items-center lg:justify-between lg:gap-12">
           <p className="shrink-0">
-            © {new Date().getFullYear()} {settings.siteName}. All rights
-            reserved.
+            {`© ${new Date().getFullYear()} ${settings.siteName}. All rights reserved.`}
           </p>
           {/* Site disclosure recommended by Microsoft:
               https://learn.microsoft.com/en-us/clarity/setup-and-installation/privacy-disclosure */}
