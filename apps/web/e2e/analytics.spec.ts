@@ -259,10 +259,17 @@ test("single product views push one view_item per visit", async ({ page }) => {
       items: [{ item_name: "Media E2E fixture" }],
     },
   });
-  // page_view carries an event_id for Pixel/CAPI deduplication.
+  // Exactly one manual page_view for the initial load, carrying an
+  // event_id for Pixel/CAPI deduplication, the actual document title,
+  // and a referrer field (empty on a direct entry).
+  await page.waitForTimeout(500);
+  expect(eventsNamed("page_view")).toHaveLength(1);
   expect(eventsNamed("page_view")[0]).toMatchObject({
     event_id: expect.stringMatching(/^[0-9a-f-]{36}$/i),
+    page_title: await page.title(),
+    page_referrer: expect.any(String),
   });
+  expect(eventsNamed("page_view")[0]?.page_title).not.toBe("");
 });
 
 test("recovering the same completed checkout reports Purchase once", async ({
