@@ -10,9 +10,7 @@ and profit reporting are outside the current implementation. See the
 [implementation roadmap](docs/architecture/ecommerce-implementation-roadmap.md)
 and [dashboard metric definitions](docs/architecture/commerce-dashboard-metrics.md).
 
-> **Status:** not yet deployed. The local setup and the Docker images are tested
-> end to end (`infrastructure/docker/smoke-test.sh`). The server steps have not
-> been run on the real host yet.
+> **Status:** deployed and live at https://lkfashionmart.com.
 
 ## Contents
 
