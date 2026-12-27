@@ -357,7 +357,7 @@ test("staff manages reusable size guides and apparel products safely", async ({
       .getAttribute("href"))!,
   );
   expect(`${productWhatsapp.origin}${productWhatsapp.pathname}`).toBe(
-    "https://wa.me/8801712345678",
+    "https://wa.me/8801894948009",
   );
   const productMessage = productWhatsapp.searchParams.get("text")!;
   expect(productMessage).toContain("LK Fashion Mart E2E Tee");

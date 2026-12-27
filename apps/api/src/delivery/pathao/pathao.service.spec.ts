@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PathaoOrderBookingSnapshot } from "../../orders/orders-pathao.port.js";
 import {
   isBeforePickup,
+  isPathaoDispatchProgress,
   pathaoEventFromStatus,
   progressFromEvent,
   progressFromStatus,
@@ -85,5 +86,33 @@ describe("Pathao pre-pickup cancellation", () => {
       isBeforePickup({ trackingProgress: "on_hold", providerOrderStatus });
     expect(hold("Pickup_On_Hold")).toBe(true);
     expect(hold("On_Hold")).toBe(false);
+  });
+});
+
+describe("Pathao dispatch progress", () => {
+  it("dispatches only after the parcel leaves the shop", () => {
+    for (const progress of [
+      "pickup",
+      "in_transit",
+      "out_for_delivery",
+      "partial_delivery",
+      "delivered",
+      "delivery_failed",
+      "returning",
+      "returned",
+    ] as const) {
+      expect(isPathaoDispatchProgress(progress, null)).toBe(true);
+    }
+    expect(isPathaoDispatchProgress("on_hold", "On_Hold")).toBe(true);
+    expect(isPathaoDispatchProgress("on_hold", "Pickup_On_Hold")).toBe(false);
+    for (const progress of [
+      "booked",
+      "pickup_failed",
+      "cancelled",
+      "reconciliation_required",
+    ] as const) {
+      expect(isPathaoDispatchProgress(progress, null)).toBe(false);
+    }
+    expect(isPathaoDispatchProgress(null, "Paid")).toBe(false);
   });
 });

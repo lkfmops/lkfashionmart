@@ -81,9 +81,12 @@ import {
   PATHAO_NON_TERMINAL_PROGRESS,
   PATHAO_RECONCILIATION_BATCH_SIZE,
   PATHAO_RECONCILIATION_STALE_MS,
+  isPathaoDispatchProgress,
+  type PathaoTrackingProgress,
 } from "./pathao-status.js";
 
 export {
+  isPathaoDispatchProgress,
   pathaoEventFromStatus,
   progressFromEvent,
   progressFromStatus,
@@ -577,6 +580,20 @@ export class PathaoService {
         }
       }
 
+      const effectiveProgress =
+        providerProgress ??
+        (current.trackingProgress as PathaoTrackingProgress);
+      if (
+        current.consignmentId &&
+        isPathaoDispatchProgress(effectiveProgress, info.orderStatus)
+      ) {
+        await this.orders.recordPathaoDispatchWithinTransaction(transaction, {
+          orderId: current.orderId,
+          bookingId: current.id,
+          consignmentId: current.consignmentId,
+          source: "status_sync",
+        });
+      }
       const [updated] = await transaction
         .update(pathaoBooking)
         .set({
@@ -608,15 +625,34 @@ export class PathaoService {
     const candidates = await this.database.db
       .select({ orderId: pathaoBooking.orderId })
       .from(pathaoBooking)
+      .innerJoin(customerOrder, eq(customerOrder.id, pathaoBooking.orderId))
       .where(
         and(
           eq(pathaoBooking.environment, config.mode),
           eq(pathaoBooking.status, "booked"),
           isNotNull(pathaoBooking.consignmentId),
-          inArray(pathaoBooking.trackingProgress, [
-            ...PATHAO_NON_TERMINAL_PROGRESS,
-          ]),
-          lt(pathaoBooking.updatedAt, staleBefore),
+          or(
+            and(
+              inArray(pathaoBooking.trackingProgress, [
+                ...PATHAO_NON_TERMINAL_PROGRESS,
+              ]),
+              lt(pathaoBooking.updatedAt, staleBefore),
+            ),
+            and(
+              eq(customerOrder.fulfillmentStatus, "awaiting_dispatch"),
+              inArray(pathaoBooking.trackingProgress, [
+                "pickup",
+                "in_transit",
+                "out_for_delivery",
+                "partial_delivery",
+                "delivered",
+                "delivery_failed",
+                "returning",
+                "returned",
+                "on_hold",
+              ]),
+            ),
+          ),
         ),
       )
       .orderBy(asc(pathaoBooking.updatedAt), asc(pathaoBooking.id))
@@ -2079,6 +2115,21 @@ export class PathaoService {
               .where(eq(pathaoWebhookInbox.id, event.id));
             return true;
           }
+        }
+        if (
+          lockedBooking.status !== "cancelled" &&
+          lockedBooking.consignmentId &&
+          isPathaoDispatchProgress(providerProgress, info.orderStatus)
+        ) {
+          await this.orders.recordPathaoDispatchWithinTransaction(
+            transaction,
+            {
+              orderId: lockedBooking.orderId,
+              bookingId: lockedBooking.id,
+              consignmentId: lockedBooking.consignmentId,
+              source: "webhook",
+            },
+          );
         }
         if (
           providerProgress !== "cancelled" ||
