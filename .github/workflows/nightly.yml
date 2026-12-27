@@ -28,4 +28,4 @@ jobs:
               --build-arg COMMIT_SHA="$GITHUB_SHA" \
               --tag "lkfashionmart-$target:nightly" .
           done
-          infrastructure/docker/smoke-test.sh lkfashionmart-api:nightly lkfashionmart-web:nightly
+          bash infrastructure/docker/smoke-test.sh lkfashionmart-api:nightly lkfashionmart-web:nightly
