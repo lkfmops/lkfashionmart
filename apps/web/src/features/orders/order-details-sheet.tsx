@@ -3,9 +3,10 @@
 import { useEffect, useState, type SubmitEvent } from "react";
 import Link from "next/link";
 import { FileText, Pencil } from "lucide-react";
-import type {
-  OrderManagementDetail,
-  OrderStatusUpdateInput,
+import {
+  ORDER_CHANNEL_LABELS,
+  type OrderManagementDetail,
+  type OrderStatusUpdateInput,
 } from "@lkfashionmart/contracts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -375,6 +376,10 @@ function OrderDetailsSheetContent({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap gap-2">
                   <OrderStatusBadge status={order.status} />
+                  <span className="text-sm text-muted-foreground">
+                    via {ORDER_CHANNEL_LABELS[order.channel]}
+                    {order.utmSource ? ` · UTM: ${order.utmSource}` : ""}
+                  </span>
                   {!(
                     order.fulfillmentStatus === "dispatched" &&
                     order.courierHandoff?.deliveryProvider === "pathao"
