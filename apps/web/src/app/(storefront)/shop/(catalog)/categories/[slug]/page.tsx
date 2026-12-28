@@ -187,12 +187,24 @@ export default async function StorefrontCategoryPage({
   // marketing copy or structured data it cannot back up.
   const showCategoryCopy =
     category.kind === "found" && category.publishedProductCount > 0;
-  const parentCategory =
-    category.kind === "found" && category.category.parentId
-      ? (await getPublishedProductFilterOptions())?.categories.find(
-          (candidate) => candidate.id === category.category.parentId,
-        )
-      : undefined;
+  // Breadcrumb follows the real category hierarchy from admin data:
+  // Home > Shop > every ancestor (root first) > this category. A root
+  // category (e.g. production T-shirt) has no ancestor segment.
+  const ancestorCategories: { name: string; slug: string }[] = [];
+  if (category.kind === "found" && category.category.parentId) {
+    const allCategories =
+      (await getPublishedProductFilterOptions())?.categories ?? [];
+    const byId = new Map(allCategories.map((entry) => [entry.id, entry]));
+    const seen = new Set<string>([category.category.id]);
+    let parentId: string | null = category.category.parentId;
+    while (parentId && !seen.has(parentId)) {
+      seen.add(parentId);
+      const parent = byId.get(parentId);
+      if (!parent) break;
+      ancestorCategories.unshift({ name: parent.name, slug: parent.slug });
+      parentId = parent.parentId;
+    }
+  }
   const [summary, settings] = await Promise.all([
     showCategoryCopy ? categorySummary(parsedSlug.data) : null,
     getPublicStorefrontSettings(),
@@ -217,14 +229,10 @@ export default async function StorefrontCategoryPage({
         data={breadcrumbJsonLd(getStorefrontOrigin(), [
           { name: "Home", path: "/" },
           { name: "Shop", path: "/shop" },
-          ...(parentCategory
-            ? [
-                {
-                  name: parentCategory.name,
-                  path: `/shop/categories/${parentCategory.slug}`,
-                },
-              ]
-            : []),
+          ...ancestorCategories.map((ancestor) => ({
+            name: ancestor.name,
+            path: `/shop/categories/${ancestor.slug}`,
+          })),
           { name, path: `/shop/categories/${parsedSlug.data}` },
         ])}
       />

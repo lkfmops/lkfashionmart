@@ -88,9 +88,11 @@ test("shop and category pages carry Bangladesh cash-on-delivery metadata", async
   const breadcrumb = (await jsonLdBlocks(page)).find(
     (block) => block["@type"] === "BreadcrumbList",
   );
+  // Fixture hierarchy: T-shirts sits under Clothing, so the data-driven
+  // breadcrumb includes the ancestor. Root categories omit it.
   expect(
     breadcrumb?.itemListElement?.map((item: { name: string }) => item.name),
-  ).toEqual(["Home", "Shop", "T-shirts"]);
+  ).toEqual(["Home", "Shop", "Clothing", "T-shirts"]);
 });
 
 test("about and contact pages publish the public phone, address and hours", async ({
