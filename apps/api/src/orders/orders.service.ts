@@ -12,6 +12,8 @@ import {
   DeliveryZoneSchema,
   OrderManagementDetailSchema,
   OrderManagementListSchema,
+  OrderConfirmationAttemptListSchema,
+  nextOrderConfirmationAttemptAt,
   OrderSchema,
   OrderComboGroupSchema,
   OrderIdSchema,
@@ -39,6 +41,9 @@ import {
   type OrderFreeDeliveryInput,
   type OrderPayment,
   type OrderPaymentInput,
+  type OrderConfirmationAttempt,
+  type OrderConfirmationAttemptInput,
+  type OrderConfirmationAttemptList,
   type OrderRestockInput,
   type OrderRestockableItem,
   type Order,
@@ -119,6 +124,10 @@ import type {
   PathaoOrderBookingSnapshot,
 } from "./orders-pathao.port.js";
 import { hasCodDiscrepancy, orderProgress } from "./order-progress.js";
+import {
+  assertConfirmationAttemptNextAttemptAt,
+  toOrderConfirmationAttempt,
+} from "./confirmation-attempt.js";
 import { formatOrderReference } from "./order-reference-audit.js";
 import {
   customerOrder,
@@ -128,6 +137,7 @@ import {
   orderReferenceAlias,
   orderReferenceCounter,
   orderPathaoBookingClaim,
+  orderConfirmationAttempt,
   orderPayment,
   orderRestock,
   checkoutDraft,
@@ -2104,6 +2114,10 @@ export class OrdersService implements OrdersPathaoPort {
     const hasPathaoClaim = result.pathaoClaimStatus !== null;
     const canEditPricing = canEditOrderPricing(row, hasPathaoClaim);
     const payments = await this.loadPayments(this.database.db, row.id);
+    const confirmationAttempts = await this.loadConfirmationAttempts(
+      this.database.db,
+      row.id,
+    );
     const refundable = refundableAmounts(row, order.amountPayableBdt, payments);
     const restocked = await this.loadRestockedQuantities(
       this.database.db,
@@ -2128,6 +2142,9 @@ export class OrdersService implements OrdersPathaoPort {
         order.address.phone,
         row.id,
       ),
+      confirmationAttempts,
+      nextConfirmationAttemptAt:
+        nextOrderConfirmationAttemptAt(confirmationAttempts),
       payments: payments.map((payment) => ({
         id: payment.id,
         kind: payment.kind,
@@ -3014,6 +3031,106 @@ export class OrdersService implements OrdersPathaoPort {
       );
     }
     return order;
+  }
+
+  async listConfirmationAttempts(
+    orderId: string,
+  ): Promise<OrderConfirmationAttemptList> {
+    const [row] = await this.database.db
+      .select({ id: customerOrder.id })
+      .from(customerOrder)
+      .where(eq(customerOrder.id, orderId))
+      .limit(1);
+    if (!row) throw orderNotFound();
+    const attempts = await this.loadConfirmationAttempts(
+      this.database.db,
+      row.id,
+    );
+    return OrderConfirmationAttemptListSchema.parse({
+      attempts,
+      nextAttemptAt: nextOrderConfirmationAttemptAt(attempts),
+    });
+  }
+
+  /**
+   * Append one confirmation attempt to the ledger. This is a record only:
+   * it does not message the customer and does not change the Order status;
+   * staff use the explicit status actions for confirm/hold/cancel.
+   */
+  async recordConfirmationAttempt(
+    orderId: string,
+    staffId: string,
+    input: OrderConfirmationAttemptInput,
+  ): Promise<OrderManagementDetail> {
+    const attemptedAt = new Date();
+    assertConfirmationAttemptNextAttemptAt(input, attemptedAt);
+    await this.database.db.transaction(async (transaction) => {
+      const [row] = await transaction
+        .select({ id: customerOrder.id, status: customerOrder.status })
+        .from(customerOrder)
+        .where(eq(customerOrder.id, orderId))
+        .for("update")
+        .limit(1);
+      if (!row) throw orderNotFound();
+
+      const [attempt] = await transaction
+        .insert(orderConfirmationAttempt)
+        .values({
+          orderId: row.id,
+          attemptedAt,
+          actorId: staffId,
+          channel: input.channel,
+          outcome: input.outcome,
+          reason: input.reason,
+          nextAttemptAt: input.nextAttemptAt
+            ? new Date(input.nextAttemptAt)
+            : null,
+        })
+        .returning();
+      if (!attempt) {
+        throw new ConflictException(
+          "The confirmation attempt could not be recorded. Try again.",
+          { errorCode: "ORDER_CONFIRMATION_ATTEMPT_NOT_RECORDED" },
+        );
+      }
+
+      await this.audit.append(transaction, {
+        actorType: "user",
+        actorId: staffId,
+        eventType: "commerce.cod_order_confirmation_attempt_recorded",
+        subjectType: "order",
+        subjectId: row.id,
+        occurredAt: attempt.attemptedAt,
+        reason:
+          input.reason ?? "Staff recorded a customer confirmation attempt.",
+        metadata: {
+          attemptId: attempt.id,
+          channel: input.channel,
+          outcome: input.outcome,
+          nextAttemptAt: input.nextAttemptAt,
+          orderStatus: row.status,
+        },
+      });
+    });
+    return this.getManagementDetail(orderId);
+  }
+
+  private async loadConfirmationAttempts(
+    database: Pick<AuditTransaction, "select">,
+    orderId: string,
+  ): Promise<OrderConfirmationAttempt[]> {
+    const rows = await database
+      .select({ attempt: orderConfirmationAttempt, actorName: user.name })
+      .from(orderConfirmationAttempt)
+      .innerJoin(user, eq(user.id, orderConfirmationAttempt.actorId))
+      .where(eq(orderConfirmationAttempt.orderId, orderId))
+      .orderBy(
+        asc(orderConfirmationAttempt.attemptedAt),
+        asc(orderConfirmationAttempt.id),
+      );
+    return rows.map(({ attempt, actorName }) =>
+      toOrderConfirmationAttempt(attempt, actorName),
+    );
   }
 
   private async loadPayments(

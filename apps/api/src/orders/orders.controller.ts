@@ -36,6 +36,7 @@ import {
   OrderFreeDeliveryInputSchema,
   OrderPaymentInputSchema,
   OrderPaymentRemoveInputSchema,
+  OrderConfirmationAttemptInputSchema,
   OrderRestockInputSchema,
   OrderCollectionInputSchema,
   OrderDispatchCommandIdSchema,
@@ -56,6 +57,7 @@ import {
   type OrderFreeDeliveryInput,
   type OrderPaymentInput,
   type OrderPaymentRemoveInput,
+  type OrderConfirmationAttemptInput,
   type OrderRestockInput,
   type OrderCollectionInput,
   type OrderDispatchInput,
@@ -358,6 +360,34 @@ export class OrdersController {
       paymentId,
       session.user.id,
       input.reason,
+    );
+  }
+
+  @Get("manage/:orderId/confirmation-attempts")
+  @ApiCookieAuth()
+  @Header("Cache-Control", "no-store")
+  @Can(OrdersPolicy, "manage")
+  listConfirmationAttempts(
+    @Param("orderId", { schema: OrderIdSchema }) orderId: string,
+  ) {
+    return this.orders.listConfirmationAttempts(orderId);
+  }
+
+  @Post("manage/:orderId/confirmation-attempts")
+  @ApiCookieAuth()
+  @Header("Cache-Control", "no-store")
+  @Can(OrdersPolicy, "manage")
+  @UseGuards(CookieMutationGuard)
+  recordConfirmationAttempt(
+    @Session() session: UserSession,
+    @Param("orderId", { schema: OrderIdSchema }) orderId: string,
+    @Body({ schema: OrderConfirmationAttemptInputSchema })
+    input: OrderConfirmationAttemptInput,
+  ) {
+    return this.orders.recordConfirmationAttempt(
+      orderId,
+      session.user.id,
+      input,
     );
   }
 

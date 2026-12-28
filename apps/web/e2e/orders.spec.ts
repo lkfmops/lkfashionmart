@@ -828,12 +828,15 @@ async function openOrderItemsEditor(page: Page) {
     restockedQuantity: 0,
     canRecordAdvance: true,
     refundableBdt: 0,
+    confirmationAttempts: [] as Array<Record<string, unknown>>,
+    nextConfirmationAttemptAt: null as string | null,
     payments: [] as Array<Record<string, unknown>>,
     updatedAt: timestamp,
   };
   let saveRequest: unknown = null;
   const paymentRequests: unknown[] = [];
   const paymentRemovalRequests: unknown[] = [];
+  const confirmationAttemptRequests: unknown[] = [];
   const fulfillWithAdvance = async (route: Route, advancePaidBdt: number) => {
     order.advancePaidBdt = advancePaidBdt;
     order.refundableBdt = advancePaidBdt;
@@ -878,6 +881,35 @@ async function openOrderItemsEditor(page: Page) {
       );
     },
   );
+  await page.route(
+    `**/api/v1/orders/manage/${sheetOrderId}/confirmation-attempts`,
+    async (route) => {
+      const input = route.request().postDataJSON() as {
+        channel: string;
+        outcome: string;
+        reason: string | null;
+        nextAttemptAt: string | null;
+      };
+      confirmationAttemptRequests.push(input);
+      order.confirmationAttempts.push({
+        id: `00000000-0000-4000-8000-00000000080${order.confirmationAttempts.length}`,
+        orderId: sheetOrderId,
+        attemptedAt: timestamp,
+        actorId: "e2e-staff",
+        actorName: "E2E Staff",
+        channel: input.channel,
+        outcome: input.outcome,
+        reason: input.reason,
+        nextAttemptAt: input.nextAttemptAt,
+      });
+      order.nextConfirmationAttemptAt = input.nextAttemptAt;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(order),
+      });
+    },
+  );
   await page.route(`**/api/v1/orders/manage/${sheetOrderId}`, (route) =>
     route.fulfill({
       status: 200,
@@ -907,6 +939,7 @@ async function openOrderItemsEditor(page: Page) {
     order,
     paymentRequests,
     paymentRemovalRequests,
+    confirmationAttemptRequests,
     saveRequest: () => saveRequest,
     updatedAt: timestamp,
   };
@@ -986,6 +1019,52 @@ test("order sheet takes a part advance, then the full payment, and removes a mis
 
   await sheet.getByRole("button", { name: "Edit items" }).click();
   await expect(sheet.getByText("−৳500 advance")).toBeVisible();
+});
+
+test("order sheet records a confirmation attempt with its next attempt", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await signInAsStaff(context, baseURL);
+  const { confirmationAttemptRequests } = await openOrderItemsEditor(page);
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  const sheet = page.getByRole("dialog");
+
+  await expect(
+    sheet.getByRole("heading", { name: "Confirmation attempts" }),
+  ).toBeVisible();
+  await expect(
+    sheet.getByText("No confirmation attempts recorded yet."),
+  ).toBeVisible();
+  await sheet.getByRole("button", { name: "Record attempt" }).click();
+
+  const form = sheet.getByRole("form", {
+    name: "Record confirmation attempt",
+  });
+  const saveAttempt = form.getByRole("button", { name: "Save attempt" });
+  // No-answer is the default outcome and needs a reason.
+  await expect(saveAttempt).toBeDisabled();
+  await form.getByLabel("Reason (required)").fill("Phone switched off");
+  const nextAttempt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  await form
+    .getByLabel("Next attempt (optional)")
+    .fill(
+      `${nextAttempt.getFullYear()}-${pad(nextAttempt.getMonth() + 1)}-${pad(nextAttempt.getDate())}T${pad(nextAttempt.getHours())}:${pad(nextAttempt.getMinutes())}`,
+    );
+  await expect(saveAttempt).toBeEnabled();
+  await saveAttempt.click();
+
+  await expect(sheet.getByText("No answer · Call")).toBeVisible();
+  await expect(sheet.getByText("Phone switched off")).toBeVisible();
+  await expect(sheet.getByText(/Next attempt:/).first()).toBeVisible();
+  expect(confirmationAttemptRequests).toHaveLength(1);
+  expect(confirmationAttemptRequests[0]).toMatchObject({
+    channel: "call",
+    outcome: "no_answer",
+    reason: "Phone switched off",
+  });
 });
 
 test("order sheet moves an order to another district with its delivery charge", async ({

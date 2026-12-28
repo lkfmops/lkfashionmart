@@ -10,6 +10,8 @@ import {
 import { OrderReferenceSchema } from "./order-reference.js";
 import { CheckoutAddressInputSchema } from "./checkout-address.js";
 import { OrderPaymentSchema } from "./order-payment.js";
+import { OrderConfirmationAttemptSchema } from "./confirmation-attempt.js";
+export * from "./confirmation-attempt.js";
 import {
   CancelReasonCodeSchema,
   HoldReasonCodeSchema,
@@ -406,6 +408,8 @@ export const OrderManagementDetailSchema = OrderSchema.extend({
   refundableBdt: z.number().int().nonnegative().default(0),
   exchangeableBdt: z.number().int().nonnegative().default(0),
   customerHistory: OrderCustomerHistorySchema.nullable().default(null),
+  confirmationAttempts: z.array(OrderConfirmationAttemptSchema).default([]),
+  nextConfirmationAttemptAt: z.iso.datetime().nullable().default(null),
   payments: z.array(OrderPaymentSchema).default([]),
   restockableItems: z.array(OrderRestockableItemSchema).default([]),
   restockedQuantity: z.number().int().nonnegative().default(0),
