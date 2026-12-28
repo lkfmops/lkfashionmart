@@ -502,3 +502,19 @@ test("shop grid pushes view_item_list, select_item and search", async ({
     await request.delete(mockUrl.toString()).catch(() => undefined);
   }
 });
+
+test("review token never reaches page_view location or referrer", async ({
+  page,
+}) => {
+  const eventsNamed = await recordDataLayer(page);
+  await page.goto("/reviews/secret-review-token-value");
+  await expect.poll(() => eventsNamed("page_view").length).toBeGreaterThan(0);
+  const first = eventsNamed("page_view")[0]!;
+  expect(String(first.page_location)).toContain("/reviews/[token]");
+  expect(JSON.stringify(first)).not.toContain("secret-review-token-value");
+
+  await page.goto("/about");
+  await expect.poll(() => eventsNamed("page_view").length).toBeGreaterThan(1);
+  const second = eventsNamed("page_view").at(-1)!;
+  expect(JSON.stringify(second)).not.toContain("secret-review-token-value");
+});

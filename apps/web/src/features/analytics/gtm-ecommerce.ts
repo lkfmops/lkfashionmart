@@ -261,6 +261,14 @@ const pageViewQueryParameters = new Set([
   "fbclid",
 ]);
 
+/**
+ * Review links carry a bearer token in the path. It must never reach
+ * GA4, Meta or Clarity through page_location or page_referrer.
+ */
+export function redactSensitivePath(value: string): string {
+  return value.replace(/\/reviews\/[^/?#]+/g, "/reviews/[token]");
+}
+
 export function sendPageView(pathname: string, pageReferrer?: string) {
   if (typeof window === "undefined") return false;
 
@@ -277,9 +285,11 @@ export function sendPageView(pathname: string, pageReferrer?: string) {
     // Same event_id contract as every other event, so the browser Pixel
     // PageView and the server CAPI PageView deduplicate in Meta.
     event_id: window.crypto.randomUUID(),
-    page_location: `${pageUrl.origin}${pathname}${pageUrl.search}`,
+    page_location: redactSensitivePath(
+      `${pageUrl.origin}${pathname}${pageUrl.search}`,
+    ),
     page_title: document.title,
-    page_referrer: pageReferrer ?? document.referrer,
+    page_referrer: redactSensitivePath(pageReferrer ?? document.referrer),
   });
   return true;
 }

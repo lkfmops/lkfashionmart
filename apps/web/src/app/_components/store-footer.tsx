@@ -42,9 +42,22 @@ export async function StoreFooter() {
           { href: "/delivery", label: "Delivery" },
         ]
   ).sort(compareLabels);
-  const policyLinks = [...settings.footerLinkGroups.policies].sort(
-    compareLabels,
-  );
+  const policyLinks = [
+    ...settings.footerLinkGroups.policies,
+    // Built-in policies must stay reachable even when admin footer links
+    // were configured before a policy page existed.
+    ...[
+      { href: "/privacy-policy", label: "Privacy Policy" },
+      { href: "/refund-policy", label: "Refund Policy" },
+      { href: "/review-policy", label: "Review Policy" },
+      { href: "/terms-and-conditions", label: "Terms & Conditions" },
+    ].filter(
+      (link) =>
+        !settings.footerLinkGroups.policies.some(
+          (configured) => configured.href === link.href,
+        ),
+    ),
+  ].sort(compareLabels);
   const selectedCategoryIds = new Set(settings.footerCategoryIds);
   const categories = (productFilters?.categories ?? [])
     .filter(({ id }) => selectedCategoryIds.has(id))

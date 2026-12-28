@@ -1,5 +1,5 @@
 {
-  "id": "23150d89-06af-4a62-9ffe-ab9842fcfd2f",
+  "id": "f89063ce-c8e7-4eca-a061-87f553b43903",
   "prevId": "f2732eec-61db-4326-90ca-3ee781a9822b",
   "version": "7",
   "dialect": "postgresql",
@@ -2074,121 +2074,6 @@
         "size_guide_row_order_check": {
           "name": "size_guide_row_order_check",
           "value": "\"catalog\".\"size_guide_row\".\"sort_order\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "catalog.slug_redirect": {
-      "name": "slug_redirect",
-      "schema": "catalog",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "old_slug": {
-          "name": "old_slug",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "product_id": {
-          "name": "product_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "category_id": {
-          "name": "category_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "slug_redirect_kind_old_slug_uidx": {
-          "name": "slug_redirect_kind_old_slug_uidx",
-          "columns": [
-            {
-              "expression": "kind",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "old_slug",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "slug_redirect_product_id_product_id_fk": {
-          "name": "slug_redirect_product_id_product_id_fk",
-          "tableFrom": "slug_redirect",
-          "tableTo": "product",
-          "schemaTo": "catalog",
-          "columnsFrom": [
-            "product_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "slug_redirect_category_id_category_id_fk": {
-          "name": "slug_redirect_category_id_category_id_fk",
-          "tableFrom": "slug_redirect",
-          "tableTo": "category",
-          "schemaTo": "catalog",
-          "columnsFrom": [
-            "category_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "slug_redirect_kind_check": {
-          "name": "slug_redirect_kind_check",
-          "value": "\"catalog\".\"slug_redirect\".\"kind\" in ('product', 'category')"
-        },
-        "slug_redirect_target_check": {
-          "name": "slug_redirect_target_check",
-          "value": "(\"catalog\".\"slug_redirect\".\"kind\" = 'product' and \"catalog\".\"slug_redirect\".\"product_id\" is not null and \"catalog\".\"slug_redirect\".\"category_id\" is null) or (\"catalog\".\"slug_redirect\".\"kind\" = 'category' and \"catalog\".\"slug_redirect\".\"category_id\" is not null and \"catalog\".\"slug_redirect\".\"product_id\" is null)"
-        },
-        "slug_redirect_old_slug_format_check": {
-          "name": "slug_redirect_old_slug_format_check",
-          "value": "\"catalog\".\"slug_redirect\".\"old_slug\" ~ '^[a-z0-9]+(-[a-z0-9]+)*$'"
         }
       },
       "isRLSEnabled": false
@@ -8013,11 +7898,35 @@
           "primaryKey": false,
           "notNull": true
         },
+        "combo_group_id": {
+          "name": "combo_group_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "rating": {
           "name": "rating",
           "type": "integer",
           "primaryKey": false,
           "notNull": true
+        },
+        "fit": {
+          "name": "fit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "child_age_years": {
+          "name": "child_age_years",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "moderation_reason": {
+          "name": "moderation_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "comment": {
           "name": "comment",
@@ -8102,6 +8011,22 @@
             }
           ],
           "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "product_review_combo_group_uidx": {
+          "name": "product_review_combo_group_uidx",
+          "columns": [
+            {
+              "expression": "combo_group_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"catalog\".\"product_review\".\"combo_group_id\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -8212,6 +8137,20 @@
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
+        "product_review_combo_group_id_combo_group_id_fk": {
+          "name": "product_review_combo_group_id_combo_group_id_fk",
+          "tableFrom": "product_review",
+          "tableTo": "combo_group",
+          "schemaTo": "orders",
+          "columnsFrom": [
+            "combo_group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
         "product_review_moderated_by_user_id_fk": {
           "name": "product_review_moderated_by_user_id_fk",
           "tableFrom": "product_review",
@@ -8250,6 +8189,18 @@
         "product_review_reply_check": {
           "name": "product_review_reply_check",
           "value": "(\"catalog\".\"product_review\".\"merchant_reply\" is null and \"catalog\".\"product_review\".\"merchant_replied_at\" is null) or (\"catalog\".\"product_review\".\"merchant_reply\" is not null and \"catalog\".\"product_review\".\"merchant_reply\" = btrim(\"catalog\".\"product_review\".\"merchant_reply\") and length(\"catalog\".\"product_review\".\"merchant_reply\") between 1 and 2000 and \"catalog\".\"product_review\".\"merchant_replied_at\" is not null)"
+        },
+        "product_review_fit_check": {
+          "name": "product_review_fit_check",
+          "value": "\"catalog\".\"product_review\".\"fit\" is null or \"catalog\".\"product_review\".\"fit\" in ('small', 'true_to_size', 'large')"
+        },
+        "product_review_child_age_check": {
+          "name": "product_review_child_age_check",
+          "value": "\"catalog\".\"product_review\".\"child_age_years\" is null or \"catalog\".\"product_review\".\"child_age_years\" between 0 and 17"
+        },
+        "product_review_moderation_reason_check": {
+          "name": "product_review_moderation_reason_check",
+          "value": "\"catalog\".\"product_review\".\"moderation_reason\" is null or (\"catalog\".\"product_review\".\"moderation_reason\" = btrim(\"catalog\".\"product_review\".\"moderation_reason\") and length(\"catalog\".\"product_review\".\"moderation_reason\") between 3 and 500)"
         },
         "product_review_published_check": {
           "name": "product_review_published_check",

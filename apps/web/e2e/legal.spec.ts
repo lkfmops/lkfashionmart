@@ -5,6 +5,7 @@ const legalPages = [
   { path: "/cookie-policy", heading: "Cookie Policy" },
   { path: "/refund-policy", heading: "Refund Policy" },
   { path: "/terms-and-conditions", heading: "Terms & Conditions" },
+  { path: "/review-policy", heading: "Review Policy" },
 ];
 
 for (const { path, heading } of legalPages) {
