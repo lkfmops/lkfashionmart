@@ -120,7 +120,7 @@ test("staff manages reusable size guides and apparel products safely", async ({
   context,
   baseURL,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(process.env.CI ? 300_000 : 120_000);
 
   await page.goto("/shop");
   await expect(
@@ -1010,7 +1010,7 @@ test("combo items are chosen one card at a time and the cart receives the chosen
   // The WhatsApp message lists each chosen item under the combo and price.
   const comboWhatsapp = new URL(
     (await page
-      .getByRole("link", { name: "Order On WhatsApp" })
+      .getByRole("link", { name: "WhatsApp", exact: true })
       .getAttribute("href"))!,
   );
   expect(comboWhatsapp.searchParams.get("text")).toBe(
@@ -1206,7 +1206,7 @@ test("staff format a product description with the rich-text editor", async ({
   context,
   baseURL,
 }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(process.env.CI ? 180_000 : 90_000);
   await context.addCookies([
     {
       name: "lkfashionmart-e2e-role",

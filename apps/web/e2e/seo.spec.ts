@@ -80,7 +80,7 @@ test("about and contact pages publish the public phone, address and hours", asyn
     page.getByRole("heading", { name: "About Us", level: 1 }),
   ).toBeVisible();
   await expect(page.getByText(/Your Style, Our Passion/)).toBeVisible();
-  await expect(page.getByText(/Zamzam Tower/)).toBeVisible();
+  await expect(page.getByText(/Zamzam Tower/).first()).toBeVisible();
   await expect(
     page.getByRole("link", { name: "01894948009" }).first(),
   ).toHaveAttribute("href", "tel:+8801894948009");
@@ -89,7 +89,7 @@ test("about and contact pages publish the public phone, address and hours", asyn
   await expect(
     page.getByRole("heading", { name: "Contact Us", level: 1 }),
   ).toBeVisible();
-  await expect(page.getByText(/Rupayan Town 2nd Gate/)).toBeVisible();
+  await expect(page.getByText(/Rupayan Town 2nd Gate/).first()).toBeVisible();
   await expect(
     page.getByText(/Saturday.*Thursday.*10:00.*21:00/).first(),
   ).toBeVisible();

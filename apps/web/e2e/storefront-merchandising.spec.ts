@@ -239,7 +239,7 @@ test("product purchase area states payment, delivery and returns from the publis
   page,
 }) => {
   // The Refund Policy page may compile on its first visit, which takes a while on CI.
-  test.setTimeout(90_000);
+  test.setTimeout(process.env.CI ? 180_000 : 90_000);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/shop/products/e2e-combo");
   const facts = page.getByRole("list", {
@@ -260,7 +260,7 @@ test("product purchase area states payment, delivery and returns from the publis
   // WhatsApp ordering stays beside the facts.
   await page.goBack();
   await expect(
-    page.getByRole("link", { name: /Order On WhatsApp|Ask On WhatsApp/ }),
+    page.getByRole("link", { name: /^(WhatsApp|Ask WhatsApp)$/ }),
   ).toBeVisible();
   await expect(page.getByRole("link", { name: "Messenger" })).toHaveAttribute(
     "href",

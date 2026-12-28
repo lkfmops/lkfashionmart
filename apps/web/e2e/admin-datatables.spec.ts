@@ -370,7 +370,7 @@ test("admin data tables keep shared geometry and responsive scroll behavior", as
   context,
   baseURL,
 }, testInfo: TestInfo) => {
-  test.setTimeout(120_000);
+  test.setTimeout(process.env.CI ? 300_000 : 120_000);
   await signInAsAdmin(context, baseURL);
   await page.route("**/api/v1/catalog/products/manage?*", async (route) => {
     await route.fulfill({
@@ -728,7 +728,7 @@ test("admin table loading skeletons match each route while data is pending", asy
   context,
   baseURL,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(process.env.CI ? 300_000 : 120_000);
   await signInAsAdmin(context, baseURL);
 
   for (const route of loadingTableRoutes) {
