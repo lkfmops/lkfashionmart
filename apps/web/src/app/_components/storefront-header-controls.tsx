@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/sheet";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { sendContactClickEvent } from "@/features/analytics/gtm-ecommerce";
 import { useCartSheet, useCartStore } from "@/features/cart/cart-provider";
 import { StorefrontSearchBar } from "@/features/catalog/storefront-search-bar";
 
@@ -175,7 +176,17 @@ export function StorefrontHeaderControls({
               <SheetClose
                 className="inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
                 nativeButton={false}
-                render={<a href={`tel:${supportPhone}`} />}
+                render={
+                  <a
+                    href={`tel:${supportPhone}`}
+                    onClick={() =>
+                      sendContactClickEvent({
+                        channel: "phone",
+                        location: "header_menu",
+                      })
+                    }
+                  />
+                }
               >
                 <Phone aria-hidden="true" className="size-4" />
                 Call Us: {supportPhone}

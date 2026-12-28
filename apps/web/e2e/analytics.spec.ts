@@ -518,3 +518,26 @@ test("review token never reaches page_view location or referrer", async ({
   const second = eventsNamed("page_view").at(-1)!;
   expect(JSON.stringify(second)).not.toContain("secret-review-token-value");
 });
+
+test("footer phone click pushes contact_click without stale ecommerce", async ({
+  page,
+}) => {
+  const eventsNamed = await recordDataLayer(page);
+  await page.goto("/");
+  const phone = page.locator("footer a[href^='tel:']").first();
+  await expect(phone).toBeVisible();
+  await phone.evaluate((element) => {
+    element.addEventListener("click", (event) => event.preventDefault(), {
+      once: true,
+    });
+    (element as HTMLElement).click();
+  });
+  await expect.poll(() => eventsNamed("contact_click").length).toBe(1);
+  expect(eventsNamed("contact_click")[0]).toMatchObject({
+    event: "contact_click",
+    contact_channel: "phone",
+    contact_location: "footer",
+    method: "phone",
+  });
+  expect(eventsNamed("contact_click")[0]).not.toHaveProperty("ecommerce");
+});
