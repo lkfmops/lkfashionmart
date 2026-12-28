@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { type CatalogPublishedProductListQuery } from "@lkfashionmart/contracts";
+import {
+  type CatalogPublishedCategoryOption,
+  type CatalogPublishedProductListQuery,
+} from "@lkfashionmart/contracts";
 import { buttonVariants } from "@/components/ui/button";
 import {
   AudienceFilterChips,
@@ -124,6 +127,12 @@ export async function PublishedProductListing({
         )}
       </header>
 
+      {categorySlug && category?.kind === "found" && (
+        <SubcategoryChips
+          categories={page?.filters?.categories ?? []}
+          parentId={category.category.id}
+        />
+      )}
       {categorySlug && (
         <ProductTypeFilterChips
           productTypes={page?.filters?.productTypes ?? []}
@@ -258,5 +267,31 @@ function InvalidCatalogQuery({
         Clear search and filters
       </Link>
     </>
+  );
+}
+
+function SubcategoryChips({
+  categories,
+  parentId,
+}: {
+  categories: CatalogPublishedCategoryOption[];
+  parentId: string;
+}) {
+  const children = categories.filter(
+    (child) => child.parentId === parentId && child.publishedProductCount > 0,
+  );
+  if (children.length === 0) return null;
+  return (
+    <nav aria-label="Subcategories" className="mb-4 flex flex-wrap gap-2">
+      {children.map((child) => (
+        <Link
+          className="rounded-full border border-border px-3 py-1.5 text-sm font-medium hover:border-ring"
+          href={`/shop/categories/${child.slug}`}
+          key={child.id}
+        >
+          {child.name} ({child.publishedProductCount})
+        </Link>
+      ))}
+    </nav>
   );
 }

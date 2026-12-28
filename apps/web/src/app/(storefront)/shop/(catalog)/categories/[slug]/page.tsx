@@ -7,6 +7,7 @@ import {
 } from "@lkfashionmart/contracts";
 import { PublishedProductListing } from "@/app/(storefront)/_components/published-product-listing";
 import {
+  getPublishedProductFilterOptions,
   getPublishedProducts,
   getStorefrontCategoryBySlug,
   catalogCanonical,
@@ -139,6 +140,12 @@ export default async function StorefrontCategoryPage({
   // marketing copy or structured data it cannot back up.
   const showCategoryCopy =
     category.kind === "found" && category.publishedProductCount > 0;
+  const parentCategory =
+    category.kind === "found" && category.category.parentId
+      ? (await getPublishedProductFilterOptions())?.categories.find(
+          (candidate) => candidate.id === category.category.parentId,
+        )
+      : undefined;
   const [summary, settings] = await Promise.all([
     showCategoryCopy ? categorySummary(parsedSlug.data) : null,
     getPublicStorefrontSettings(),
@@ -163,6 +170,14 @@ export default async function StorefrontCategoryPage({
         data={breadcrumbJsonLd(getStorefrontOrigin(), [
           { name: "Home", path: "/" },
           { name: "Shop", path: "/shop" },
+          ...(parentCategory
+            ? [
+                {
+                  name: parentCategory.name,
+                  path: `/shop/categories/${parentCategory.slug}`,
+                },
+              ]
+            : []),
           { name, path: `/shop/categories/${parsedSlug.data}` },
         ])}
       />

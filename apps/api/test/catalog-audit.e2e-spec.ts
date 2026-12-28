@@ -2265,6 +2265,23 @@ describe("catalog and security audit", () => {
           },
         ])
         .returning();
+    const [scoped, otherScoped] = await database.db
+      .insert(catalogCategory)
+      .values([
+        {
+          name: "Membership Primary Combos",
+          slug: `membership-primary-combos-${suffix}`,
+          parentId: primaryCategory!.id,
+          membershipRule: "combo_products",
+        },
+        {
+          name: "Membership Other Combos",
+          slug: `membership-other-combos-${suffix}`,
+          parentId: virtualCategory!.id,
+          membershipRule: "combo_products",
+        },
+      ])
+      .returning();
     const seedProduct = async (input: {
       slug: string;
       name: string;
@@ -2388,6 +2405,15 @@ describe("catalog and security audit", () => {
       expect(countFor(primaryCategory!.slug)).toBe(2);
       expect(countFor(componentCategory!.slug)).toBe(2);
       expect(countFor(virtualCategory!.slug)).toBe(1);
+      // Scoped combo subcategory under the primary category: direct
+      // route data contains only this combo, no singles.
+      const scopedList = await listSlugs(`category=${scoped!.slug}`);
+      expect(scopedList.slugs).toEqual([combo.slug]);
+      expect(countFor(scoped!.slug)).toBe(1);
+      // Scoped under an unrelated parent: combo is out of scope.
+      const otherScopedList = await listSlugs(`category=${otherScoped!.slug}`);
+      expect(otherScopedList.slugs).not.toContain(combo.slug);
+      expect(countFor(otherScoped!.slug) ?? 0).toBe(0);
       // A virtual collection cannot become a primary category.
       await request(app.getHttpServer())
         .patch(`/api/v1/catalog/products/${combo.id}`)
@@ -2424,6 +2450,8 @@ describe("catalog and security audit", () => {
         .delete(catalogCategory)
         .where(
           inArray(catalogCategory.id, [
+            scoped!.id,
+            otherScoped!.id,
             primaryCategory!.id,
             componentCategory!.id,
             virtualCategory!.id,

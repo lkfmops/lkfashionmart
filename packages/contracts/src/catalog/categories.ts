@@ -25,7 +25,7 @@ export const CatalogCategorySlugSuggestionSchema = z.strictObject({
  * How a category collects products. "manual" categories hold the products
  * assigned to them (a product's primary category is always manual);
  * "combo_products" is a virtual collection that automatically contains
- * every combo product, whatever its primary category is.
+ * every combo product; with a manual parent it is scoped to combos in that parent subtree (combo subcategory).
  */
 export const CatalogCategoryMembershipRuleSchema = z.enum([
   "manual",
