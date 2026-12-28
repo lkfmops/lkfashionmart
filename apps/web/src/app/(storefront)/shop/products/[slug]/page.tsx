@@ -233,6 +233,12 @@ export default async function ProductPage({
     deliveryTariff,
     productReviews,
   );
+  const variantPrices = product.variants.map((v) => v.price.amountBdt);
+  const payablePriceBdt =
+    product.combo?.price.amountBdt ??
+    product.price?.amountBdt ??
+    (variantPrices.length ? Math.min(...variantPrices) : null);
+  const payablePriceVaries = !product.combo && new Set(variantPrices).size > 1;
   const productUrl = new URL(
     `/shop/products/${product.slug}`,
     origin,
@@ -339,6 +345,7 @@ export default async function ProductPage({
                 productName={product.name}
                 productUrl={productUrl}
                 supportPhone={storefrontSettings.supportPhone}
+                messengerHref={storefrontSettings.socialLinks.facebook}
                 combo={product.combo}
                 inStock={product.inStock}
                 sizeGuide={product.sizeGuide}
@@ -373,6 +380,7 @@ export default async function ProductPage({
                     productName={product.name}
                     productUrl={productUrl}
                     supportPhone={storefrontSettings.supportPhone}
+                    messengerHref={storefrontSettings.socialLinks.facebook}
                     sizeGuide={product.sizeGuide}
                     variants={product.variants}
                   />
@@ -465,6 +473,9 @@ export default async function ProductPage({
                         <li key={zone.zone}>
                           {DELIVERY_ZONE_LABELS[zone.zone] ?? zone.zone}:{" "}
                           {formatBdt(zone.feeBdt)}
+                          {payablePriceBdt !== null
+                            ? ` — product + delivery ${payablePriceVaries ? "from " : ""}${formatBdt(payablePriceBdt + zone.feeBdt)}`
+                            : ""}
                           {zone.estimate
                             ? ` — estimated ${deliveryEstimateLabel(zone.estimate)}`
                             : ""}
@@ -495,7 +506,10 @@ export default async function ProductPage({
           </section>
         </div>
 
-        <ProductReviewsSection reviews={productReviews} />
+        <ProductReviewsSection
+          reviews={productReviews}
+          siteName={storefrontSettings.siteName}
+        />
 
         <Suspense fallback={null}>
           <RelatedProductsSection
