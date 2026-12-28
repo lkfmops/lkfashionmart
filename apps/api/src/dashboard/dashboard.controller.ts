@@ -9,7 +9,9 @@ import {
 import { Can } from "@nestjs/authorization";
 import { ApiCookieAuth } from "@nestjs/swagger";
 import {
+  DashboardExceptionsQuerySchema,
   DashboardOverviewQuerySchema,
+  type DashboardExceptionsQuery,
   type DashboardOverviewQuery,
 } from "@lkfashionmart/contracts";
 import { OrdersPolicy } from "../platform/authorization/orders.policy.js";
@@ -29,5 +31,16 @@ export class DashboardController {
     query: DashboardOverviewQuery,
   ) {
     return this.dashboard.getOverview(query.range);
+  }
+
+  @Get("exceptions")
+  @ApiCookieAuth()
+  @Header("Cache-Control", "no-store")
+  @Can(OrdersPolicy, "manage")
+  getExceptions(
+    @Query({ schema: DashboardExceptionsQuerySchema })
+    query: DashboardExceptionsQuery,
+  ) {
+    return this.dashboard.getExceptions(query.limit);
   }
 }

@@ -3,8 +3,10 @@ import "server-only";
 import { headers } from "next/headers";
 import {
   API_V1_BASE_PATH,
+  DashboardExceptionsSchema,
   DashboardOverviewQuerySchema,
   DashboardOverviewSchema,
+  type DashboardExceptions,
   type DashboardOverview,
   type DashboardRange,
 } from "@lkfashionmart/contracts";
@@ -41,5 +43,26 @@ export async function getDashboardOverview(
     return parsed.success ? { value: parsed.data } : { kind: "unavailable" };
   } catch {
     return { kind: "unavailable" };
+  }
+}
+
+/** Unified exception queue; null when unavailable so callers can degrade. */
+export async function getDashboardExceptions(
+  limit = 50,
+): Promise<DashboardExceptions | null> {
+  try {
+    const cookie = (await headers()).get("cookie");
+    const requestHeaders = new Headers();
+    if (cookie) requestHeaders.set("cookie", cookie);
+    const query = new URLSearchParams({ limit: String(limit) });
+    const response = await fetch(
+      `${getApiInternalUrl()}${API_V1_BASE_PATH}/dashboard/exceptions?${query}`,
+      { headers: requestHeaders, cache: "no-store" },
+    );
+    if (!response.ok) return null;
+    const parsed = DashboardExceptionsSchema.safeParse(await response.json());
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
   }
 }

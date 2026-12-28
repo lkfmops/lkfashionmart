@@ -195,6 +195,23 @@ export function DashboardOverviewView({
                   href="/admin/orders?collectionStatus=discrepancy"
                   value={overview.operations.collectionDiscrepancies}
                 />
+                <AgeingRow
+                  href="/admin/orders/reconciliation"
+                  label="Held stock reservations by age"
+                  buckets={overview.operations.heldStockAge}
+                />
+                <AgeingRow
+                  href="/admin/orders/reconciliation"
+                  label="COD discrepancies by age"
+                  buckets={overview.operations.collectionAgeing.discrepancy}
+                />
+                <AgeingRow
+                  href="/admin/orders/reconciliation"
+                  label="Delivered, COD uncollected by age"
+                  buckets={
+                    overview.operations.collectionAgeing.uncollectedDelivered
+                  }
+                />
               </TableBody>
             </Table>
           </CardContent>
@@ -248,6 +265,33 @@ export function DashboardOverviewView({
         </Card>
       </section>
     </div>
+  );
+}
+
+function AgeingRow({
+  label,
+  buckets,
+  href,
+}: {
+  label: string;
+  buckets: { under24h: number; from24To48h: number; over48h: number };
+  href: string;
+}) {
+  return (
+    <TableRow>
+      <TableCell>
+        <Link className="underline underline-offset-4" href={href}>
+          {label}
+        </Link>
+        <span className="block text-xs text-muted-foreground">
+          0–24h · 24–48h · over 48h
+        </span>
+      </TableCell>
+      <TableCell className="text-right tabular-nums">
+        {count.format(buckets.under24h)} · {count.format(buckets.from24To48h)} ·{" "}
+        {count.format(buckets.over48h)}
+      </TableCell>
+    </TableRow>
   );
 }
 

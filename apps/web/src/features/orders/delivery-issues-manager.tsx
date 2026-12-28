@@ -5,6 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ClipboardCheck, Eye } from "lucide-react";
 import type {
+  DashboardException,
+  DashboardExceptionKind,
+  DashboardExceptions,
   PathaoManagementIssue,
   PathaoManagementIssues,
   PathaoManagementIssuesQuery,
@@ -30,6 +33,7 @@ import {
   AdminDataTable,
   createDataTableColumnHelper,
 } from "@/components/admin/admin-data-table";
+import { formatBdtPrice } from "@/lib/currency";
 import { formatDateTime } from "@/lib/date-time";
 import { PathaoClientError, resolvePathaoWebhookIssue } from "./pathao-client";
 import { humanize } from "./orders-format";
@@ -39,9 +43,11 @@ const columnHelper = createDataTableColumnHelper<PathaoManagementIssue>();
 export function DeliveryIssuesManager({
   initialPage,
   query,
+  exceptions,
 }: {
   initialPage: PathaoManagementIssues;
   query: PathaoManagementIssuesQuery;
+  exceptions: DashboardExceptions | null;
 }) {
   const router = useRouter();
   const [refreshing, startTransition] = useTransition();
@@ -150,7 +156,12 @@ export function DeliveryIssuesManager({
             : ""}
           .
         </p>
-        <section aria-label="Webhook exceptions" className="mt-6">
+        <ExceptionQueue exceptions={exceptions} />
+        <section
+          aria-label="Webhook exceptions"
+          className="mt-6"
+          id="webhook-exceptions"
+        >
           <AdminDataTable
             ariaLabel="Webhook exceptions"
             columns={columns}
@@ -330,5 +341,122 @@ function WebhookResolutionActions({
         </Button>
       </div>
     </div>
+  );
+}
+
+const EXCEPTION_LABELS: Record<DashboardExceptionKind, string> = {
+  pathao_issue: "Pathao issue",
+  order_hold: "Order hold",
+  courier_hold: "Courier hold",
+  returning: "Returning",
+  stuck_dispatch: "Stuck dispatch",
+  held_after_outcome: "Held stock",
+  collection_discrepancy: "COD discrepancy",
+  uncollected_delivered: "COD uncollected",
+};
+
+const EXCEPTION_ACTIONS: Record<DashboardExceptionKind, string> = {
+  pathao_issue: "Review event",
+  order_hold: "Review hold",
+  courier_hold: "Check courier hold",
+  returning: "Track return",
+  stuck_dispatch: "Dispatch or book",
+  held_after_outcome: "Review stock",
+  collection_discrepancy: "Reconcile COD",
+  uncollected_delivered: "Record collection",
+};
+
+function formatAge(ageHours: number): string {
+  if (ageHours < 24) return `${ageHours}h`;
+  const days = Math.floor(ageHours / 24);
+  const hours = ageHours % 24;
+  return hours ? `${days}d ${hours}h` : `${days}d`;
+}
+
+/**
+ * Unified read-only exception / NDR queue, oldest first. Rows are derived
+ * from existing records; each exit action opens the order (or the webhook
+ * review below) where staff already resolve that state.
+ */
+function ExceptionQueue({
+  exceptions,
+}: {
+  exceptions: DashboardExceptions | null;
+}) {
+  if (!exceptions) {
+    return (
+      <section aria-label="Exception queue" className="mt-6">
+        <h2 className="text-lg font-semibold">Exception queue</h2>
+        <p className="mt-2 text-sm text-muted-foreground" role="alert">
+          The unified exception queue could not be loaded. Webhook exceptions
+          below are unaffected.
+        </p>
+      </section>
+    );
+  }
+  const total = Object.values(exceptions.counts).reduce(
+    (sum, value) => sum + value,
+    0,
+  );
+  return (
+    <section aria-label="Exception queue" className="mt-6">
+      <h2 className="text-lg font-semibold">Exception queue</h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {total} live exception{total === 1 ? "" : "s"} across Pathao issues,
+        holds, returns, stuck dispatch, held stock and COD collection, oldest
+        first.
+        {exceptions.truncated
+          ? ` Showing the oldest ${exceptions.items.length}.`
+          : ""}
+      </p>
+      {exceptions.items.length === 0 ? (
+        <p className="mt-3 text-sm text-muted-foreground">
+          No exceptions need attention.
+        </p>
+      ) : (
+        <ul className="mt-3 divide-y divide-border rounded-xl border border-border">
+          {exceptions.items.map((item) => (
+            <ExceptionRow item={item} key={item.id} />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function ExceptionRow({ item }: { item: DashboardException }) {
+  const href = item.orderId
+    ? `/admin/orders/${item.orderId}`
+    : "#webhook-exceptions";
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-sm">
+      <Badge variant={item.ageHours >= 48 ? "destructive" : "outline"}>
+        {EXCEPTION_LABELS[item.kind]}
+      </Badge>
+      <span className="font-medium">
+        {item.orderReference ?? item.consignmentId ?? "No matching order"}
+      </span>
+      <span className="text-muted-foreground">{item.detail}</span>
+      {item.codAmountDueBdt !== null &&
+        (item.kind === "collection_discrepancy" ||
+          item.kind === "uncollected_delivered") && (
+          <span className="text-muted-foreground">
+            Due {formatBdtPrice({ amountBdt: item.codAmountDueBdt })}
+            {item.collectedAmountBdt !== null
+              ? ` · recorded ${formatBdtPrice({ amountBdt: item.collectedAmountBdt })}`
+              : ""}
+          </span>
+        )}
+      <span className="text-muted-foreground">
+        {formatAge(item.ageHours)} · since {formatDateTime(item.sinceAt)}
+      </span>
+      <Link
+        className="ml-auto font-medium text-primary underline underline-offset-4"
+        href={href}
+        prefetch={false}
+      >
+        {EXCEPTION_ACTIONS[item.kind]}
+      </Link>
+    </li>
   );
 }

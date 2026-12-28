@@ -4,7 +4,12 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 import {
+  DashboardExceptionsSchema,
   DashboardOverviewSchema,
+  type DashboardAgeBuckets,
+  type DashboardException,
+  type DashboardExceptionKind,
+  type DashboardExceptions,
   type DashboardOverview,
   type DashboardRange,
 } from "@lkfashionmart/contracts";
@@ -26,6 +31,29 @@ const RANGE_DAYS: Record<DashboardRange, number> = {
 
 const READ_ONLY_SNAPSHOT = sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY`;
 const DHAKA_TODAY = sql`date_trunc('day', now() AT TIME ZONE 'Asia/Dhaka')::date`;
+
+// Age bases for read-only COD collection ageing (queries alias the order as
+// `order_row`). A discrepancy ages from the latest staff reconciliation, or
+// the order's last update when only the courier amount disagrees. An
+// uncollected delivery ages from the verified Pathao delivery update, else
+// dispatch, else order creation. Neither proves settlement.
+const DISCREPANCY_SINCE = sql`COALESCE((
+  SELECT max(event.occurred_at)
+  FROM audit.event AS event
+  WHERE event.event_type = 'commerce.cod_collection_reconciled'
+    AND event.subject_type = 'order'
+    AND event.subject_id = order_row.id::text
+), order_row.updated_at)`;
+const DELIVERED_SINCE = sql`COALESCE((
+  SELECT max(COALESCE(event.provider_timestamp, event.received_at))
+  FROM delivery.pathao_webhook_inbox AS event
+  JOIN delivery.pathao_booking AS delivered_booking
+    ON delivered_booking.id = event.booking_id
+  WHERE delivered_booking.order_id = order_row.id
+    AND delivered_booking.status = 'booked'
+    AND event.processing_state = 'verified'
+    AND event.event_name IN ('order.delivered', 'order.partial-delivery')
+), order_row.dispatched_at, order_row.created_at)`;
 
 export type DailyBriefing = {
   reportDate: string;
@@ -125,6 +153,41 @@ export class DashboardService {
               LEFT JOIN inventory.stock_reservation AS reservation ON reservation.id = order_row.reservation_id
               ${BOOKING}
             ) AS live_orders
+          ), held_age AS (
+            SELECT
+              count(*) FILTER (WHERE created_at > now() - interval '24 hours') AS under_24h,
+              count(*) FILTER (WHERE created_at <= now() - interval '24 hours'
+                AND created_at > now() - interval '48 hours') AS from_24_to_48h,
+              count(*) FILTER (WHERE created_at <= now() - interval '48 hours') AS over_48h
+            FROM inventory.stock_reservation
+            WHERE status = 'held'
+          ), collection_orders AS (
+            SELECT
+              ${hasCodDiscrepancy(sql`order_row`)} AS discrepancy,
+              (${PROGRESS} IN ('delivered', 'partially_delivered')
+                AND order_row.collection_status = 'uncollected'
+                AND order_row.cod_amount_due_bdt > 0) AS uncollected_delivered,
+              ${DISCREPANCY_SINCE} AS discrepancy_since,
+              ${DELIVERED_SINCE} AS delivered_since
+            FROM orders.order_header AS order_row
+            ${BOOKING}
+          ), collection_ageing AS (
+            SELECT
+              count(*) FILTER (WHERE discrepancy
+                AND discrepancy_since > now() - interval '24 hours') AS discrepancy_under_24h,
+              count(*) FILTER (WHERE discrepancy
+                AND discrepancy_since <= now() - interval '24 hours'
+                AND discrepancy_since > now() - interval '48 hours') AS discrepancy_from_24_to_48h,
+              count(*) FILTER (WHERE discrepancy
+                AND discrepancy_since <= now() - interval '48 hours') AS discrepancy_over_48h,
+              count(*) FILTER (WHERE uncollected_delivered
+                AND delivered_since > now() - interval '24 hours') AS uncollected_under_24h,
+              count(*) FILTER (WHERE uncollected_delivered
+                AND delivered_since <= now() - interval '24 hours'
+                AND delivered_since > now() - interval '48 hours') AS uncollected_from_24_to_48h,
+              count(*) FILTER (WHERE uncollected_delivered
+                AND delivered_since <= now() - interval '48 hours') AS uncollected_over_48h
+            FROM collection_orders
           )
           SELECT
             bounds.from_date::text AS from_date,
@@ -147,12 +210,23 @@ export class DashboardService {
             operations_summary.awaiting_dispatch::text AS awaiting_dispatch,
             operations_summary.in_delivery::text AS in_delivery,
             operations_summary.delivery_outcome_orders::text AS delivery_outcome_orders,
-            operations_summary.collection_discrepancies::text AS collection_discrepancies
+            operations_summary.collection_discrepancies::text AS collection_discrepancies,
+            held_age.under_24h::text AS held_under_24h,
+            held_age.from_24_to_48h::text AS held_from_24_to_48h,
+            held_age.over_48h::text AS held_over_48h,
+            collection_ageing.discrepancy_under_24h::text AS discrepancy_under_24h,
+            collection_ageing.discrepancy_from_24_to_48h::text AS discrepancy_from_24_to_48h,
+            collection_ageing.discrepancy_over_48h::text AS discrepancy_over_48h,
+            collection_ageing.uncollected_under_24h::text AS uncollected_under_24h,
+            collection_ageing.uncollected_from_24_to_48h::text AS uncollected_from_24_to_48h,
+            collection_ageing.uncollected_over_48h::text AS uncollected_over_48h
           FROM bounds
           CROSS JOIN period_summary
           CROSS JOIN collection_summary
           CROSS JOIN payment_summary
           CROSS JOIN operations_summary
+          CROSS JOIN held_age
+          CROSS JOIN collection_ageing
         `);
       const dailyResult = await transaction.execute(sql`
           WITH settings AS (
@@ -297,6 +371,11 @@ export class DashboardService {
           collectionDiscrepancies: nonnegativeMetric(
             summary.collection_discrepancies,
           ),
+          heldStockAge: ageBuckets(summary, "held"),
+          collectionAgeing: {
+            discrepancy: ageBuckets(summary, "discrepancy"),
+            uncollectedDelivered: ageBuckets(summary, "uncollected"),
+          },
         },
         daily: dailyResult.rows.map((row) => {
           const day = row as Record<string, unknown>;
@@ -325,6 +404,70 @@ export class DashboardService {
       if (!parsed.success) {
         this.logger.error(
           "Dashboard metrics unavailable: the result failed financial or contract validation.",
+        );
+        throw dashboardUnavailable();
+      }
+      return parsed.data;
+    });
+  }
+
+  /**
+   * Unified read-only exception / NDR queue, oldest first. Each branch reads
+   * an existing record; nothing here mutates orders, stock or money. Exit
+   * actions live on the linked order and the delivery-issues review.
+   * `stuck_dispatch` means confirmed and still awaiting dispatch more than
+   * 48 hours after confirmation (order creation as fallback).
+   */
+  async getExceptions(limit: number): Promise<DashboardExceptions> {
+    return this.database.db.transaction(async (transaction) => {
+      await transaction.execute(READ_ONLY_SNAPSHOT);
+      const nowResult = await transaction.execute(
+        sql`SELECT now()::text AS generated_at`,
+      );
+      const countsResult = await transaction.execute(sql`
+        SELECT kind, count(*)::text AS total
+        FROM (${EXCEPTION_ROWS}) AS exceptions
+        GROUP BY kind
+      `);
+      const itemsResult = await transaction.execute(sql`
+        SELECT kind, source_id, order_id, order_reference, consignment_id,
+          left(detail, 160) AS detail, since_at::text AS since_at,
+          GREATEST(0, floor(extract(epoch FROM now() - since_at) / 3600))::text
+            AS age_hours,
+          cod_amount_due_bdt::text AS cod_amount_due_bdt,
+          collected_amount_bdt::text AS collected_amount_bdt
+        FROM (${EXCEPTION_ROWS}) AS exceptions
+        ORDER BY since_at ASC, kind ASC, source_id ASC
+        LIMIT ${limit + 1}
+      `);
+      const counts: DashboardExceptions["counts"] = {
+        pathao_issue: 0,
+        order_hold: 0,
+        courier_hold: 0,
+        returning: 0,
+        stuck_dispatch: 0,
+        held_after_outcome: 0,
+        collection_discrepancy: 0,
+        uncollected_delivered: 0,
+      };
+      for (const row of countsResult.rows) {
+        const kind = String(row.kind) as DashboardExceptionKind;
+        if (kind in counts) counts[kind] = nonnegativeMetric(row.total);
+      }
+      const rows = itemsResult.rows;
+      const generatedAt = new Date(
+        String(nowResult.rows[0]?.generated_at),
+      ).toISOString();
+      const result = {
+        generatedAt,
+        counts,
+        items: rows.slice(0, limit).map(toDashboardException),
+        truncated: rows.length > limit,
+      };
+      const parsed = DashboardExceptionsSchema.safeParse(result);
+      if (!parsed.success) {
+        this.logger.error(
+          "Dashboard exception queue unavailable: the result failed contract validation.",
         );
         throw dashboardUnavailable();
       }
@@ -369,6 +512,128 @@ export class DashboardService {
       };
     });
   }
+}
+
+// One row per live exception, from existing records only. Columns are shared
+// by the counts and items queries in getExceptions().
+const EXCEPTION_ROWS = sql`
+  SELECT 'pathao_issue' AS kind, event.id::text AS source_id,
+    order_row.id AS order_id, order_row.reference AS order_reference,
+    COALESCE(event.consignment_id, booking.consignment_id) AS consignment_id,
+    event.event_name || ' · ' || event.processing_state
+      || COALESCE(' · ' || event.provider_order_status, '') AS detail,
+    event.received_at AS since_at,
+    order_row.cod_amount_due_bdt, order_row.collected_amount_bdt
+  FROM delivery.pathao_webhook_inbox AS event
+  LEFT JOIN delivery.pathao_booking AS booking ON booking.id = event.booking_id
+  LEFT JOIN orders.order_header AS order_row ON order_row.id = booking.order_id
+  WHERE event.processing_state IN ('reconciliation_required', 'unmatched')
+  UNION ALL
+  SELECT 'order_hold', order_row.id::text, order_row.id, order_row.reference,
+    booking.consignment_id,
+    'Order on hold' || COALESCE(' (' || order_row.hold_reason_code || ')', ''),
+    order_row.updated_at,
+    order_row.cod_amount_due_bdt, order_row.collected_amount_bdt
+  FROM orders.order_header AS order_row
+  ${BOOKING}
+  WHERE order_row.status = 'on_hold'
+  UNION ALL
+  SELECT 'courier_hold', booking.id::text, order_row.id, order_row.reference,
+    booking.consignment_id,
+    'Courier hold' || COALESCE(' · ' || booking.provider_order_status, ''),
+    booking.updated_at,
+    order_row.cod_amount_due_bdt, order_row.collected_amount_bdt
+  FROM delivery.pathao_booking AS booking
+  JOIN orders.order_header AS order_row ON order_row.id = booking.order_id
+  WHERE booking.status = 'booked' AND booking.tracking_progress = 'on_hold'
+  UNION ALL
+  SELECT 'returning', order_row.id::text, order_row.id, order_row.reference,
+    booking.consignment_id, 'Parcel returning to merchant',
+    COALESCE(booking.updated_at, order_row.updated_at),
+    order_row.cod_amount_due_bdt, order_row.collected_amount_bdt
+  FROM orders.order_header AS order_row
+  ${BOOKING}
+  WHERE ${PROGRESS} = 'returning'
+  UNION ALL
+  SELECT 'stuck_dispatch', order_row.id::text, order_row.id,
+    order_row.reference, booking.consignment_id,
+    'Confirmed, awaiting dispatch over 48 hours',
+    COALESCE(order_row.confirmed_at, order_row.created_at),
+    order_row.cod_amount_due_bdt, order_row.collected_amount_bdt
+  FROM orders.order_header AS order_row
+  ${BOOKING}
+  WHERE order_row.status = 'confirmed'
+    AND ${PROGRESS} = 'awaiting_dispatch'
+    AND COALESCE(order_row.confirmed_at, order_row.created_at)
+      <= now() - interval '48 hours'
+  UNION ALL
+  SELECT 'held_after_outcome', reservation.id::text, order_row.id,
+    order_row.reference, booking.consignment_id,
+    'Stock still held after delivery or return', reservation.created_at,
+    order_row.cod_amount_due_bdt, order_row.collected_amount_bdt
+  FROM orders.order_header AS order_row
+  JOIN inventory.stock_reservation AS reservation
+    ON reservation.id = order_row.reservation_id AND reservation.status = 'held'
+  ${BOOKING}
+  WHERE ${PROGRESS} IN ('delivered', 'returned', 'partially_delivered')
+  UNION ALL
+  SELECT 'collection_discrepancy', order_row.id::text, order_row.id,
+    order_row.reference, booking.consignment_id,
+    'COD amount differs from due or courier report', ${DISCREPANCY_SINCE},
+    order_row.cod_amount_due_bdt, order_row.collected_amount_bdt
+  FROM orders.order_header AS order_row
+  ${BOOKING}
+  WHERE ${hasCodDiscrepancy(sql`order_row`)}
+  UNION ALL
+  SELECT 'uncollected_delivered', order_row.id::text, order_row.id,
+    order_row.reference, booking.consignment_id,
+    'Delivered, COD not yet recorded as collected', ${DELIVERED_SINCE},
+    order_row.cod_amount_due_bdt, order_row.collected_amount_bdt
+  FROM orders.order_header AS order_row
+  ${BOOKING}
+  WHERE ${PROGRESS} IN ('delivered', 'partially_delivered')
+    AND order_row.collection_status = 'uncollected'
+    AND order_row.cod_amount_due_bdt > 0
+`;
+
+export function toDashboardException(
+  row: Record<string, unknown>,
+): DashboardException {
+  const kind = String(row.kind) as DashboardExceptionKind;
+  return {
+    id: `${kind}:${String(row.source_id)}`,
+    kind,
+    orderId: typeof row.order_id === "string" ? row.order_id : null,
+    orderReference:
+      typeof row.order_reference === "string" ? row.order_reference : null,
+    consignmentId:
+      typeof row.consignment_id === "string" && row.consignment_id
+        ? row.consignment_id
+        : null,
+    detail: String(row.detail),
+    sinceAt: new Date(String(row.since_at)).toISOString(),
+    ageHours: nonnegativeMetric(row.age_hours),
+    codAmountDueBdt:
+      row.cod_amount_due_bdt === null || row.cod_amount_due_bdt === undefined
+        ? null
+        : nonnegativeMetric(row.cod_amount_due_bdt),
+    collectedAmountBdt:
+      row.collected_amount_bdt === null ||
+      row.collected_amount_bdt === undefined
+        ? null
+        : nonnegativeMetric(row.collected_amount_bdt),
+  };
+}
+
+function ageBuckets(
+  summary: Record<string, unknown>,
+  prefix: string,
+): DashboardAgeBuckets {
+  return {
+    under24h: nonnegativeMetric(summary[`${prefix}_under_24h`]),
+    from24To48h: nonnegativeMetric(summary[`${prefix}_from_24_to_48h`]),
+    over48h: nonnegativeMetric(summary[`${prefix}_over_48h`]),
+  };
 }
 
 function nonnegativeMetric(value: unknown): number {
