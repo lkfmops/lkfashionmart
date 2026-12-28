@@ -802,7 +802,7 @@ test("Combo management to partial COD fulfillment works through the real browser
       fixedPage.getByRole("heading", { name: fixedCombo.name, level: 1 }),
     ).toBeVisible();
     await expect(
-      fixedPage.getByRole("heading", { name: "Size guide", level: 3 }),
+      fixedPage.getByText("Size chart", { exact: true }),
     ).toBeVisible();
     const sharedSize = fixedPage.getByRole("group", {
       name: "Size for the whole set",
@@ -1026,7 +1026,7 @@ test("Combo management to partial COD fulfillment works through the real browser
     const actualComboPrice = customerPage.getByText("3,500").first();
     await expect(actualComboPrice).toBeVisible();
     await expect(
-      customerPage.getByRole("heading", { name: "Size guide", level: 3 }),
+      customerPage.getByText("Size chart", { exact: true }),
     ).toBeVisible();
     expect((await cartLoad).status()).toBe(200);
 

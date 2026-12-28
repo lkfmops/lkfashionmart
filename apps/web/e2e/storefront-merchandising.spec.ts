@@ -262,4 +262,11 @@ test("product purchase area states payment, delivery and returns from the publis
   await expect(
     page.getByRole("link", { name: /Order On WhatsApp|Ask On WhatsApp/ }),
   ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Messenger" })).toHaveAttribute(
+    "href",
+    "https://www.facebook.com/lkfashionmart.official",
+  );
+  await page.getByText("Delivery & cash on delivery").click();
+  await expect(page.getByText(/product \+ delivery ৳2,080/)).toBeVisible();
+  await expect(page.getByText(/product \+ delivery ৳2,120/)).toBeVisible();
 });

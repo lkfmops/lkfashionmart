@@ -26,8 +26,10 @@ export function ProductReviewSummary({
 
 export function ProductReviewsSection({
   reviews,
+  siteName,
 }: {
   reviews: ProductReviews | null;
+  siteName: string;
 }) {
   if (!reviews || reviews.summary.reviewCount === 0) {
     return (
@@ -106,7 +108,7 @@ export function ProductReviewsSection({
             </p>
             {review.merchantReply && (
               <div className="mt-3 rounded-lg bg-muted/60 p-3 text-sm">
-                <p className="font-medium">LK Fashion Mart replied</p>
+                <p className="font-medium">{siteName} replied</p>
                 <p className="mt-1 leading-6 whitespace-pre-wrap text-muted-foreground">
                   {review.merchantReply}
                 </p>

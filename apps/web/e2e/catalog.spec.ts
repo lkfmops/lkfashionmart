@@ -593,8 +593,10 @@ test("staff manages reusable size guides and apparel products safely", async ({
   await expect(page).toHaveURL(/color=Black/);
   await expect(page).toHaveURL(/size=S/);
   // The size guide opens from a control next to the size selector.
-  await page.getByRole("button", { name: "Size guide" }).click();
-  const sizeGuideSheet = page.getByRole("dialog", { name: "Size guide" });
+  await page.getByText("Size chart", { exact: true }).click();
+  const sizeGuideSheet = page
+    .locator("details")
+    .filter({ hasText: "Size chart" });
   await expect(sizeGuideSheet).toBeVisible();
   await expect(
     sizeGuideSheet.getByRole("switch", { name: "Use centimeters" }),
@@ -604,8 +606,10 @@ test("staff manages reusable size guides and apparel products safely", async ({
   ).toBeVisible();
   await expect(sizeGuideSheet.getByText("20", { exact: true })).toBeVisible();
   await expect(sizeGuideSheet.getByText("28", { exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(sizeGuideSheet).not.toBeVisible();
+  await page.getByText("Size chart", { exact: true }).click();
+  await expect(
+    sizeGuideSheet.getByText("Chest", { exact: true }),
+  ).not.toBeVisible();
 
   await page.goto("/admin/catalog/create");
   await page

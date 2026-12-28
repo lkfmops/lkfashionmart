@@ -1525,8 +1525,10 @@ test("catalog operator configures a product through to storefront visibility", a
   await expect(
     page.locator('header form[action="/shop"] input[name="size"]'),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "Size guide" }).click();
-  const sizeGuideSheet = page.getByRole("dialog", { name: "Size guide" });
+  await page.getByText("Size chart", { exact: true }).click();
+  const sizeGuideSheet = page
+    .locator("details")
+    .filter({ hasText: "Size chart" });
   await expect(sizeGuideSheet).toBeVisible();
   await expect(
     sizeGuideSheet.getByRole("switch", { name: "Use centimeters" }),
@@ -1536,8 +1538,10 @@ test("catalog operator configures a product through to storefront visibility", a
   ).toBeVisible();
   await expect(sizeGuideSheet.getByText("20", { exact: true })).toBeVisible();
   await expect(sizeGuideSheet.getByText("28", { exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(sizeGuideSheet).not.toBeVisible();
+  await page.getByText("Size chart", { exact: true }).click();
+  await expect(
+    sizeGuideSheet.getByText("Chest", { exact: true }),
+  ).not.toBeVisible();
   await expect(page.getByText(skuSmall)).toHaveCount(0);
   await expect(page.getByText(skuMedium)).toHaveCount(0);
 

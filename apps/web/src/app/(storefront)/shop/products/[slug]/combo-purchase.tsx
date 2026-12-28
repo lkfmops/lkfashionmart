@@ -50,6 +50,7 @@ export function ComboPurchase({
   productName,
   productUrl,
   supportPhone,
+  messengerHref,
   combo,
   inStock,
   sizeGuide,
@@ -60,6 +61,7 @@ export function ComboPurchase({
   productName: string;
   productUrl: string;
   supportPhone: string | null;
+  messengerHref: string | null;
   combo: CatalogCombo;
   inStock: boolean;
   sizeGuide: CatalogSizeGuide | null;
@@ -831,57 +833,63 @@ export function ComboPurchase({
           Choose exactly {combo.itemCount} available items to continue.
         </p>
       )}
-      {whatsappHref && (
-        <div className="grid grid-cols-2 gap-3">
-          <a
-            className={buttonVariants({
-              size: "lg",
-              className:
-                "w-full bg-whatsapp text-white hover:bg-whatsapp hover:brightness-90",
-            })}
-            href={whatsappHref}
-            onClick={trackWhatsappClick}
-            rel="noopener noreferrer"
-            target="_blank"
-          >
-            <Image
-              alt=""
-              aria-hidden="true"
-              height={16}
-              src="/whatsapp-glyph-white.svg"
-              width={16}
-            />
-            {inStock ? "WhatsApp" : "Ask WhatsApp"}
-          </a>
-          <a
-            className={buttonVariants({
-              size: "lg",
-              className: "w-full rounded-full text-white hover:brightness-90",
-            })}
-            href="https://www.facebook.com/lkfashionmart.official"
-            onClick={trackMessengerClick}
-            style={{
-              backgroundColor: "#0084ff",
-            }}
-            rel="noopener noreferrer"
-            target="_blank"
-          >
-            <svg
-              aria-hidden="true"
-              className="size-4 shrink-0"
-              viewBox="0 0 512 512"
+      {(whatsappHref || messengerHref) && (
+        <div
+          className={`grid gap-3 ${whatsappHref && messengerHref ? "grid-cols-2" : "grid-cols-1"}`}
+        >
+          {whatsappHref && (
+            <a
+              className={buttonVariants({
+                size: "lg",
+                className:
+                  "w-full bg-whatsapp text-white hover:bg-whatsapp hover:brightness-90",
+              })}
+              href={whatsappHref}
+              onClick={trackWhatsappClick}
+              rel="noopener noreferrer"
+              target="_blank"
             >
-              <path
-                d="M256 0C111.8 0 0 105.7 0 248.3 0 322.9 30.6 387.4 80.4 432c4.2 3.7 6.7 9 6.8 14.6l1.4 45.6c.3 11.3 9.8 20.2 21.1 19.8 2.6-.1 5.2-.7 7.6-1.7l50.8-22.4c4.3-1.9 9.2-2.2 13.7-1 23.4 6.4 48.2 9.9 74.1 9.9 144.2 0 256-105.7 256-248.3S400.2 0 256 0Z"
-                fill="#fff"
+              <Image
+                alt=""
+                aria-hidden="true"
+                height={16}
+                src="/whatsapp-glyph-white.svg"
+                width={16}
               />
-              <path
-                d="m102.3 321 75.2-119.3c11.3-17.9 35-23.3 53-12 .9.6 1.8 1.2 2.6 1.8l59.8 44.9c5.5 4.1 13 4.1 18.5-.1l80.8-61.3c10.8-8.2 24.8 4.7 17.7 16.2l-75.3 119.2c-11.3 17.9-35 23.3-53 12-.9-.6-1.8-1.2-2.6-1.8l-59.8-44.9c-5.5-4.1-13-4.1-18.5.1l-80.8 61.3c-10.8 8.2-24.9-4.7-17.6-16Z"
-                fill="#0084ff"
-              />
-            </svg>
-            Messenger
-          </a>
+              {inStock ? "WhatsApp" : "Ask WhatsApp"}
+            </a>
+          )}
+          {messengerHref && (
+            <a
+              className={buttonVariants({
+                size: "lg",
+                className: "w-full rounded-full text-white hover:brightness-90",
+              })}
+              href={messengerHref}
+              onClick={trackMessengerClick}
+              style={{
+                backgroundColor: "#0084ff",
+              }}
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              <svg
+                aria-hidden="true"
+                className="size-4 shrink-0"
+                viewBox="0 0 512 512"
+              >
+                <path
+                  d="M256 0C111.8 0 0 105.7 0 248.3 0 322.9 30.6 387.4 80.4 432c4.2 3.7 6.7 9 6.8 14.6l1.4 45.6c.3 11.3 9.8 20.2 21.1 19.8 2.6-.1 5.2-.7 7.6-1.7l50.8-22.4c4.3-1.9 9.2-2.2 13.7-1 23.4 6.4 48.2 9.9 74.1 9.9 144.2 0 256-105.7 256-248.3S400.2 0 256 0Z"
+                  fill="#fff"
+                />
+                <path
+                  d="m102.3 321 75.2-119.3c11.3-17.9 35-23.3 53-12 .9.6 1.8 1.2 2.6 1.8l59.8 44.9c5.5 4.1 13 4.1 18.5-.1l80.8-61.3c10.8-8.2 24.8 4.7 17.7 16.2l-75.3 119.2c-11.3 17.9-35 23.3-53 12-.9-.6-1.8-1.2-2.6-1.8l-59.8-44.9c-5.5-4.1-13-4.1-18.5.1l-80.8 61.3c-10.8 8.2-24.9-4.7-17.6-16Z"
+                  fill="#0084ff"
+                />
+              </svg>
+              Messenger
+            </a>
+          )}
         </div>
       )}
       {status && (
