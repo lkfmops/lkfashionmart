@@ -153,11 +153,14 @@ export async function generateMetadata({
       description,
       siteName: defaults.settings.siteName,
       url: canonical,
+      // Next's OpenGraph type union has no "product", but the runtime
+      // emits the value verbatim. Setting it here overrides the layout's
+      // "website" so exactly one og:type tag is rendered; emitting it via
+      // `other` produced a duplicate beside the inherited website type.
+      type: "product" as "website",
       images,
     },
     other: {
-      // Next's OpenGraph type union has no "product"; emit it directly.
-      "og:type": "product",
       ...(priceBdt !== null
         ? {
             "product:price:amount": String(priceBdt),

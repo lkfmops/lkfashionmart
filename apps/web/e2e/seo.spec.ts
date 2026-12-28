@@ -398,6 +398,9 @@ test("legal pages self-canonicalize and utility routes send noindex", async ({
 
 test("product pages use product Open Graph type", async ({ page }) => {
   await page.goto("/shop/products/grid-tee-1");
+  // Exactly one og:type: product must override, not duplicate, the
+  // layout's website type.
+  await expect(page.locator('meta[property="og:type"]')).toHaveCount(1);
   await expect(page.locator('meta[property="og:type"]')).toHaveAttribute(
     "content",
     "product",

@@ -35,7 +35,8 @@ const runtimeTableGrants = [
   ["catalog", "combo", ["SELECT", "INSERT", "UPDATE"]],
   ["catalog", "combo_component", ["SELECT", "INSERT", "DELETE"]],
   ["catalog", "product_review", ["SELECT", "INSERT", "UPDATE"]],
-  ["catalog", "product_review", ["SELECT", "INSERT", "UPDATE"]],
+  // Slug renames record/resolve redirects: upsert plus stale-row delete.
+  ["catalog", "slug_redirect", ["SELECT", "INSERT", "UPDATE", "DELETE"]],
   ["inventory", "stock_balance", ["SELECT", "INSERT", "UPDATE"]],
   ["inventory", "stock_movement", ["SELECT", "INSERT"]],
   ["inventory", "stock_reservation", ["SELECT", "INSERT", "UPDATE"]],
