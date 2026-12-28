@@ -11,7 +11,11 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import type { OrderPayment } from "@lkfashionmart/contracts";
+import type {
+  OrderConfirmationAttemptChannel,
+  OrderConfirmationAttemptOutcome,
+  OrderPayment,
+} from "@lkfashionmart/contracts";
 import type { OrderAddressSnapshotEnvelope } from "./order-address-crypto.js";
 import { user } from "../auth/auth-schema.js";
 import { quoteSnapshot } from "../quote/quote-schema.js";
@@ -323,6 +327,58 @@ export const orderPayment = ordersSchema.table(
     check(
       "order_payment_reference_check",
       sql`${table.reference} is null or (${table.reference} = btrim(${table.reference}) and length(${table.reference}) between 1 and 64)`,
+    ),
+  ],
+);
+
+/**
+ * Append-only ledger of staff attempts to confirm a COD Order with the
+ * customer. One row per attempt; rows are never updated or deleted by the
+ * API (runtime grants are SELECT/INSERT only). Recording an attempt does
+ * not change the Order status and does not message the customer.
+ */
+export const orderConfirmationAttempt = ordersSchema.table(
+  "order_confirmation_attempt",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => customerOrder.id, { onDelete: "restrict" }),
+    attemptedAt: timestamp("attempted_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    actorId: text("actor_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "restrict" }),
+    channel: text("channel").$type<OrderConfirmationAttemptChannel>().notNull(),
+    outcome: text("outcome").$type<OrderConfirmationAttemptOutcome>().notNull(),
+    reason: text("reason"),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("order_confirmation_attempt_order_idx").on(
+      table.orderId,
+      table.attemptedAt,
+      table.id,
+    ),
+    index("order_confirmation_attempt_next_idx")
+      .on(table.nextAttemptAt, table.orderId)
+      .where(sql`${table.nextAttemptAt} is not null`),
+    check(
+      "order_confirmation_attempt_channel_check",
+      sql`${table.channel} in ('call', 'whatsapp', 'messenger', 'other')`,
+    ),
+    check(
+      "order_confirmation_attempt_outcome_check",
+      sql`${table.outcome} in ('no_answer', 'confirmed', 'hold', 'cancelled', 'callback')`,
+    ),
+    check(
+      "order_confirmation_attempt_reason_check",
+      sql`(${table.reason} is null or (${table.reason} = btrim(${table.reason}) and length(${table.reason}) between 3 and 500)) and (${table.outcome} not in ('no_answer', 'hold', 'cancelled') or ${table.reason} is not null)`,
+    ),
+    check(
+      "order_confirmation_attempt_next_check",
+      sql`(${table.nextAttemptAt} is null or ${table.nextAttemptAt} > ${table.attemptedAt}) and (${table.outcome} <> 'callback' or ${table.nextAttemptAt} is not null) and (${table.outcome} not in ('confirmed', 'cancelled') or ${table.nextAttemptAt} is null)`,
     ),
   ],
 );

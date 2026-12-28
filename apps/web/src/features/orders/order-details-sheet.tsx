@@ -25,6 +25,7 @@ import { cn } from "cn";
 import { OrderAddressEditor } from "./order-address-editor";
 import { CustomerHistoryNote } from "./customer-history-note";
 import { OrderFreeDeliveryButton } from "./order-free-delivery-button";
+import { OrderConfirmationAttemptsPanel } from "./order-confirmation-attempts-panel";
 import { OrderPaymentsPanel } from "./order-payments-panel";
 import type { OrderItems } from "./order-item-card";
 import { OrderItemsEditor } from "./order-items-editor";
@@ -531,6 +532,12 @@ function OrderDetailsSheetContent({
                 </section>
               </>
             )}
+
+            <OrderConfirmationAttemptsPanel
+              disabled={statusPending || orderEditPending || discountEditorOpen}
+              onUpdated={applyUpdatedOrder}
+              order={order}
+            />
 
             <section
               aria-labelledby="order-items-heading"

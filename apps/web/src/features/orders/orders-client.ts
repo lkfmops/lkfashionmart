@@ -19,6 +19,7 @@ import {
   OrderFreeDeliveryInputSchema,
   OrderPaymentInputSchema,
   OrderPaymentRemoveInputSchema,
+  OrderConfirmationAttemptInputSchema,
   OrderRestockInputSchema,
   OrderSchema,
   OrderStatusUpdateInputSchema,
@@ -43,6 +44,7 @@ import {
   type OrderFreeDeliveryInput,
   type OrderPaymentInput,
   type OrderPaymentRemoveInput,
+  type OrderConfirmationAttemptInput,
   type OrderRestockInput,
   type OrderStatusUpdateInput,
   type CheckoutDraftSave,
@@ -337,6 +339,24 @@ export async function removeOrderPayment(
     `${API_V1_BASE_PATH}/orders/manage/${encodeURIComponent(orderId)}/payments/${encodeURIComponent(paymentId)}`,
     {
       method: "DELETE",
+      cache: "no-store",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(validatedInput),
+    },
+  );
+  return readResponse(response, OrderManagementDetailSchema);
+}
+
+export async function recordOrderConfirmationAttempt(
+  orderId: string,
+  input: OrderConfirmationAttemptInput,
+): Promise<OrderManagementDetail> {
+  const validatedInput = OrderConfirmationAttemptInputSchema.parse(input);
+  const response = await fetch(
+    `${API_V1_BASE_PATH}/orders/manage/${encodeURIComponent(orderId)}/confirmation-attempts`,
+    {
+      method: "POST",
       cache: "no-store",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
