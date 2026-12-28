@@ -1,6 +1,7 @@
 import {
   API_V1_BASE_PATH,
   CatalogPublishedProductPageSchema,
+  DEFAULT_PUBLIC_CATALOG_PAGE_SIZE,
   type CatalogPublishedProductListQuery,
 } from "@lkfashionmart/contracts";
 import { CATALOG_CACHE_TAG } from "@/lib/public-data-cache";
@@ -29,8 +30,13 @@ export function productPageHref(
   const params = productParams({ ...query, offset });
   // Categories are already part of the path. Keep defaults out of indexed URLs.
   if (pathname.startsWith("/shop/categories/")) params.delete("category");
-  // Internal listing loads may widen limit; indexed pagination URLs never do.
-  params.delete("limit");
+  // Keep the default page size out of indexed URLs, but preserve an
+  // explicit non-default limit so Previous/Next keep the page size the
+  // visitor is browsing with (same rule as filter hrefs). Non-default
+  // limits are already non-canonical, so this cannot widen indexed URLs.
+  if (query.limit === DEFAULT_PUBLIC_CATALOG_PAGE_SIZE) {
+    params.delete("limit");
+  }
   if (query.sort === defaultCatalogSort(pathname)) params.delete("sort");
   if (!offset) params.delete("offset");
   const search = params.toString();

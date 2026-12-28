@@ -25,8 +25,13 @@ for (const { path, heading } of legalPages) {
         /By using this site, you agree to Microsoft Clarity analytics/,
       ),
     ).toBeVisible();
+    // Footer also carries a Policies nav Privacy Policy link; scope to the
+    // Clarity disclosure sentence so the locator stays unambiguous.
+    const disclosure = footer.locator("p", {
+      hasText: /By using this site, you agree to Microsoft Clarity analytics/,
+    });
     await expect(
-      footer.getByRole("link", { name: "Privacy Policy", exact: true }),
+      disclosure.getByRole("link", { name: "Privacy Policy", exact: true }),
     ).toHaveAttribute("href", "/privacy-policy");
   });
 }
