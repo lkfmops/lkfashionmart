@@ -136,7 +136,13 @@ const tshirtCategory = makeCategory(
   clothingCategory.id,
 );
 const sweatwearCategory = makeCategory("Sweatwear", "sweatwear");
-const categories = [clothingCategory, tshirtCategory, sweatwearCategory];
+const kidsCategory = makeCategory("Kids", "kids");
+const categories = [
+  clothingCategory,
+  tshirtCategory,
+  sweatwearCategory,
+  kidsCategory,
+];
 const sizeGuides = Array.from({ length: 100 }, (_, index) =>
   makeGuide(
     {
@@ -895,6 +901,7 @@ const server = createServer(async (request, response) => {
               const mediaId = `00000000-0000-4000-9000-${String(index * 10 + image + 1).padStart(12, "0")}`;
               return {
                 id: mediaId,
+                variantId: null,
                 altText: `Grid Tee ${index + 1} image ${image + 1}`,
                 card: {
                   src: `/api/v1/catalog/media/${mediaId}/card/${mediaFixtureSha256}.webp`,
@@ -2213,6 +2220,32 @@ const server = createServer(async (request, response) => {
       send(response, 200, withDescriptionDocument(singleFixtureProduct));
       return;
     }
+    const gridProduct = gridProducts?.find(
+      (candidate) => candidate.slug === decodeURIComponent(productPath[1]),
+    );
+    if (gridProduct) {
+      send(
+        response,
+        200,
+        withDescriptionDocument({
+          ...gridProduct,
+          price: { amountBdt: 500 },
+          inStock: true,
+          variants: gridProduct.variants.map((variant, index) => ({
+            id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+            sku: `GRID-${gridProduct.slug.toUpperCase()}-${variant.sizeLabel}`,
+            color: variant.color,
+            sizeLabel: variant.sizeLabel,
+            price: variant.price,
+            compareAtPrice: null,
+            inStock: true,
+            availableQuantity: 5,
+          })),
+          sizeGuide: null,
+        }),
+      );
+      return;
+    }
     const product = products.find(
       (candidate) =>
         candidate.slug === decodeURIComponent(productPath[1]) &&
@@ -2640,6 +2673,11 @@ function summary(product) {
       : startingPrice(product);
   return {
     ...fields,
+    // List images omit variantId; only the detail schema carries it.
+    images: (product.images ?? []).map((image) => {
+      const { variantId: _variantId, ...listImage } = image;
+      return listImage;
+    }),
     price: price === null ? null : { amountBdt: price },
   };
 }
@@ -2857,7 +2895,7 @@ function sendPublishedProductPage(response, source, url) {
       delete listFields.sizeGuide;
       return {
         ...listFields,
-        images: product.images ?? [],
+        images: listFields.images,
         inStock: combo
           ? product.inStock
           : purchasableVariants.some(({ inStock }) => inStock !== false),
