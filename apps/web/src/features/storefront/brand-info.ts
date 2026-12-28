@@ -575,6 +575,10 @@ export function categoryFaqs(
   const names = summary?.productNames.length
     ? summary.productNames.slice(0, 6).join(", ")
     : null;
+  const namesLabel =
+    summary && summary.productNames.length > 6
+      ? "Featured now"
+      : "Available now";
   const phone = phoneDisplay(profile.supportPhone);
   const faqs: CategoryFaq[] = [];
   if (price) {
@@ -586,7 +590,7 @@ export function categoryFaqs(
   if (sizes || names) {
     faqs.push({
       question: `What sizes and designs are available in ${categoryName}?`,
-      answer: `${sizes ? `Sizes: ${sizes}. ` : ""}${names ? `Available now: ${names}. ` : ""}Open a product above to check its photos, colours and price.`,
+      answer: `${sizes ? `Sizes: ${sizes}. ` : ""}${names ? `${namesLabel}: ${names}. ` : ""}Open a product above to check its photos, colours and price.`,
     });
   }
   faqs.push(
