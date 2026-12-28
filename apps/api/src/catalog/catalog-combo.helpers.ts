@@ -143,6 +143,7 @@ export async function loadCombos(
       comboProductId: catalogComboComponent.comboProductId,
       productId: catalogComboComponent.productId,
       productName: catalogProduct.name,
+      productSlug: catalogProduct.slug,
       fixedColor: catalogComboComponent.fixedColor,
       sortOrder: catalogComboComponent.sortOrder,
       categoryId: catalogCategory.id,
@@ -198,6 +199,7 @@ export async function loadCombos(
             id: component.id,
             productId: component.productId,
             productName: component.productName,
+            productSlug: component.productSlug,
             category:
               component.categoryId &&
               component.categoryName &&

@@ -22,6 +22,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     })),
   ];
   const seenCategorySlugs = new Set<string>();
+  const categoryEntryBySlug = new Map<string, MetadataRoute.Sitemap[number]>();
   const seenSlugs = new Set<string>();
   let offset = 0;
 
@@ -29,11 +30,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const page = await getPublishedProducts({
       limit: MAX_PUBLIC_CATALOG_PAGE_SIZE,
       offset,
-    });
+    }).catch(() => null);
     if (!page) {
-      throw new Error(
-        "Published products could not be loaded for the sitemap.",
-      );
+      // Resilience: an API outage must not turn the sitemap into a 500.
+      // Serve static entries plus whatever already loaded; the next
+      // successful fetch restores the full catalog list.
+      return entries;
     }
 
     if (offset === 0) {
@@ -45,7 +47,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
           );
         }
         seenCategorySlugs.add(category.slug);
-        entries.push({
+        const categoryEntry: MetadataRoute.Sitemap[number] = {
           url: new URL(`/shop/categories/${category.slug}`, origin).toString(),
           // The category image is otherwise only an Open Graph / homepage
           // grid image, so list it here for Google Images discovery.
@@ -54,11 +56,27 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
                 images: [new URL(category.image.src, origin).toString()],
               }
             : {}),
-        });
+        };
+        categoryEntryBySlug.set(category.slug, categoryEntry);
+        entries.push(categoryEntry);
       }
     }
 
     for (const product of page.products) {
+      // Category lastmod from its newest primary-category product;
+      // virtual/combo collections keep no invented date.
+      const categoryEntry = product.category
+        ? categoryEntryBySlug.get(product.category.slug)
+        : undefined;
+      if (categoryEntry) {
+        const updated = new Date(product.updatedAt);
+        if (
+          !categoryEntry.lastModified ||
+          updated > new Date(categoryEntry.lastModified)
+        ) {
+          categoryEntry.lastModified = updated;
+        }
+      }
       if (seenSlugs.has(product.slug)) continue;
       if (entries.length >= MAX_SITEMAP_URLS) {
         throw new Error(
@@ -88,9 +106,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
     if (!page.hasMore) return entries;
     if (page.nextOffset === null || page.nextOffset <= offset) {
-      throw new Error(
-        "Published product pagination did not advance for sitemap generation.",
-      );
+      // Pagination stall: keep what loaded instead of failing the file.
+      return entries;
     }
     offset = page.nextOffset;
   }

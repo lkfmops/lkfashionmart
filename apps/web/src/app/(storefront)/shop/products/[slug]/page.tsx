@@ -390,6 +390,41 @@ export default async function ProductPage({
             {/* Arienti-style accordions in the buy panel. Every line is
                 live admin/server data: description, fabric, care and the
                 admin delivery tariff. Nothing is hardcoded here. */}
+            {product.productType === "combo" &&
+              product.combo &&
+              product.combo.components.some(
+                (component) => component.productSlug,
+              ) && (
+                <div className="mt-6 text-sm leading-6 text-muted-foreground">
+                  <h2 className="font-semibold text-foreground">
+                    Included in this combo
+                  </h2>
+                  <ul className="mt-1 list-disc space-y-1 pl-5">
+                    {[
+                      ...new Map(
+                        product.combo.components
+                          .filter((component) => component.productSlug)
+                          .map((component) => [
+                            `${component.productSlug}:${component.fixedColor ?? ""}`,
+                            component,
+                          ]),
+                      ).values(),
+                    ].map((component) => (
+                      <li key={component.id}>
+                        <Link
+                          className="text-primary hover:text-primary/80"
+                          href={`/shop/products/${component.productSlug}`}
+                        >
+                          {component.productName}
+                          {component.fixedColor
+                            ? ` (${component.fixedColor})`
+                            : ""}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             <div className="mt-8 border-t border-border">
               {product.sizeGuide && (
                 <details className="group border-b border-border">

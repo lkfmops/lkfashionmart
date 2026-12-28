@@ -35,7 +35,8 @@ export interface ProductFeedItem {
   mpn: string;
   /**
    * No GTIN is stored in the catalog today, so this is always null and
-   * serializers that support it emit `identifier_exists: no`. Wire a real
+   * serializers emit `identifier_exists: no` only when no MPN exists
+   * either. Wire a real
    * GTIN source here if one is ever added; never invent a value.
    */
   gtin: string | null;
@@ -340,7 +341,9 @@ export interface FeedHealth {
   brand: string;
   itemCount: number;
   excludedCount: number;
-  excluded: ProductFeedExclusion[];
+  /** Reason counts only: excluded SKU/slug detail stays out of the
+   * public health endpoint. */
+  excludedReasons: Record<string, number>;
   itemsMissingBrand: number;
   itemsMissingImage: number;
   itemsWithNonPositivePrice: number;
@@ -388,7 +391,12 @@ export function buildFeedHealth(
     brand: options.brand,
     itemCount: feed.items.length,
     excludedCount: feed.excluded.length,
-    excluded: feed.excluded,
+    excludedReasons: Object.fromEntries(
+      [...new Set(feed.excluded.map(({ reason }) => reason))].map((reason) => [
+        reason,
+        feed.excluded.filter((item) => item.reason === reason).length,
+      ]),
+    ),
     itemsMissingBrand,
     itemsMissingImage,
     itemsWithNonPositivePrice,

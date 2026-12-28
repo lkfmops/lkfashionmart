@@ -691,34 +691,43 @@ export function deliveryEstimateLabel(estimate: {
 
 /**
  * Offer shippingDetails from the active admin tariff (same source as
- * checkout, /delivery and the Google feed). One entry per zone with a
- * confirmed estimate; zones without one are omitted. Google does not
- * support addressRegion for Bangladesh, so each entry targets BD with
- * its zone rate/time — matching the visible /delivery page.
+ * checkout, /delivery and the Google feed). Google does not support
+ * addressRegion for Bangladesh, so multiple zone rates would all target
+ * BD ambiguously and could surface the lowest fee countrywide. Emit one
+ * conservative countrywide entry instead: highest zone fee, widest
+ * confirmed transit window. Visible PDP/delivery copy still shows the
+ * exact per-zone tariff; Merchant countrywide settings align with this.
  */
 export function shippingDetailsJsonLd(tariff: PublicDeliveryTariff) {
-  const details = tariff.zones
-    .filter((zone) => zone.estimate !== null)
-    .map((zone) => ({
+  if (tariff.zones.length === 0) return undefined;
+  const estimates = tariff.zones
+    .map((zone) => zone.estimate)
+    .filter((estimate) => estimate !== null);
+  return [
+    {
       "@type": "OfferShippingDetails",
       shippingRate: {
         "@type": "MonetaryAmount",
-        value: zone.feeBdt,
+        value: Math.max(...tariff.zones.map((zone) => zone.feeBdt)),
         currency: "BDT",
       },
       shippingDestination: {
         "@type": "DefinedRegion",
         addressCountry: "BD",
       },
-      deliveryTime: {
-        "@type": "ShippingDeliveryTime",
-        transitTime: {
-          "@type": "QuantitativeValue",
-          minValue: zone.estimate!.minDays,
-          maxValue: zone.estimate!.maxDays,
-          unitCode: "DAY",
-        },
-      },
-    }));
-  return details.length > 0 ? details : undefined;
+      ...(estimates.length > 0
+        ? {
+            deliveryTime: {
+              "@type": "ShippingDeliveryTime",
+              transitTime: {
+                "@type": "QuantitativeValue",
+                minValue: Math.min(...estimates.map((e) => e.minDays)),
+                maxValue: Math.max(...estimates.map((e) => e.maxDays)),
+                unitCode: "DAY",
+              },
+            },
+          }
+        : {}),
+    },
+  ];
 }

@@ -244,12 +244,13 @@ test("product schema carries brand, seller, return window and BD shipping", asyn
       "https://schema.org/ReturnByMail",
     );
     expect(offer.itemCondition).toBe("https://schema.org/NewCondition");
-    // Shipping from the admin tariff fixture: inside/outside Dhaka only,
-    // suburban has no confirmed estimate so it is not published.
-    expect(offer.shippingDetails).toHaveLength(2);
+    // One conservative countrywide shipping entry from the admin tariff
+    // fixture: highest zone fee, widest confirmed transit window. Exact
+    // per-zone fees remain visible on the PDP and /delivery page.
+    expect(offer.shippingDetails).toHaveLength(1);
     expect(offer.shippingDetails[0].shippingRate).toEqual({
       "@type": "MonetaryAmount",
-      value: 80,
+      value: 120,
       currency: "BDT",
     });
     expect(offer.shippingDetails[0].shippingDestination).toEqual({
@@ -258,12 +259,6 @@ test("product schema carries brand, seller, return window and BD shipping", asyn
     });
     expect(offer.shippingDetails[0].deliveryTime.transitTime).toMatchObject({
       minValue: 1,
-      maxValue: 2,
-      unitCode: "DAY",
-    });
-    expect(offer.shippingDetails[1].shippingRate.value).toBe(120);
-    expect(offer.shippingDetails[1].deliveryTime.transitTime).toMatchObject({
-      minValue: 2,
       maxValue: 3,
       unitCode: "DAY",
     });
