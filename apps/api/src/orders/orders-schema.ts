@@ -12,6 +12,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type {
+  CodCollectionState,
   OrderConfirmationAttemptChannel,
   OrderConfirmationAttemptOutcome,
   OrderPayment,
@@ -379,6 +380,82 @@ export const orderConfirmationAttempt = ordersSchema.table(
     check(
       "order_confirmation_attempt_next_check",
       sql`(${table.nextAttemptAt} is null or ${table.nextAttemptAt} > ${table.attemptedAt}) and (${table.outcome} <> 'callback' or ${table.nextAttemptAt} is not null) and (${table.outcome} not in ('confirmed', 'cancelled') or ${table.nextAttemptAt} is null)`,
+    ),
+  ],
+);
+
+/**
+ * Append-only COD collection ledger: one row per staff-recorded money event
+ * (delivered / collected / remitted / bank_received / discrepancy) as cash
+ * moves from the customer to LKFM's bank account. Rows are never updated or
+ * deleted by the API (runtime grants are SELECT/INSERT only); corrections
+ * are new events. Recording an event does not change the Order's status,
+ * collection status, or amounts, and no amount is derived: every figure is
+ * exactly what staff recorded from the courier or bank record.
+ *
+ * `order_id` is nullable because a courier remittance or bank credit can
+ * cover many Orders at once; such batch events are anchored by
+ * `consignment_ref`. At least one of the two anchors is always present.
+ * `idempotency_key` is unique so a retried submission can never record the
+ * same money twice.
+ */
+export const codCollectionEvent = ordersSchema.table(
+  "cod_collection_event",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    state: text("state").$type<CodCollectionState>().notNull(),
+    amountBdt: bigint("amount_bdt", { mode: "number" }).notNull(),
+    orderId: uuid("order_id").references(() => customerOrder.id, {
+      onDelete: "restrict",
+    }),
+    consignmentRef: text("consignment_ref"),
+    idempotencyKey: uuid("idempotency_key").notNull(),
+    actorId: text("actor_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "restrict" }),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    note: text("note"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("cod_collection_event_idempotency_uidx").on(
+      table.idempotencyKey,
+    ),
+    index("cod_collection_event_occurred_idx").on(
+      table.occurredAt.desc(),
+      table.id.desc(),
+    ),
+    index("cod_collection_event_order_idx")
+      .on(table.orderId, table.occurredAt)
+      .where(sql`${table.orderId} is not null`),
+    index("cod_collection_event_consignment_idx")
+      .on(table.consignmentRef, table.occurredAt)
+      .where(sql`${table.consignmentRef} is not null`),
+    index("cod_collection_event_state_idx").on(
+      table.state,
+      table.occurredAt.desc(),
+    ),
+    check(
+      "cod_collection_event_state_check",
+      sql`${table.state} in ('delivered', 'collected', 'remitted', 'bank_received', 'discrepancy')`,
+    ),
+    check(
+      "cod_collection_event_amount_check",
+      sql`${table.amountBdt} between 0 and 9007199254740991`,
+    ),
+    check(
+      "cod_collection_event_anchor_check",
+      sql`${table.orderId} is not null or ${table.consignmentRef} is not null`,
+    ),
+    check(
+      "cod_collection_event_consignment_ref_check",
+      sql`${table.consignmentRef} is null or (${table.consignmentRef} = btrim(${table.consignmentRef}) and length(${table.consignmentRef}) between 1 and 160)`,
+    ),
+    check(
+      "cod_collection_event_note_check",
+      sql`(${table.note} is null or (${table.note} = btrim(${table.note}) and length(${table.note}) between 3 and 500)) and (${table.state} <> 'discrepancy' or ${table.note} is not null)`,
     ),
   ],
 );

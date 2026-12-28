@@ -69,6 +69,8 @@ const runtimeTableGrants = [
   ["orders", "order_payment", ["SELECT", "INSERT", "DELETE"]],
   // Append-only confirmation attempt ledger: never updated or deleted.
   ["orders", "order_confirmation_attempt", ["SELECT", "INSERT"]],
+  // Append-only COD collection ledger: never updated or deleted.
+  ["orders", "cod_collection_event", ["SELECT", "INSERT"]],
   ["orders", "order_restock", ["SELECT", "INSERT"]],
   ["orders", "idempotency", ["SELECT", "INSERT"]],
   ["orders", "order_reference_counter", ["SELECT", "INSERT", "UPDATE"]],

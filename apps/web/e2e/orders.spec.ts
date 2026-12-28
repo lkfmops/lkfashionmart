@@ -1493,4 +1493,22 @@ test("Delivery issues renders its server-loaded exception page", async ({
     }),
   ).toHaveCount(0);
   await expect(page.getByText("Loading Pathao issues…")).toHaveCount(0);
+
+  // The COD collection ledger shares the reconciliation area: recorded
+  // totals per money step, an entry form, and the append-only event list.
+  await expect(
+    page.getByRole("heading", { name: "COD collection ledger", level: 2 }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Received in bank", { exact: true }),
+  ).toBeVisible();
+  const consignmentRef = `E2E-CONSIGNMENT-${Date.now()}`;
+  await page.getByRole("button", { name: "Record event" }).click();
+  await page.getByLabel("Amount (৳)").fill("1250");
+  await page.getByLabel("Courier consignment reference").fill(consignmentRef);
+  await page.getByRole("button", { name: "Save event" }).click();
+  await expect(
+    page.getByText(/Recorded: Collected from customer/),
+  ).toBeVisible();
+  await expect(page.getByText(`Consignment ${consignmentRef}`)).toBeVisible();
 });

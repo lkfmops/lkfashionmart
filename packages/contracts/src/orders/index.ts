@@ -12,6 +12,7 @@ import { CheckoutAddressInputSchema } from "./checkout-address.js";
 import { OrderPaymentSchema } from "./order-payment.js";
 import { OrderConfirmationAttemptSchema } from "./confirmation-attempt.js";
 export * from "./confirmation-attempt.js";
+export * from "./cod-collection.js";
 import {
   CancelReasonCodeSchema,
   HoldReasonCodeSchema,
