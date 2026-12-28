@@ -153,3 +153,110 @@ export const ReviewLinksSchema = z.strictObject({
   links: z.array(ReviewLinkSchema),
 });
 export type ReviewLinks = z.infer<typeof ReviewLinksSchema>;
+
+export const ReviewOrderSubjectSchema = z.strictObject({
+  orderLineId: z.uuid(),
+  comboGroupId: z.uuid().nullable(),
+  productName: z.string().min(1).max(255),
+  productSlug: z.string().min(1).max(255),
+  color: z.string().min(1).max(80),
+  sizeLabel: z.string().min(1).max(80),
+  audience: z.enum(["men", "women", "unisex", "kids"]).nullable(),
+  alreadyReviewed: z.boolean(),
+});
+export type ReviewOrderSubject = z.infer<typeof ReviewOrderSubjectSchema>;
+
+export const ReviewOrderContextSchema = z.strictObject({
+  orderReference: z.string().min(1).max(64),
+  subjects: z.array(ReviewOrderSubjectSchema),
+});
+export type ReviewOrderContext = z.infer<typeof ReviewOrderContextSchema>;
+
+export const ReviewOrderSubmitInputSchema = ReviewSubmitInputSchema.extend({
+  orderLineId: z.uuid(),
+});
+export type ReviewOrderSubmitInput = z.infer<
+  typeof ReviewOrderSubmitInputSchema
+>;
+
+export const ReviewRequestStateSchema = z.enum([
+  "due",
+  "reminder_due",
+  "sent",
+  "completed",
+  "suppressed",
+]);
+export type ReviewRequestState = z.infer<typeof ReviewRequestStateSchema>;
+
+export const ReviewRequestQueueQuerySchema = z.strictObject({
+  state: ReviewRequestStateSchema.default("due"),
+});
+export type ReviewRequestQueueQuery = z.infer<
+  typeof ReviewRequestQueueQuerySchema
+>;
+
+export const ReviewRequestItemSchema = z.strictObject({
+  orderId: z.uuid(),
+  orderReference: z.string().min(1).max(64),
+  customerName: z.string().min(1).max(120),
+  maskedPhone: z.string().min(1).max(32),
+  whatsappUrl: z.string().url().nullable(),
+  reviewPath: z.string().min(1).max(512),
+  state: ReviewRequestStateSchema,
+  dueAt: z.iso.datetime(),
+  firstSentAt: z.iso.datetime().nullable(),
+  reminderSentAt: z.iso.datetime().nullable(),
+  subjectCount: z.number().int().min(0),
+  reviewedCount: z.number().int().min(0),
+});
+export type ReviewRequestItem = z.infer<typeof ReviewRequestItemSchema>;
+
+export const ReviewRequestQueueSchema = z.strictObject({
+  items: z.array(ReviewRequestItemSchema),
+  counts: z.strictObject({
+    due: z.number().int().min(0),
+    reminder_due: z.number().int().min(0),
+    sent: z.number().int().min(0),
+    completed: z.number().int().min(0),
+    suppressed: z.number().int().min(0),
+  }),
+});
+export type ReviewRequestQueue = z.infer<typeof ReviewRequestQueueSchema>;
+
+export const ReviewRequestMarkSentInputSchema = z.strictObject({
+  channel: z
+    .enum(["whatsapp", "messenger", "sms", "other"])
+    .default("whatsapp"),
+});
+export type ReviewRequestMarkSentInput = z.infer<
+  typeof ReviewRequestMarkSentInputSchema
+>;
+
+export const ReviewSettingsSchema = z.strictObject({
+  enabled: z.boolean(),
+  dueDays: z.number().int().min(0).max(30),
+  reminderDays: z.number().int().min(1).max(30),
+  version: z.number().int().min(1),
+});
+export type ReviewSettings = z.infer<typeof ReviewSettingsSchema>;
+
+export const ReviewSettingsInputSchema = z.strictObject({
+  enabled: z.boolean(),
+  dueDays: z.number().int().min(0).max(30),
+  reminderDays: z.number().int().min(1).max(30),
+  expectedVersion: z.number().int().min(1),
+});
+export type ReviewSettingsInput = z.infer<typeof ReviewSettingsInputSchema>;
+
+export const ReviewTrackingLookupInputSchema = z.strictObject({
+  reference: z.string().trim().min(3).max(64),
+  phone: z.string().trim().min(6).max(32),
+});
+export type ReviewTrackingLookupInput = z.infer<
+  typeof ReviewTrackingLookupInputSchema
+>;
+
+export const ReviewTrackingLookupSchema = z.strictObject({
+  reviewPath: z.string().min(1).max(512).nullable(),
+});
+export type ReviewTrackingLookup = z.infer<typeof ReviewTrackingLookupSchema>;

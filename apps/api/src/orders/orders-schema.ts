@@ -157,6 +157,9 @@ export const customerOrder = ordersSchema.table(
     }),
     dispatchedAt: timestamp("dispatched_at", { withTimezone: true }),
     fulfillmentOutcomeReason: text("fulfillment_outcome_reason"),
+    fulfillmentOutcomeAt: timestamp("fulfillment_outcome_at", {
+      withTimezone: true,
+    }),
     // The timeout value remains for Orders cancelled before migration 0047.
     cancellationReason: text("cancellation_reason").$type<
       "staff_cancelled" | "C1" | "C2" | "C3" | "C4" | "C5"

@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDateTime } from "@/lib/date-time";
 import { ReviewStars } from "./review-stars";
+import { ReviewRequestQueuePanel } from "./review-request-queue";
 import {
   fetchReviewLinks,
   moderateReview,
@@ -164,6 +165,7 @@ export function ReviewsManager({
           Next page
         </Button>
       )}
+      <ReviewRequestQueuePanel />
       <Card className="mt-10">
         <CardHeader>
           <h2 className="font-heading text-lg font-semibold">
@@ -250,6 +252,7 @@ function ReviewCard({
   ) => void;
   onReply: (reply: string) => void;
 }) {
+  const [nowMs] = useState(() => Date.now());
   const [reply, setReply] = useState(review.merchantReply ?? "");
   const [reason, setReason] = useState(review.moderationReason ?? "");
   return (
@@ -262,6 +265,9 @@ function ReviewCard({
           <Badge variant="outline">{review.status}</Badge>
           <span className="text-xs text-muted-foreground">
             {formatDateTime(review.submittedAt)}
+            {review.status === "pending"
+              ? ` · waiting ${Math.max(0, Math.floor((nowMs - new Date(review.submittedAt).getTime()) / 3600000))}h${nowMs - new Date(review.submittedAt).getTime() > 48 * 3600000 ? " · overdue (>48h SLA)" : ""}`
+              : ""}
           </span>
         </div>
         <p className="text-sm">
