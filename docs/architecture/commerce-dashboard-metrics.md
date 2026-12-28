@@ -72,3 +72,33 @@ Pathao can still reject invalid recipient details.
 Cohort periods date orders by creation (Asia/Dhaka). Cash periods date money by
 the audit/payment event. Never mix the two in one rate, and never report a
 Meta/GA4 purchase (COD order created) as collected revenue.
+
+## Held-stock age, exception queue and COD collection ageing
+
+Live operations also show three ageing rows in 0–24h, 24–48h and over-48h
+buckets. Held stock counts reservations still in `held` state, aged from
+reservation creation. COD discrepancy ageing starts at the latest staff COD
+reconciliation audit event, or the order's last update when only the courier
+amount disagrees. Delivered-but-uncollected ageing starts at the verified
+Pathao delivery update, else dispatch, else order creation. Buckets describe
+age only; they are not a promised service level.
+
+`GET /api/v1/dashboard/exceptions?limit=50` (same `orders.manage` permission,
+read-only, no-store) returns one oldest-first queue derived from existing
+records, with full per-kind counts even when the item list is truncated:
+Pathao webhook issues needing review or unmatched, order holds, courier
+holds, parcels returning, confirmed orders still awaiting dispatch over 48
+hours after confirmation, stock still held after a delivery/return outcome,
+COD discrepancies, and delivered orders whose COD is not yet recorded as
+collected. The admin Delivery issues page renders this queue above the
+existing webhook review; each row links to the order (or the webhook review)
+where staff already resolve that state. The queue itself edits nothing.
+
+This is deliberately not a COD settlement ledger. Delivered, collected,
+remitted and bank-received are separate money states, and only the first two
+exist today (fulfilment outcome and staff collection reconciliation). The
+next PR should add an append-only `collection_events` table and manual admin
+entry with event type (`delivered`, `collected`, `remitted`,
+`bank_received`), amount, order/consignment reference, idempotency key,
+actor and audit trail, then age unremitted and unbanked balances from it. No
+remitted or bank-received figure should be shown until that record exists.

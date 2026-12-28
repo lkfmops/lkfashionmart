@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { DEFAULT_LIST_PAGE_SIZE } from "@lkfashionmart/contracts";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
+import { getDashboardExceptions } from "@/features/dashboard/dashboard-queries";
 import { DeliveryIssuesManager } from "@/features/orders/delivery-issues-manager";
 import {
   getPathaoManagementIssuesForPage,
@@ -60,7 +61,14 @@ export default async function DeliveryIssuesPage({
       </>
     );
   }
-  return <DeliveryIssuesManager initialPage={result.value} query={query} />;
+  const exceptions = await getDashboardExceptions();
+  return (
+    <DeliveryIssuesManager
+      exceptions={exceptions}
+      initialPage={result.value}
+      query={query}
+    />
+  );
 }
 
 function issuesPageHref(query: { limit: number; offset: number }): string {
