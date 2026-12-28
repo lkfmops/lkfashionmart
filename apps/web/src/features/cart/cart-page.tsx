@@ -67,6 +67,12 @@ export function CartPage({ mergeMode }: { mergeMode: MergeMode }) {
   const [isResolving, setIsResolving] = useState(false);
   const [mergeMessage, setMergeMessage] = useState<string | null>(null);
 
+  // Direct /cart load: the header cart sheet is lazy-mounted on open, so
+  // nothing else fetches the cart; without this the page stays "Loading".
+  useEffect(() => {
+    if (!ready) void refresh();
+  }, [ready, refresh]);
+
   useEffect(() => {
     if (
       !ready ||

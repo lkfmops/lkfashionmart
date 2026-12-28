@@ -109,8 +109,8 @@ const adminListSkeletons: Record<
   },
   orders: {
     label: "orders",
-    columnCount: 11,
-    filterCount: 1,
+    columnCount: 12,
+    filterCount: 5,
   },
   customers: {
     label: "customers",
