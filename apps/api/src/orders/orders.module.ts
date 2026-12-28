@@ -13,6 +13,8 @@ import { CheckoutDraftsService } from "./checkout-drafts.service.js";
 import { CheckoutDraftsController } from "./checkout-drafts.controller.js";
 import { CheckoutDraftCleanupWorker } from "./checkout-draft-cleanup.worker.js";
 import { CustomersController } from "./customers.controller.js";
+import { CodCollectionController } from "./cod-collection.controller.js";
+import { CodCollectionService } from "./cod-collection.service.js";
 import { ORDERS_PATHAO_PORT } from "./orders-pathao.port.js";
 
 @Module({
@@ -30,9 +32,11 @@ import { ORDERS_PATHAO_PORT } from "./orders-pathao.port.js";
     OrdersController,
     CheckoutDraftsController,
     CustomersController,
+    CodCollectionController,
   ],
   providers: [
     OrdersService,
+    CodCollectionService,
     CheckoutDraftsService,
     CheckoutDraftCleanupWorker,
     { provide: ORDERS_PATHAO_PORT, useExisting: OrdersService },

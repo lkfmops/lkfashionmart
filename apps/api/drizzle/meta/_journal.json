@@ -736,6 +736,13 @@
       "when": 1798440370291,
       "tag": "0104_product_fabric_gsm",
       "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1798441085417,
+      "tag": "0105_cod_collection_event",
+      "breakpoints": true
     }
   ]
 }

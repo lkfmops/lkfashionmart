@@ -3,6 +3,8 @@ import Link from "next/link";
 import { DEFAULT_LIST_PAGE_SIZE } from "@lkfashionmart/contracts";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { getDashboardExceptions } from "@/features/dashboard/dashboard-queries";
+import { CodCollectionPanel } from "@/features/orders/cod-collection-panel";
+import { getCodCollectionEventsForPage } from "@/features/orders/cod-collection-queries";
 import { DeliveryIssuesManager } from "@/features/orders/delivery-issues-manager";
 import {
   getPathaoManagementIssuesForPage,
@@ -12,7 +14,8 @@ import {
 
 export const metadata: Metadata = {
   title: "Delivery issues",
-  description: "Review unmatched and conflicting Pathao events.",
+  description:
+    "Review unmatched and conflicting Pathao events and reconcile COD collections.",
 };
 
 export default async function DeliveryIssuesPage({
@@ -62,12 +65,32 @@ export default async function DeliveryIssuesPage({
     );
   }
   const exceptions = await getDashboardExceptions();
+  const codCollection = await getCodCollectionEventsForPage();
   return (
-    <DeliveryIssuesManager
-      exceptions={exceptions}
-      initialPage={result.value}
-      query={query}
-    />
+    <>
+      <DeliveryIssuesManager
+        exceptions={exceptions}
+        initialPage={result.value}
+        query={query}
+      />
+      {"value" in codCollection ? (
+        <CodCollectionPanel initialPage={codCollection.value} />
+      ) : (
+        <section
+          aria-labelledby="cod-collection-heading"
+          className="mt-10 grid gap-2"
+        >
+          <h2 className="text-lg font-semibold" id="cod-collection-heading">
+            COD collection ledger
+          </h2>
+          <p className="text-sm text-muted-foreground" role="alert">
+            {codCollection.kind === "forbidden"
+              ? "Your account cannot review the COD collection ledger."
+              : "The COD collection ledger could not be loaded. Try again shortly."}
+          </p>
+        </section>
+      )}
+    </>
   );
 }
 

@@ -18,6 +18,9 @@ import {
   CustomerOrdersQuerySchema,
   PathaoManagementBookingSummariesQuerySchema,
   PathaoManagementIssuesQuerySchema,
+  CodCollectionEventInputSchema,
+  CodCollectionEventListQuerySchema,
+  CodCollectionStateSchema,
   AccessUserListQuerySchema,
   StorefrontBannerListQuerySchema,
   DEFAULT_LIST_PAGE_SIZE,
@@ -349,6 +352,7 @@ const managedStorefrontBanners = [
     updatedAt: null,
   },
 ];
+const codCollectionEvents = [];
 const managedDeliveryIssues = [
   {
     id: "00000000-0000-4000-8000-000000000201",
@@ -1482,6 +1486,116 @@ const server = createServer(async (request, response) => {
           ? parsed.data.offset + parsed.data.limit
           : null,
     });
+    return;
+  }
+
+  if (
+    url.pathname === "/api/v1/orders/manage/cod-collection/events" &&
+    method === "GET"
+  ) {
+    if (!requireStaff(request, response)) return;
+    const parsed = CodCollectionEventListQuerySchema.safeParse(
+      Object.fromEntries(url.searchParams),
+    );
+    if (!parsed.success) {
+      send(response, 400, {
+        statusCode: 400,
+        message: "Invalid COD collection event query",
+      });
+      return;
+    }
+    const anchored = codCollectionEvents.filter(
+      (event) =>
+        (parsed.data.orderId === undefined ||
+          event.orderId === parsed.data.orderId) &&
+        (parsed.data.consignmentRef === undefined ||
+          event.consignmentRef === parsed.data.consignmentRef),
+    );
+    const filtered = anchored.filter(
+      (event) =>
+        parsed.data.state === undefined || event.state === parsed.data.state,
+    );
+    const page = filtered.slice(
+      parsed.data.offset,
+      parsed.data.offset + parsed.data.limit + 1,
+    );
+    const hasMore = page.length > parsed.data.limit;
+    send(response, 200, {
+      events: hasMore ? page.slice(0, parsed.data.limit) : page,
+      totals: CodCollectionStateSchema.options.map((state) => {
+        const rows = anchored.filter((event) => event.state === state);
+        return {
+          state,
+          eventCount: rows.length,
+          totalAmountBdt: rows.reduce(
+            (total, event) => total + event.amountBdt,
+            0,
+          ),
+        };
+      }),
+      limit: parsed.data.limit,
+      offset: parsed.data.offset,
+      hasMore,
+      nextOffset: hasMore ? parsed.data.offset + parsed.data.limit : null,
+    });
+    return;
+  }
+
+  if (
+    url.pathname === "/api/v1/orders/manage/cod-collection/events" &&
+    method === "POST"
+  ) {
+    if (!requireStaff(request, response)) return;
+    const parsed = CodCollectionEventInputSchema.safeParse(
+      await readBody(request),
+    );
+    if (!parsed.success) {
+      send(response, 400, {
+        statusCode: 400,
+        message: "Invalid COD collection event",
+      });
+      return;
+    }
+    const existing = codCollectionEvents.find(
+      (event) => event.idempotencyKey === parsed.data.idempotencyKey,
+    );
+    if (existing) {
+      const samePayload =
+        existing.state === parsed.data.state &&
+        existing.amountBdt === parsed.data.amountBdt &&
+        existing.orderId === parsed.data.orderId &&
+        existing.consignmentRef === parsed.data.consignmentRef &&
+        Date.parse(existing.occurredAt) ===
+          Date.parse(parsed.data.occurredAt) &&
+        existing.note === parsed.data.note;
+      if (!samePayload) {
+        send(response, 409, {
+          statusCode: 409,
+          message:
+            "This idempotency key was already used for a different COD collection event.",
+          errorCode: "COD_COLLECTION_IDEMPOTENCY_CONFLICT",
+        });
+        return;
+      }
+      send(response, 201, { ...existing, replayed: true });
+      return;
+    }
+    const recorded = {
+      id: randomUUID(),
+      state: parsed.data.state,
+      amountBdt: parsed.data.amountBdt,
+      orderId: parsed.data.orderId,
+      orderReference: null,
+      consignmentRef: parsed.data.consignmentRef,
+      idempotencyKey: parsed.data.idempotencyKey,
+      actorId: "e2e-staff",
+      actorName: "E2E Staff",
+      occurredAt: new Date(parsed.data.occurredAt).toISOString(),
+      note: parsed.data.note,
+      createdAt: new Date().toISOString(),
+    };
+    codCollectionEvents.unshift(recorded);
+    send(response, 201, { ...recorded, replayed: false });
     return;
   }
 
