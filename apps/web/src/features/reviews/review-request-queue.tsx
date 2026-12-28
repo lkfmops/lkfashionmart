@@ -49,8 +49,23 @@ export function ReviewRequestQueuePanel() {
   }
 
   useEffect(() => {
-    void load(state);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let cancelled = false;
+    void Promise.all([fetchReviewQueue(state), fetchReviewSettings()])
+      .then(([nextQueue, nextSettings]) => {
+        if (cancelled) return;
+        setQueue(nextQueue);
+        setSettings(nextSettings);
+        setError(null);
+      })
+      .catch((reason: unknown) => {
+        if (!cancelled)
+          setError(
+            reason instanceof Error ? reason.message : "Queue unavailable.",
+          );
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [state]);
 
   async function run(orderId: string, action: () => Promise<void>) {

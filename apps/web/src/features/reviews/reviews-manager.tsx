@@ -252,6 +252,7 @@ function ReviewCard({
   ) => void;
   onReply: (reply: string) => void;
 }) {
+  const [nowMs] = useState(() => Date.now());
   const [reply, setReply] = useState(review.merchantReply ?? "");
   const [reason, setReason] = useState(review.moderationReason ?? "");
   return (
@@ -265,7 +266,7 @@ function ReviewCard({
           <span className="text-xs text-muted-foreground">
             {formatDateTime(review.submittedAt)}
             {review.status === "pending"
-              ? ` · waiting ${Math.max(0, Math.floor((Date.now() - new Date(review.submittedAt).getTime()) / 3600000))}h${Date.now() - new Date(review.submittedAt).getTime() > 48 * 3600000 ? " · overdue (>48h SLA)" : ""}`
+              ? ` · waiting ${Math.max(0, Math.floor((nowMs - new Date(review.submittedAt).getTime()) / 3600000))}h${nowMs - new Date(review.submittedAt).getTime() > 48 * 3600000 ? " · overdue (>48h SLA)" : ""}`
               : ""}
           </span>
         </div>
