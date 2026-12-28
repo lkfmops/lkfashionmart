@@ -750,6 +750,13 @@
       "when": 1798446301175,
       "tag": "0106_combo_subcategories",
       "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1798452726123,
+      "tag": "0107_slug_redirects",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import {
   CatalogCategorySlugSchema,
   CatalogPublishedProductListQuerySchema,
@@ -113,6 +113,9 @@ export async function generateMetadata({
     getStorefrontMetadataDefaults(),
   ]);
   if (result.kind === "not-found") notFound();
+  if (result.kind === "redirect") {
+    permanentRedirect(`/shop/categories/${result.slug}`);
+  }
 
   const category = result.kind === "found" ? result.category : null;
   const seo = categorySeo(
@@ -171,6 +174,9 @@ export default async function StorefrontCategoryPage({
   if (!parsedSlug.success) notFound();
   const category = await getStorefrontCategoryBySlug(parsedSlug.data);
   if (category.kind === "not-found") notFound();
+  if (category.kind === "redirect") {
+    permanentRedirect(`/shop/categories/${category.slug}`);
+  }
 
   const name =
     category.kind === "found"

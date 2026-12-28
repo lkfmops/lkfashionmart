@@ -110,6 +110,8 @@ import {
   catalogSlugCandidate,
   findAvailableCatalogSlug,
 } from "./catalog-slug.js";
+import { recordSlugRedirect } from "./catalog-slug-redirect.helpers.js";
+import { catalogSlugRedirect } from "./catalog-schema.js";
 import {
   comboHasAvailableSet,
   limitComboAvailabilityForStorefront,
@@ -1304,8 +1306,34 @@ export class CatalogService {
           ),
         )
         .limit(1);
-      if (!product) throw new NotFoundException("Product not found");
-      return loadPublishedProductDetail(transaction, product);
+      if (product) return loadPublishedProductDetail(transaction, product);
+      // Renamed product: resolve the old slug so the storefront can
+      // 308-redirect to the current canonical slug.
+      const [redirect] = await transaction
+        .select({ productId: catalogSlugRedirect.productId })
+        .from(catalogSlugRedirect)
+        .where(
+          and(
+            eq(catalogSlugRedirect.kind, "product"),
+            eq(catalogSlugRedirect.oldSlug, slug),
+          ),
+        )
+        .limit(1);
+      if (!redirect?.productId) {
+        throw new NotFoundException("Product not found");
+      }
+      const [renamed] = await transaction
+        .select()
+        .from(catalogProduct)
+        .where(
+          and(
+            eq(catalogProduct.id, redirect.productId),
+            ...this.publishedProductEligibilityConditions(),
+          ),
+        )
+        .limit(1);
+      if (!renamed) throw new NotFoundException("Product not found");
+      return loadPublishedProductDetail(transaction, renamed);
     });
     const imagesByProduct = await this.loadReadyProductImages([product.id]);
     return {
@@ -1757,6 +1785,13 @@ export class CatalogService {
           .where(eq(catalogProduct.id, productId))
           .returning();
         if (!product) throw new NotFoundException("Product not found");
+        await recordSlugRedirect(
+          transaction,
+          "product",
+          product.id,
+          current.slug,
+          product.slug,
+        );
         const variantPricingChanges =
           input.variants !== undefined
             ? await reconcileVariants(transaction, productId, input.variants)
