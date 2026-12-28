@@ -278,7 +278,6 @@ it(
         case "courier returned": {
           await shop.book(id, courier);
           await shop.syncCourier(id, courier, "picked");
-          await shop.handOver(id, "pathao");
           leave();
           if (story === "courier delivered") {
             const amount = total - advance;

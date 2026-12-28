@@ -7951,7 +7951,15 @@ describe("COD Orders and checkout", () => {
     const [issue] = await database.db
       .select()
       .from(pathaoWebhookInbox)
-      .where(eq(pathaoWebhookInbox.consignmentId, consignmentId));
+      .where(
+        and(
+          eq(pathaoWebhookInbox.consignmentId, consignmentId),
+          eq(
+            pathaoWebhookInbox.lastErrorCode,
+            "PATHAO_ORDER_IDENTITY_MISMATCH",
+          ),
+        ),
+      );
     if (!issue) throw new Error("Linked Pathao issue fixture is missing.");
     const resolveUrl = `${API_V1_BASE_PATH}/delivery/pathao/manage/webhooks/${issue.id}/resolve`;
     const recheckCommandId = randomUUID();
