@@ -41,6 +41,8 @@ export interface ProductForm {
   categoryId: string;
   fit: string;
   fabricComposition: string;
+  /** Blank means unknown and saves as null; never invent a GSM value. */
+  fabricGsm: string;
   careInstructions: string;
   sizeGuideId: string;
   variants: VariantDraft[];
@@ -63,6 +65,7 @@ export const blankProductForm: ProductForm = {
   categoryId: "",
   fit: "",
   fabricComposition: "",
+  fabricGsm: "",
   careInstructions: "",
   sizeGuideId: "",
   variants: [],
@@ -99,6 +102,14 @@ type PreparedProductSubmission =
       variantDraftIndices: number[];
       comboConfiguration: CatalogComboConfigurationInput | null;
     };
+
+/** Blank or invalid input is null here; the form schema reports invalid. */
+function parseFabricGsm(value: string): number | null {
+  const normalized = value.trim();
+  if (!/^\d+$/.test(normalized)) return null;
+  const fabricGsm = Number(normalized);
+  return fabricGsm > 0 && fabricGsm <= 2_147_483_647 ? fabricGsm : null;
+}
 
 function prepareProductSubmission(
   form: ProductForm,
@@ -139,6 +150,7 @@ function prepareProductSubmission(
     categoryId: form.categoryId || null,
     fit: form.fit.trim() || null,
     fabricComposition: form.fabricComposition.trim() || null,
+    fabricGsm: parseFabricGsm(form.fabricGsm),
     careInstructions: form.careInstructions.trim() || null,
     sizeGuideId: form.sizeGuideId || null,
     ...(variants ? { variants } : {}),
@@ -246,6 +258,7 @@ export const productFormSchema = z
     categoryId: z.string(),
     fit: z.string(),
     fabricComposition: z.string(),
+    fabricGsm: z.string(),
     careInstructions: z.string(),
     sizeGuideId: z.string(),
     variants: z.array(
@@ -411,6 +424,15 @@ export const productFormSchema = z
       }
     }
 
+    if (form.fabricGsm.trim() && parseFabricGsm(form.fabricGsm) === null) {
+      context.addIssue({
+        code: "custom",
+        path: ["fabricGsm"],
+        message:
+          "Enter fabric GSM as a whole number, for example 180, or leave it blank if it is not known.",
+      });
+    }
+
     for (const [index, variant] of form.variants.entries()) {
       if (variant.priceBdt.trim() && parseBdtPrice(variant.priceBdt) === null) {
         context.addIssue({
@@ -492,6 +514,7 @@ export function toProductFormState(
     categoryId: product.category?.id ?? "",
     fit: product.fit ?? "",
     fabricComposition: product.fabricComposition ?? "",
+    fabricGsm: product.fabricGsm === null ? "" : String(product.fabricGsm),
     careInstructions: product.careInstructions ?? "",
     sizeGuideId: product.sizeGuideId ?? "",
     variants: product.variants.map((variant) => ({

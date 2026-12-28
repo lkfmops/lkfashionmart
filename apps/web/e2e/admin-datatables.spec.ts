@@ -386,6 +386,7 @@ test("admin data tables keep shared geometry and responsive scroll behavior", as
             category: null,
             fit: "Regular",
             fabricComposition: "100% cotton",
+            fabricGsm: null,
             careInstructions: "Machine wash cold.",
             sizeGuideId: null,
             price: { amountBdt: 1800 },

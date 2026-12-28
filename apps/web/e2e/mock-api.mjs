@@ -457,6 +457,7 @@ const mediaFixtureProduct = {
   category: null,
   fit: null,
   fabricComposition: null,
+  fabricGsm: null,
   careInstructions: null,
   sizeGuideId: null,
   price: null,
@@ -491,6 +492,43 @@ const mediaFixtureProduct = {
   variants: [],
   sizeGuide: null,
 };
+
+const singleFixtureProduct = {
+  id: "00000000-0000-4000-8000-0000000003a1",
+  productType: "single",
+  slug: "e2e-single-tee",
+  name: "E2E Single Tee",
+  description: "A single product fixture with a measured fabric weight.",
+  audience: "unisex",
+  category: null,
+  fit: null,
+  fabricComposition: "100% cotton",
+  fabricGsm: 180,
+  careInstructions: null,
+  sizeGuideId: null,
+  price: { amountBdt: 500 },
+  compareAtPrice: null,
+  inStock: true,
+  isPublished: true,
+  createdAt: "2026-11-18T00:00:00.000Z",
+  updatedAt: "2026-11-18T00:00:00.000Z",
+  images: mediaFixtureProduct.images,
+  variants: [
+    {
+      id: "00000000-0000-4000-8000-0000000003a2",
+      sku: "E2E-TEE-BLK-M",
+      color: "Black",
+      sizeLabel: "M",
+      price: { amountBdt: 500 },
+      compareAtPrice: null,
+      inStock: true,
+      availableQuantity: 5,
+    },
+  ],
+  sizeGuide: null,
+  combo: null,
+};
+
 const comboFixtureProduct = {
   id: "00000000-0000-4000-8000-000000000303",
   productType: "combo",
@@ -502,6 +540,7 @@ const comboFixtureProduct = {
   category: null,
   fit: null,
   fabricComposition: null,
+  fabricGsm: null,
   careInstructions: null,
   sizeGuideId: null,
   price: { amountBdt: 2000 },
@@ -2136,6 +2175,7 @@ const server = createServer(async (request, response) => {
         : null,
       fit: body.fit ?? null,
       fabricComposition: body.fabricComposition ?? null,
+      fabricGsm: body.fabricGsm ?? null,
       careInstructions: body.careInstructions ?? null,
       sizeGuideId: body.sizeGuideId ?? null,
       isPublished: body.isPublished ?? false,
@@ -2167,6 +2207,10 @@ const server = createServer(async (request, response) => {
   if (productPath && method === "GET") {
     if (decodeURIComponent(productPath[1]) === comboFixtureProduct.slug) {
       send(response, 200, withDescriptionDocument(comboFixtureProduct));
+      return;
+    }
+    if (decodeURIComponent(productPath[1]) === singleFixtureProduct.slug) {
+      send(response, 200, withDescriptionDocument(singleFixtureProduct));
       return;
     }
     const product = products.find(
@@ -2266,6 +2310,8 @@ const server = createServer(async (request, response) => {
         body.fabricComposition !== undefined
           ? body.fabricComposition
           : product.fabricComposition,
+      fabricGsm:
+        body.fabricGsm !== undefined ? body.fabricGsm : product.fabricGsm,
       careInstructions:
         body.careInstructions !== undefined
           ? body.careInstructions

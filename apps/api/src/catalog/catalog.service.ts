@@ -1565,6 +1565,8 @@ export class CatalogService {
           input.fabricComposition !== undefined
             ? input.fabricComposition
             : current.fabricComposition,
+        fabricGsm:
+          input.fabricGsm !== undefined ? input.fabricGsm : current.fabricGsm,
         careInstructions:
           input.careInstructions !== undefined
             ? input.careInstructions
@@ -1649,6 +1651,9 @@ export class CatalogService {
           ...(input.fit !== undefined ? { fit: input.fit } : {}),
           ...(input.fabricComposition !== undefined
             ? { fabricComposition: input.fabricComposition }
+            : {}),
+          ...(input.fabricGsm !== undefined
+            ? { fabricGsm: input.fabricGsm }
             : {}),
           ...(input.careInstructions !== undefined
             ? { careInstructions: input.careInstructions }
@@ -2768,6 +2773,7 @@ function toCatalogProduct(
     category,
     fit: product.fit,
     fabricComposition: product.fabricComposition,
+    fabricGsm: product.fabricGsm,
     careInstructions: product.careInstructions,
     sizeGuideId: product.sizeGuideId,
     ...pricing,
@@ -2786,6 +2792,7 @@ function toProductPersistenceValues(input: CatalogProductCreateInput): {
   categoryId: string | null;
   fit: string | null;
   fabricComposition: string | null;
+  fabricGsm: number | null;
   careInstructions: string | null;
   sizeGuideId: string | null;
 } {
@@ -2799,6 +2806,7 @@ function toProductPersistenceValues(input: CatalogProductCreateInput): {
     categoryId: input.categoryId ?? null,
     fit: input.fit ?? null,
     fabricComposition: input.fabricComposition ?? null,
+    fabricGsm: input.fabricGsm ?? null,
     careInstructions: input.careInstructions ?? null,
     sizeGuideId: input.sizeGuideId ?? null,
   };

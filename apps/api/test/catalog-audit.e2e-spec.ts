@@ -1087,6 +1087,7 @@ describe("catalog and security audit", () => {
       .send({
         name: "LK Fashion Mart City Tee",
         fabricComposition: "100% cotton",
+        fabricGsm: 180,
         careInstructions: "ঠান্ডা পানিতে হাতে ধুতে হবে",
         reason: "Corrected product details",
       })
@@ -1108,6 +1109,7 @@ describe("catalog and security audit", () => {
     expect(publicProduct.body.compareAtPrice).toEqual({ amountBdt: 2499 });
     expect(publicProduct.body.sizeGuide.rows).toHaveLength(2);
     expect(publicProduct.body.fabricComposition).toBe("100% cotton");
+    expect(publicProduct.body.fabricGsm).toBe(180);
 
     const cityShirt = await request(app.getHttpServer())
       .post("/api/v1/catalog/products")

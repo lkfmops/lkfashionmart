@@ -267,6 +267,7 @@ test("staff manages reusable size guides and apparel products safely", async ({
     .getByRole("option", { name: "Clothing / T-shirts", exact: true })
     .click();
   await page.getByLabel("Fit (optional, for example Regular)").fill("Regular");
+  await page.getByLabel("Fabric GSM").fill("180");
   await page.getByRole("button", { name: "Load 100 more size guides" }).click();
   await page.getByRole("combobox", { name: "Reusable size guide" }).click();
   await expect(
@@ -306,6 +307,7 @@ test("staff manages reusable size guides and apparel products safely", async ({
   await expect(page).toHaveURL(/\/admin\/catalog$/);
 
   await openProductEdit(page, "LK Fashion Mart E2E Tee");
+  await expect(page.getByLabel("Fabric GSM")).toHaveValue("180");
   const staleProductPattern = "**/api/v1/catalog/products/*";
   await page.route(staleProductPattern, async (route) => {
     if (route.request().method() !== "PATCH") {
@@ -340,6 +342,8 @@ test("staff manages reusable size guides and apparel products safely", async ({
   );
   await page.unroute(staleProductPattern);
   await uploadProductImage(page, "Front view of LK Fashion Mart E2E Tee");
+  // Clearing GSM saves null (unknown), so the PDP shows no fabric weight.
+  await page.getByLabel("Fabric GSM").fill("");
   await page.getByLabel("Published on the storefront").check();
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page).toHaveURL(/\/admin\/catalog$/);
@@ -347,6 +351,7 @@ test("staff manages reusable size guides and apparel products safely", async ({
   await expect(page.getByText("৳1,999", { exact: true })).toBeVisible();
 
   await page.goto("/shop/products/lkfashionmart-e2e-tee");
+  await expect(page.getByText(/\d+ GSM/)).toHaveCount(0);
   await expect(
     page.getByText("Delivery & returns", { exact: true }),
   ).toHaveCount(0);

@@ -425,7 +425,9 @@ export default async function ProductPage({
                   </div>
                 </details>
               )}
-              {(product.fabricComposition || product.careInstructions) && (
+              {(product.fabricComposition ||
+                product.fabricGsm !== null ||
+                product.careInstructions) && (
                 <details className="group border-b border-border">
                   <summary className="flex cursor-pointer list-none items-center justify-between py-4 text-sm font-semibold tracking-wide uppercase [&::-webkit-details-marker]:hidden">
                     Fabric &amp; care
@@ -442,6 +444,14 @@ export default async function ProductPage({
                         <dt className="text-sm font-medium">Fabric</dt>
                         <dd className="text-sm leading-6 whitespace-pre-wrap text-muted-foreground">
                           {product.fabricComposition}
+                        </dd>
+                      </div>
+                    )}
+                    {product.fabricGsm !== null && (
+                      <div className="space-y-1">
+                        <dt className="text-sm font-medium">Fabric weight</dt>
+                        <dd className="text-sm leading-6 whitespace-pre-wrap text-muted-foreground">
+                          {product.fabricGsm} GSM
                         </dd>
                       </div>
                     )}

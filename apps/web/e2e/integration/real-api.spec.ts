@@ -1173,6 +1173,7 @@ test("catalog operator configures a product through to storefront visibility", a
   );
   await page.getByLabel("Fit (optional, for example Regular)").fill("Regular");
   await page.getByLabel("Fabric composition").fill("100% cotton");
+  await page.getByLabel("Fabric GSM").fill("180");
   await page.getByLabel("Care instructions").fill("Machine wash cold");
 
   await chooseSelectOption(page, "Reusable size guide", new RegExp(guideName));
@@ -1338,6 +1339,7 @@ test("catalog operator configures a product through to storefront visibility", a
       expect(response.status()).toBe(200);
       return response.json();
     });
+  expect(publicCatalogProduct.fabricGsm).toBe(180);
   const productShareImageSrc = publicCatalogProduct.images[0].detail.src;
   const productShareImageAlt = publicCatalogProduct.images[0].altText;
   const productHead = (await productSeoResponse.text()).match(

@@ -117,3 +117,23 @@ test("only catalog pages relax style attributes, and development allows eval", (
   expect(development.get("script-src")).toContain("'unsafe-eval'");
   expect(development.has("upgrade-insecure-requests")).toBe(false);
 });
+
+test("no production variant allows unsafe-eval, whatever the page flags", () => {
+  // GTM custom JavaScript variables need eval; the storefront CSP must
+  // never grant it in production, so event fields are sent precomputed.
+  for (const hasStorefrontGtm of [true, false]) {
+    for (const allowInlineStyleAttributes of [true, false]) {
+      const policy = buildContentSecurityPolicy({
+        ...production,
+        hasStorefrontGtm,
+        allowInlineStyleAttributes,
+        extraConnectSources: parseExtraSources("'unsafe-eval'"),
+        extraScriptSources: parseExtraSources("'unsafe-eval'"),
+      });
+      expect(policy).not.toContain("'unsafe-eval'");
+      const scripts = directives(policy).get("script-src") ?? [];
+      expect(scripts).not.toContain("'unsafe-eval'");
+      expect(scripts).not.toContain("'unsafe-inline'");
+    }
+  }
+});

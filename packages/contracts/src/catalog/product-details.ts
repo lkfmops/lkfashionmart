@@ -4,6 +4,7 @@ import { CatalogProductDetailImageSchema } from "./media.js";
 import { ProductDescriptionDocumentSchema } from "./product-description.js";
 import {
   CatalogAudienceSchema,
+  CatalogFabricGsmSchema,
   CatalogManagedProductVariantSchema,
   CatalogProductSchema,
   CatalogProductSlugSchema,
@@ -52,6 +53,7 @@ const CatalogProductFieldsSchema = z.strictObject({
   categoryId: z.uuid().nullable().optional(),
   fit: z.string().trim().min(1).max(80).nullable().optional(),
   fabricComposition: z.string().trim().max(1000).nullable().optional(),
+  fabricGsm: CatalogFabricGsmSchema.nullable().optional(),
   careInstructions: z.string().trim().max(2000).nullable().optional(),
   sizeGuideId: z.uuid().nullable().optional(),
   variants: z.array(CatalogProductVariantInputSchema).max(200).optional(),

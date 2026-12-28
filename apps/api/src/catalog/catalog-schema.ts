@@ -189,6 +189,7 @@ export const catalogProduct = catalogSchema.table(
     }),
     fit: text("fit"),
     fabricComposition: text("fabric_composition"),
+    fabricGsm: integer("fabric_gsm"),
     careInstructions: text("care_instructions"),
     sizeGuideId: uuid("size_guide_id").references(() => catalogSizeGuide.id, {
       onDelete: "restrict",
@@ -236,6 +237,10 @@ export const catalogProduct = catalogSchema.table(
       sql`${table.productType} in ('single', 'combo')`,
     ),
     check("product_edit_revision_check", sql`${table.editRevision} > 0`),
+    check(
+      "product_fabric_gsm_check",
+      sql`${table.fabricGsm} is null or ${table.fabricGsm} > 0`,
+    ),
     check(
       "product_description_document_check",
       sql`${table.descriptionDocument} is null or (jsonb_typeof(${table.descriptionDocument}) = 'object' and ${table.descriptionDocument} ->> 'type' = 'doc')`,
