@@ -7,14 +7,18 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { submitReview } from "./reviews-client";
+import Link from "next/link";
+import { sendReviewEvent } from "@/features/analytics/gtm-ecommerce";
+import { submitOrderReview, submitReview } from "./reviews-client";
 
 export function ReviewSubmitForm({
   token,
   context,
+  orderLineId,
 }: {
   token: string;
   context: ReviewTokenContext;
+  orderLineId?: string;
 }) {
   const [rating, setRating] = useState(0);
   const [pending, setPending] = useState(false);
@@ -32,11 +36,26 @@ export function ReviewSubmitForm({
     setPending(true);
     setError(null);
     try {
-      await submitReview(token, {
+      const fitValue = String(formData.get("fit") ?? "");
+      const childAgeValue = String(formData.get("childAgeYears") ?? "");
+      const input = {
         rating,
         comment: String(formData.get("comment") ?? ""),
         authorName: String(formData.get("authorName") ?? ""),
-      });
+        fit:
+          fitValue === "small" ||
+          fitValue === "true_to_size" ||
+          fitValue === "large"
+            ? fitValue
+            : null,
+        childAgeYears: childAgeValue ? Number(childAgeValue) : null,
+      } as const;
+      if (orderLineId) {
+        await submitOrderReview(token, { ...input, orderLineId });
+      } else {
+        await submitReview(token, input);
+      }
+      sendReviewEvent("review_submit");
       setDone(true);
     } catch (reason) {
       setError(
@@ -52,7 +71,8 @@ export function ReviewSubmitForm({
   if (done) {
     return (
       <p className="text-sm leading-6" role="status">
-        Thank you! Your review will appear on the product page after moderation.
+        <span lang="bn">ধন্যবাদ!</span> Thank you! Your review will appear on
+        the product page after moderation.
       </p>
     );
   }
@@ -60,7 +80,9 @@ export function ReviewSubmitForm({
   return (
     <form className="grid gap-5" onSubmit={handleSubmit}>
       <fieldset>
-        <legend className="text-sm font-medium">Your rating</legend>
+        <legend className="text-sm font-medium">
+          <span lang="bn">আপনার রেটিং</span> · Your rating
+        </legend>
         <div
           className="mt-2 flex gap-1"
           role="radiogroup"
@@ -90,7 +112,9 @@ export function ReviewSubmitForm({
         </div>
       </fieldset>
       <Field>
-        <FieldLabel htmlFor="review-comment">Your review</FieldLabel>
+        <FieldLabel htmlFor="review-comment">
+          <span lang="bn">আপনার রিভিউ</span> · Your review
+        </FieldLabel>
         <Textarea
           id="review-comment"
           maxLength={2000}
@@ -101,8 +125,54 @@ export function ReviewSubmitForm({
           rows={5}
         />
       </Field>
+      <fieldset>
+        <legend className="text-sm font-medium">
+          <span lang="bn">সাইজ কেমন ছিল?</span> · How was the fit? (optional)
+        </legend>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {[
+            ["small", "ছোট · Small"],
+            ["true_to_size", "ঠিকঠাক · True to size"],
+            ["large", "বড় · Large"],
+          ].map(([value, label]) => (
+            <label
+              className="cursor-pointer rounded-full border border-border px-3 py-2 text-sm has-checked:bg-primary has-checked:text-primary-foreground"
+              key={value}
+            >
+              <input
+                className="sr-only"
+                name="fit"
+                type="radio"
+                value={value}
+              />
+              {label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {context.audience === "kids" && (
+        <Field>
+          <FieldLabel htmlFor="review-child-age">
+            <span lang="bn">শিশুর বয়স (বছর)</span> · Child age in years
+            (optional)
+          </FieldLabel>
+          <Input
+            id="review-child-age"
+            max={17}
+            min={0}
+            name="childAgeYears"
+            type="number"
+          />
+          <FieldDescription>
+            Size bought: {context.sizeLabel}. This helps other parents choose
+            the right size.
+          </FieldDescription>
+        </Field>
+      )}
       <Field>
-        <FieldLabel htmlFor="review-author">Display name</FieldLabel>
+        <FieldLabel htmlFor="review-author">
+          <span lang="bn">নাম</span> · Display name
+        </FieldLabel>
         <Input
           autoComplete="name"
           id="review-author"
@@ -112,8 +182,11 @@ export function ReviewSubmitForm({
           required
         />
         <FieldDescription>
-          Shown publicly with your review. Your phone and order details are
-          never shown.
+          Shown publicly with your review. Please do not include a phone number.
+          Your phone and order details are never shown.{" "}
+          <Link className="underline underline-offset-4" href="/review-policy">
+            Review policy
+          </Link>
         </FieldDescription>
       </Field>
       {error && (
@@ -125,7 +198,7 @@ export function ReviewSubmitForm({
         {pending && (
           <LoaderCircle aria-hidden="true" className="animate-spin" />
         )}
-        Submit review
+        <span lang="bn">রিভিউ দিন</span> · Submit review
       </Button>
     </form>
   );

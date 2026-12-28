@@ -7,10 +7,12 @@ import {
   ManagedReviewListQuerySchema,
   ManagedReviewPageSchema,
   ProductReviewsSchema,
+  ReviewOrderContextSchema,
   ReviewTokenContextSchema,
   type ManagedReviewListQuery,
   type ManagedReviewPage,
   type ProductReviews,
+  type ReviewOrderContext,
   type ReviewTokenContext,
 } from "@lkfashionmart/contracts";
 import { getApiInternalUrl } from "@/lib/api-internal-url.mjs";
@@ -131,5 +133,21 @@ export async function getManagedReviews(
     return page.success ? { page: page.data } : { kind: "unavailable" };
   } catch {
     return { kind: "unavailable" };
+  }
+}
+
+export async function getReviewOrderContext(
+  token: string,
+): Promise<ReviewOrderContext | null> {
+  try {
+    const response = await fetch(
+      `${getApiInternalUrl()}${API_V1_BASE_PATH}/reviews/order-token/${encodeURIComponent(token)}`,
+      { cache: "no-store" },
+    );
+    if (!response.ok) return null;
+    const result = ReviewOrderContextSchema.safeParse(await response.json());
+    return result.success ? result.data : null;
+  } catch {
+    return null;
   }
 }

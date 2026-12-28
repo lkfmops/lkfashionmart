@@ -293,3 +293,14 @@ export function sendPageView(pathname: string, pageReferrer?: string) {
   });
   return true;
 }
+
+export function sendReviewEvent(event: "review_view" | "review_submit") {
+  if (typeof window === "undefined") return false;
+  clearStaleEventFields();
+  sendGTMEvent({
+    event,
+    event_id: window.crypto.randomUUID(),
+    page_location: redactSensitivePath(window.location.href),
+  });
+  return true;
+}

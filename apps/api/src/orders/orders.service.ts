@@ -4660,6 +4660,7 @@ export class OrdersService implements OrdersPathaoPort {
             .set({
               fulfillmentStatus: input.outcome,
               fulfillmentOutcomeReason: input.reason,
+              fulfillmentOutcomeAt: sql`clock_timestamp()`,
               updatedAt: sql`clock_timestamp()`,
             })
             .where(
@@ -4943,6 +4944,15 @@ export class OrdersService implements OrdersPathaoPort {
           "The combo changed before its delivery outcome could be saved.",
           { errorCode: "ORDER_COMBO_OUTCOME_CONFLICT" },
         );
+      }
+      if (
+        input.outcome === "complete" ||
+        input.outcome === "redelivered_complete"
+      ) {
+        await transaction
+          .update(customerOrder)
+          .set({ fulfillmentOutcomeAt: updatedGroup.occurredAt })
+          .where(eq(customerOrder.id, order.id));
       }
       const codAmountDueBdt = codAfterAdvance(
         await calculateFulfillmentAmountPayable(
