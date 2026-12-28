@@ -84,6 +84,13 @@ export function ComboPurchase({
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [status, setStatus] = useState<string | null>(null);
 
+  // The cart sheet is lazy, so nothing else loads the cart on a combo PDP
+  // (same as AddToCart for singles). Without this, already-in-cart and the
+  // cart revision stay at their empty defaults until a mutation refreshes.
+  useEffect(() => {
+    if (!isReady && !isLoading && !error) void refresh();
+  }, [error, isLoading, isReady, refresh]);
+
   const sizeOrder = useMemo(
     () => sizeGuide?.rows.map(({ sizeLabel }) => sizeLabel) ?? [],
     [sizeGuide],

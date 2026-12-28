@@ -199,7 +199,8 @@ test("staff manages reusable size guides and apparel products safely", async ({
   await expect(page).toHaveURL(/\/admin\/catalog\/size-guides$/);
   const sizeGuideRow = page
     .getByRole("row")
-    .filter({ hasText: "LK Fashion Mart Classic Tee" });
+    .filter({ hasText: "LK Fashion Mart Classic Tee" })
+    .first();
   await sizeGuideRow
     .getByRole("button", { name: /^Actions for size guides row \d+$/ })
     .click();
@@ -358,7 +359,7 @@ test("staff manages reusable size guides and apparel products safely", async ({
   // WhatsApp opens the support chat with the product and a link back to it.
   const productWhatsapp = new URL(
     (await page
-      .getByRole("link", { name: /On WhatsApp$/ })
+      .getByRole("link", { name: "WhatsApp", exact: true })
       .getAttribute("href"))!,
   );
   expect(`${productWhatsapp.origin}${productWhatsapp.pathname}`).toBe(
@@ -499,7 +500,7 @@ test("staff manages reusable size guides and apparel products safely", async ({
   expect(selectedSizes).toEqual(expect.arrayContaining(["M", "S"]));
   await expect(page).toHaveURL(/search=LK\+Fashion\+Mart\+E2E/);
   await expect(
-    page.getByRole("link", { name: /LK Fashion Mart E2E Tee/ }),
+    page.getByRole("link", { name: "LK Fashion Mart E2E Tee", exact: true }),
   ).toBeVisible();
   await page.getByRole("link", { name: "Clear filters" }).click();
   await expect(page).toHaveURL(
@@ -558,9 +559,12 @@ test("staff manages reusable size guides and apparel products safely", async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/shop");
   await expect(
-    page.getByRole("link", { name: /LK Fashion Mart E2E Tee/ }),
+    page.getByRole("link", { name: /LK Fashion Mart E2E Tee/ }).first(),
   ).toBeVisible();
-  await page.getByRole("link", { name: /LK Fashion Mart E2E Tee/ }).click();
+  await page
+    .getByRole("link", { name: /LK Fashion Mart E2E Tee/ })
+    .first()
+    .click();
   await expect(
     page.getByRole("heading", { name: "LK Fashion Mart E2E Tee", level: 1 }),
   ).toBeVisible();
@@ -598,7 +602,10 @@ test("staff manages reusable size guides and apparel products safely", async ({
   await expect(page).toHaveURL(/color=Black/);
   await expect(page).toHaveURL(/size=S/);
   // The size guide opens from a control next to the size selector.
-  await page.getByText("Size chart", { exact: true }).click();
+  await page
+    .locator("details summary")
+    .filter({ hasText: "Size chart" })
+    .click();
   const sizeGuideSheet = page
     .locator("details")
     .filter({ hasText: "Size chart" });
@@ -611,7 +618,10 @@ test("staff manages reusable size guides and apparel products safely", async ({
   ).toBeVisible();
   await expect(sizeGuideSheet.getByText("20", { exact: true })).toBeVisible();
   await expect(sizeGuideSheet.getByText("28", { exact: true })).toBeVisible();
-  await page.getByText("Size chart", { exact: true }).click();
+  await page
+    .locator("details summary")
+    .filter({ hasText: "Size chart" })
+    .click();
   await expect(
     sizeGuideSheet.getByText("Chest", { exact: true }),
   ).not.toBeVisible();
@@ -816,7 +826,7 @@ test("staff manages reusable size guides and apparel products safely", async ({
   await page
     .getByLabel("Alt text for image 1", { exact: true })
     .fill("Renamed LK Fashion Mart E2E Tee");
-  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, {
+  await expect(page.locator("[data-slot='toast']")).toHaveCount(0, {
     timeout: 15_000,
   });
   await page.getByRole("button", { name: "Save alt text for image 1" }).click();
