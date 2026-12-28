@@ -52,3 +52,23 @@ booking changes only LK Fashion Mart's record, so the order is counted again eve
 old parcel still exists at Pathao. Check Pathao before booking it again. Orders
 planned for another courier are also counted until they are dispatched, and
 Pathao can still reject invalid recipient details.
+
+## Metric dictionary (locked definitions)
+
+| Term                    | Definition                                                                  | Source                        |
+| ----------------------- | --------------------------------------------------------------------------- | ----------------------------- |
+| Placed                  | Order created, including later cancellations and staff entries              | `order_header.created_at`     |
+| Confirmed               | Customer/staff confirmation recorded; staff orders start confirmed          | `confirmed_at`, status        |
+| Booked                  | Courier booking claim exists; a booking alone does not prove pickup         | Pathao booking                |
+| Dispatched              | Parcel left the shop, staff-recorded or verified provider pickup-or-later   | `dispatched_at`               |
+| Delivered accepted      | Full delivery, or partial delivery with staff-confirmed accepted items      | fulfillment outcome           |
+| Collected               | COD amount recorded by staff reconciliation                                 | `collection_status=collected` |
+| Remitted                | Courier settlement received for a consignment; not yet modelled as a ledger | settlement record (gap)       |
+| Bank received           | Settlement matched to a bank credit; not yet modelled                       | bank record (gap)             |
+| Confirmation rate       | Confirmed customer orders / placed customer orders in cohort                | reporting API                 |
+| Delivery rate           | Delivered accepted / dispatched in cohort; partial counted separately       | dashboard operations          |
+| Collection completeness | Orders with a resolved collection outcome / delivered accepted              | collection status             |
+
+Cohort periods date orders by creation (Asia/Dhaka). Cash periods date money by
+the audit/payment event. Never mix the two in one rate, and never report a
+Meta/GA4 purchase (COD order created) as collected revenue.
