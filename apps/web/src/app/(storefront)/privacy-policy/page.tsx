@@ -11,6 +11,20 @@ export const metadata: Metadata = {
   title: "Privacy Policy",
   description:
     "How LK Fashion Mart collects, uses, shares and protects your information.",
+  alternates: { canonical: "/privacy-policy" },
+  openGraph: {
+    type: "website",
+    title: "Privacy Policy",
+    description:
+      "How LK Fashion Mart collects, uses, shares and protects your information.",
+    url: "/privacy-policy",
+  },
+  twitter: {
+    card: "summary",
+    title: "Privacy Policy",
+    description:
+      "How LK Fashion Mart collects, uses, shares and protects your information.",
+  },
 };
 
 export default async function PrivacyPolicyPage() {

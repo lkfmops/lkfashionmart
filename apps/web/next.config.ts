@@ -69,6 +69,8 @@ const nextConfig: NextConfig = {
       { source: "/cart", headers: noindex },
       { source: "/checkout/:path*", headers: noindex },
       { source: "/orders/:path*", headers: noindex },
+      { source: "/track-order", headers: noindex },
+      { source: "/reviews/:path*", headers: noindex },
     ];
   },
   async redirects() {

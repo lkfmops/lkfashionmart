@@ -12,6 +12,20 @@ export const metadata: Metadata = {
   title: "Refund Policy",
   description:
     "How returns, exchanges, refunds and cancellations work at LK Fashion Mart.",
+  alternates: { canonical: "/refund-policy" },
+  openGraph: {
+    type: "website",
+    title: "Refund Policy",
+    description:
+      "How returns, exchanges, refunds and cancellations work at LK Fashion Mart.",
+    url: "/refund-policy",
+  },
+  twitter: {
+    card: "summary",
+    title: "Refund Policy",
+    description:
+      "How returns, exchanges, refunds and cancellations work at LK Fashion Mart.",
+  },
 };
 
 export default async function RefundPolicyPage() {

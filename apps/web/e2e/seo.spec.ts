@@ -361,3 +361,48 @@ test("breadcrumbs hide on mobile but keep BreadcrumbList schema", async ({
   await page.goto("/about");
   await expect(page.locator('nav[aria-label="Breadcrumb"]')).toBeVisible();
 });
+
+test("canonical matrix keeps facets and invalid pages out of the index", async ({
+  page,
+}) => {
+  const canonical = () =>
+    page.locator('link[rel="canonical"]').getAttribute("href");
+  const robots = () =>
+    page.locator('meta[name="robots"]').getAttribute("content");
+
+  await page.goto("/shop?sort=updated-descending");
+  expect(await canonical()).toContain("/shop");
+  expect(await canonical()).not.toContain("sort=");
+
+  await page.goto("/shop?offset=1");
+  expect(await robots()).toContain("noindex");
+
+  await page.goto("/shop/categories/t-shirts?type=combo&offset=24");
+  expect(await canonical()).toContain("/shop/categories/t-shirts?offset=24");
+  expect(await canonical()).not.toContain("type=");
+});
+
+test("legal pages self-canonicalize and utility routes send noindex", async ({
+  page,
+}) => {
+  await page.goto("/privacy-policy");
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+    "href",
+    /\/privacy-policy$/,
+  );
+  await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
+    "content",
+    /\/privacy-policy$/,
+  );
+
+  const response = await page.request.get("/track-order");
+  expect(response.headers()["x-robots-tag"]).toContain("noindex");
+});
+
+test("product pages use product Open Graph type", async ({ page }) => {
+  await page.goto("/shop/products/grid-tee-1");
+  await expect(page.locator('meta[property="og:type"]')).toHaveAttribute(
+    "content",
+    "product",
+  );
+});
