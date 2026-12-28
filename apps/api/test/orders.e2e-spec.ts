@@ -8050,8 +8050,8 @@ describe("COD Orders and checkout", () => {
     ).toHaveLength(2);
     expect((await orderById(fixture.id))?.collectionStatus).toBe("uncollected");
     expect(await stockFor(fixture.variantId)).toMatchObject({
-      quantityOnHand: 2,
-      quantityReserved: 1,
+      quantityOnHand: 1,
+      quantityReserved: 0,
     });
   });
 
