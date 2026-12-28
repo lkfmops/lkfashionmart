@@ -152,13 +152,15 @@ export function catalogCanonical(
   searchParams: CatalogPageSearchParams,
 ) {
   const query = parsePublishedCatalogPageQuery(searchParams);
-  const { limit, offset, type, sort, ...criteria } = query ?? {};
+  const { limit, offset, sort, ...criteria } = query ?? {};
   if (
     !query ||
     limit !== DEFAULT_PUBLIC_CATALOG_PAGE_SIZE ||
     (offset ?? 0) % DEFAULT_PUBLIC_CATALOG_PAGE_SIZE !== 0 ||
     (sort !== undefined && sort !== defaultCatalogSort(pathname)) ||
-    Object.values(criteria).some((value) => value !== undefined)
+    Object.entries(criteria).some(
+      ([key, value]) => key !== "type" && value !== undefined,
+    )
   ) {
     return null;
   }

@@ -153,21 +153,21 @@ export async function generateMetadata({
       description,
       siteName: defaults.settings.siteName,
       url: canonical,
-      // OG product type with live price/availability (BDT, from catalog).
-      type: "product",
       images,
     },
-    ...(priceBdt !== null
-      ? {
-          other: {
+    other: {
+      // Next's OpenGraph type union has no "product"; emit it directly.
+      "og:type": "product",
+      ...(priceBdt !== null
+        ? {
             "product:price:amount": String(priceBdt),
             "product:price:currency": "BDT",
             "product:availability": product.inStock
               ? "in stock"
               : "out of stock",
-          },
-        }
-      : {}),
+          }
+        : {}),
+    },
     twitter: {
       card: "summary_large_image",
       title,
