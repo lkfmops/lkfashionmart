@@ -266,7 +266,7 @@ const pageViewQueryParameters = new Set([
  * GA4, Meta or Clarity through page_location or page_referrer.
  */
 export function redactSensitivePath(value: string): string {
-  return value.replace(/\/reviews\/[^/?#]+/g, "/reviews/[token]");
+  return value.replace(/\/reviews\/(?:order\/)?[^/?#]+/g, "/reviews/[token]");
 }
 
 export function sendPageView(pathname: string, pageReferrer?: string) {

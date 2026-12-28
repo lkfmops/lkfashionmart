@@ -4945,15 +4945,6 @@ export class OrdersService implements OrdersPathaoPort {
           { errorCode: "ORDER_COMBO_OUTCOME_CONFLICT" },
         );
       }
-      if (
-        input.outcome === "complete" ||
-        input.outcome === "redelivered_complete"
-      ) {
-        await transaction
-          .update(customerOrder)
-          .set({ fulfillmentOutcomeAt: updatedGroup.occurredAt })
-          .where(eq(customerOrder.id, order.id));
-      }
       const codAmountDueBdt = codAfterAdvance(
         await calculateFulfillmentAmountPayable(
           transaction,
