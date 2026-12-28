@@ -82,6 +82,10 @@ export function OrdersManager({
             <span className="text-xs text-muted-foreground">
               {formatDateTime(row.original.createdAt)}
             </span>
+            <ConfirmationSlaBadge
+              createdAt={row.original.createdAt}
+              status={row.original.status}
+            />
           </div>
         ),
       }),
@@ -441,4 +445,44 @@ function CourierStatus({
     );
   }
   return <ShipmentStatusBadge label="Not booked" status="not_booked" />;
+}
+
+/**
+ * Confirmation SLA from Full_plan: first attempt within 30 minutes in
+ * hours, zero orders over 4 hours without an attempt. Age is derived from
+ * the order creation time only; attempt history lives in the audit log.
+ */
+function ConfirmationSlaBadge({
+  createdAt,
+  status,
+}: {
+  createdAt: string;
+  status: ManagedOrderRow["status"];
+}) {
+  const [now] = useState(() => Date.now());
+  if (status !== "pending" && status !== "no_answer") return null;
+  const ageMinutes = Math.max(
+    0,
+    Math.floor((now - new Date(createdAt).getTime()) / 60_000),
+  );
+  const label =
+    ageMinutes >= 240
+      ? `Confirmation overdue ${Math.floor(ageMinutes / 60)}h`
+      : ageMinutes >= 30
+        ? `Confirmation due ${ageMinutes}m`
+        : `Confirmation ${ageMinutes}m`;
+  return (
+    <Badge
+      className={
+        ageMinutes >= 240
+          ? "w-fit border-destructive/30 bg-destructive/10 text-destructive"
+          : ageMinutes >= 30
+            ? "w-fit border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-200"
+            : "w-fit"
+      }
+      variant="secondary"
+    >
+      {label}
+    </Badge>
+  );
 }
