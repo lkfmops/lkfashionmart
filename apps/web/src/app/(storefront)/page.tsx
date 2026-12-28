@@ -156,6 +156,14 @@ async function HomepageCatalog() {
       return {
         audience,
         title,
+        // Kids has a real category landing; link the shelf there instead
+        // of a noindex audience facet. Other audiences have no category,
+        // so their facet view stays the honest destination.
+        href:
+          audience === "kids" &&
+          (publishedCategories ?? []).some(({ slug }) => slug === "kids")
+            ? "/shop/categories/kids"
+            : `/shop?audience=${audience}`,
         products: pickVaried(
           candidates,
           shelfCount(candidates.length, HOMEPAGE_SHELF_SIZE),
@@ -180,10 +188,10 @@ async function HomepageCatalog() {
           title="New Arrivals"
         />
         {audienceShelves.map(
-          ({ audience, title, products }) =>
+          ({ audience, title, href, products }) =>
             products.length > 0 && (
               <ProductShelf
-                href={`/shop?audience=${audience}`}
+                href={href}
                 id={`${audience}-shelf-title`}
                 key={audience}
                 products={products}

@@ -142,6 +142,8 @@ export const CatalogComboComponentSchema = z.strictObject({
   id: z.uuid(),
   productId: z.uuid(),
   productName: z.string().min(1).max(160),
+  /** Component PDP slug for real sibling anchors; optional for fixtures. */
+  productSlug: z.string().min(1).max(200).optional(),
   /** The component product's primary category, when it has one. */
   category: CatalogCategoryReferenceSchema.nullable().optional(),
   fixedColor: z.string().min(1).max(80).nullable(),

@@ -66,7 +66,9 @@ function serializeItem(
     ["g:mpn", item.mpn],
     ["g:gtin", item.gtin ?? ""],
     // No GTIN exists for these items; say so instead of omitting silently.
-    ["g:identifier_exists", item.gtin ? "" : "no"],
+    // identifier_exists=no only when no identifier exists at all;
+    // brand+MPN (SKU) is an identifier, so claiming "no" contradicts it.
+    ["g:identifier_exists", item.gtin || item.mpn ? "" : "no"],
     ["g:item_group_id", item.itemGroupId],
     ["g:color", item.color],
     ["g:size", item.size],
@@ -85,36 +87,38 @@ function serializeItem(
   return `<item>\n${body}\n</item>`;
 }
 
-const ZONE_SERVICE: Record<string, string> = {
-  inside_dhaka: "Inside Dhaka",
-  suburban: "Suburban",
-  outside_dhaka: "Outside Dhaka",
-};
-
 /**
  * Bangladesh shipping from the active admin tariff — the same source as
- * checkout quotes, /delivery and product schema. Every tariff zone is
- * emitted with its fee; transit times are included only where admin has
- * a confirmed estimate, never invented for zones without one (suburban).
- * This makes the feed a Bangladesh (BD/BDT) primary feed; target
- * country/feed label are set on the Merchant Center data source itself.
+ * checkout quotes, /delivery and product schema. Google feed shipping
+ * has no BD region targeting here, so multiple zone rates for one
+ * country are ambiguous. Emit one conservative countrywide rate:
+ * highest zone fee, widest confirmed transit window (unconfirmed zones
+ * never invent a transit time). This aligns with Merchant Center
+ * countrywide shipping settings; exact per-zone fees stay visible on
+ * the PDP, /delivery and checkout.
  */
 function shippingElements(shipping?: PublicDeliveryTariff): string[] {
-  return (shipping?.zones ?? []).map((zone) =>
+  const zones = shipping?.zones ?? [];
+  if (zones.length === 0) return [];
+  const estimates = zones
+    .map((zone) => zone.estimate)
+    .filter((estimate) => estimate !== null);
+  const fee = Math.max(...zones.map((zone) => zone.feeBdt));
+  return [
     [
       "  <g:shipping>",
       `    ${element("g:country", "BD")}`,
-      `    ${element("g:service", ZONE_SERVICE[zone.zone] ?? zone.zone)}`,
-      `    ${element("g:price", `${zone.feeBdt.toFixed(2)} BDT`)}`,
-      ...(zone.estimate
+      `    ${element("g:service", "Bangladesh")}`,
+      `    ${element("g:price", `${fee.toFixed(2)} BDT`)}`,
+      ...(estimates.length > 0
         ? [
-            `    ${element("g:min_transit_time", String(zone.estimate.minDays))}`,
-            `    ${element("g:max_transit_time", String(zone.estimate.maxDays))}`,
+            `    ${element("g:min_transit_time", String(Math.min(...estimates.map((e) => e.minDays))))}`,
+            `    ${element("g:max_transit_time", String(Math.max(...estimates.map((e) => e.maxDays))))}`,
           ]
         : []),
       "  </g:shipping>",
     ].join("\n"),
-  );
+  ];
 }
 
 function element(name: string, value: string): string {

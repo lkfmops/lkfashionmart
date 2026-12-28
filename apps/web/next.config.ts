@@ -71,6 +71,9 @@ const nextConfig: NextConfig = {
       { source: "/orders/:path*", headers: noindex },
       { source: "/track-order", headers: noindex },
       { source: "/reviews/:path*", headers: noindex },
+      // Machine feeds/health are for Merchant/Meta/monitoring fetchers,
+      // not search results. Media under /api stays indexable for Images.
+      { source: "/api/v1/storefront/feeds/:path*", headers: noindex },
     ];
   },
   async redirects() {

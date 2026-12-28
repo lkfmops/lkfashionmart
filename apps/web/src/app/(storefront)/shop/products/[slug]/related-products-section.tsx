@@ -70,7 +70,8 @@ export async function RelatedProductsSection({
 
   if (relatedProducts.length < 2) return null;
 
-  const categoryHref = `/shop/categories/${encodeURIComponent(category.slug)}?audience=${encodeURIComponent(audience)}`;
+  // Clean canonical category landing, not a noindex audience facet.
+  const categoryHref = `/shop/categories/${encodeURIComponent(category.slug)}`;
 
   return (
     <section className="border-t border-border pt-7 sm:pt-9">

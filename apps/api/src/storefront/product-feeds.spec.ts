@@ -168,14 +168,14 @@ describe("mapProductFeed", () => {
 });
 
 describe("buildGoogleProductFeedXml", () => {
-  it("emits identifier_exists no when there is no GTIN, with mpn from SKU", () => {
+  it("omits identifier_exists when brand+mpn identify the item, no GTIN", () => {
     const xml = buildGoogleProductFeedXml([product({})], options);
     expect(xml).toContain(
       '<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">',
     );
     expect(xml).toContain("<g:id>KID-PB-45</g:id>");
     expect(xml).toContain("<g:mpn>KID-PB-45</g:mpn>");
-    expect(xml).toContain("<g:identifier_exists>no</g:identifier_exists>");
+    expect(xml).not.toContain("<g:identifier_exists>");
     expect(xml).not.toContain("<g:gtin>");
     expect(xml).toContain("<g:availability>in_stock</g:availability>");
     expect(xml).toContain("<g:price>500.00 BDT</g:price>");
@@ -188,7 +188,7 @@ describe("buildGoogleProductFeedXml", () => {
     expect(xml.match(/<g:additional_image_link>/g)).toHaveLength(1);
   });
 
-  it("emits every tariff zone fee, transit only where confirmed", () => {
+  it("emits one conservative countrywide shipping rate from the tariff", () => {
     const xml = buildGoogleProductFeedXml([product({})], {
       ...options,
       shipping: {
@@ -207,16 +207,13 @@ describe("buildGoogleProductFeedXml", () => {
         ],
       },
     });
-    expect(xml.match(/<g:shipping>/g)).toHaveLength(3);
+    expect(xml.match(/<g:shipping>/g)).toHaveLength(1);
     expect(xml).toContain("<g:country>BD</g:country>");
-    expect(xml).toContain("<g:service>Inside Dhaka</g:service>");
-    expect(xml).toContain("<g:price>80.00 BDT</g:price>");
-    expect(xml).toContain("<g:min_transit_time>1</g:min_transit_time>");
-    expect(xml).toContain("<g:max_transit_time>2</g:max_transit_time>");
-    expect(xml).toContain("<g:service>Outside Dhaka</g:service>");
+    expect(xml).toContain("<g:service>Bangladesh</g:service>");
+    // Highest zone fee, widest confirmed transit window.
     expect(xml).toContain("<g:price>120.00 BDT</g:price>");
-    expect(xml).toContain("<g:service>Suburban</g:service>");
-    expect(xml).toContain("<g:price>100.00 BDT</g:price>");
+    expect(xml).toContain("<g:min_transit_time>1</g:min_transit_time>");
+    expect(xml).toContain("<g:max_transit_time>3</g:max_transit_time>");
   });
 
   it("escapes XML in titles", () => {

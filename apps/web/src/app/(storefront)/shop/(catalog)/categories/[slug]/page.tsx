@@ -44,18 +44,59 @@ async function categoryProducts(slug: string, limit: number) {
 }
 
 async function categorySummary(slug: string): Promise<CategorySummary | null> {
-  const page = await categoryProducts(slug, 48);
-  if (!page || page.products.length === 0) return null;
-  const available = page.products.filter((product) => product.inStock);
+  // Whole-category in-stock aggregate: page through every published
+  // product in the category instead of sampling the newest 48, so the
+  // count and price range in copy/FAQ/schema never describe a sample.
+  // Sizes come from the scoped filter facets for the same category.
+  const available: { name: string; priceBdt: number | null }[] = [];
+  let sizes: string[] = [];
+  let offset = 0;
+  while (true) {
+    const page = await getPublishedProducts(
+      CatalogPublishedProductListQuerySchema.parse({
+        category: slug,
+        limit: 48,
+        offset,
+        sort: "newest",
+      }),
+    ).catch(() => null);
+    if (!page) return available.length > 0 ? summaryOf(available, sizes) : null;
+    if (offset === 0) sizes = page.filters?.sizes ?? [];
+    for (const product of page.products) {
+      if (product.inStock) {
+        available.push({
+          name: product.name,
+          priceBdt: product.price?.amountBdt ?? null,
+        });
+      }
+    }
+    if (
+      !page.hasMore ||
+      page.nextOffset === null ||
+      page.nextOffset <= offset
+    ) {
+      break;
+    }
+    offset = page.nextOffset;
+  }
+  return available.length > 0 ? summaryOf(available, sizes) : null;
+}
+
+function summaryOf(
+  available: { name: string; priceBdt: number | null }[],
+  sizes: string[],
+): CategorySummary {
   const prices = available
-    .map((product) => product.price?.amountBdt)
+    .map(({ priceBdt }) => priceBdt)
     .filter((amount): amount is number => typeof amount === "number");
   return {
     productCount: available.length,
     minPriceBdt: prices.length ? Math.min(...prices) : null,
     maxPriceBdt: prices.length ? Math.max(...prices) : null,
-    sizes: page.filters?.sizes ?? [],
-    productNames: available.map((product) => product.name),
+    sizes,
+    // FAQ/copy only ever names the first few; keep one extra so the
+    // "Featured now" label still triggers when more are available.
+    productNames: available.slice(0, 7).map(({ name }) => name),
   };
 }
 
