@@ -45,15 +45,16 @@ async function categoryProducts(slug: string, limit: number) {
 async function categorySummary(slug: string): Promise<CategorySummary | null> {
   const page = await categoryProducts(slug, 48);
   if (!page || page.products.length === 0) return null;
-  const prices = page.products
+  const available = page.products.filter((product) => product.inStock);
+  const prices = available
     .map((product) => product.price?.amountBdt)
     .filter((amount): amount is number => typeof amount === "number");
   return {
-    productCount: page.products.length,
+    productCount: available.length,
     minPriceBdt: prices.length ? Math.min(...prices) : null,
     maxPriceBdt: prices.length ? Math.max(...prices) : null,
     sizes: page.filters?.sizes ?? [],
-    productNames: page.products.map((product) => product.name),
+    productNames: available.map((product) => product.name),
   };
 }
 
@@ -144,9 +145,17 @@ export default async function StorefrontCategoryPage({
   ]);
   // FAQ/trust copy reads brand facts (name, phone, address, hours) from settings.
   const faqs = categoryFaqs(name, summary, settings);
-  const linkedProducts = showCategoryCopy
-    ? ((await categoryProducts(parsedSlug.data, 6))?.products ?? [])
-    : [];
+  const linkedPage = showCategoryCopy
+    ? await categoryProducts(parsedSlug.data, 48)
+    : null;
+  const availableProducts = (linkedPage?.products ?? []).filter(
+    (product) => product.inStock,
+  );
+  const linkedProducts = availableProducts.slice(0, 6);
+  const linkedLabel =
+    availableProducts.length > linkedProducts.length
+      ? "Featured now: "
+      : "Available now: ";
 
   return (
     <>
@@ -187,7 +196,7 @@ export default async function StorefrontCategoryPage({
             .{" "}
             {linkedProducts.map((product, index) => (
               <span key={product.id}>
-                {index > 0 ? ", " : "Available now: "}
+                {index > 0 ? ", " : linkedLabel}
                 <Link
                   className="text-primary hover:text-primary/80"
                   href={`/shop/products/${product.slug}`}
