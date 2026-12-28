@@ -43,7 +43,7 @@ export const catalogCategory = catalogSchema.table(
     isActive: boolean("is_active").notNull().default(true),
     /**
      * "manual" categories hold assigned products; "combo_products" is a
-     * virtual collection containing every combo product automatically.
+     * virtual collection containing combo products automatically; a manual parent scopes it to that subtree.
      * A product's primary category is always a manual category.
      */
     membershipRule: text("membership_rule")

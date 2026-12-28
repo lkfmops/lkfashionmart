@@ -206,6 +206,7 @@ export function InfiniteProductGrid({
             label: string;
             order: number;
             items: { product: (typeof products)[number]; index: number }[];
+            href: string | null;
           }
         >();
         products.forEach((product, index) => {
@@ -238,7 +239,19 @@ export function InfiniteProductGrid({
                 : product.audience === "women"
                   ? 2
                   : 3;
-          const section = byKey.get(key) ?? { key, label, order, items: [] };
+          const section = byKey.get(key) ?? {
+            key,
+            label,
+            order,
+            items: [],
+            // Direct subcategory route when a real category carries
+            // this section's name (combo subcategories in admin data).
+            href: page.filters?.categories.find(
+              (category) => category.name === label,
+            )
+              ? `/shop/categories/${page.filters.categories.find((category) => category.name === label)!.slug}`
+              : null,
+          };
           section.items.push({ product, index });
           byKey.set(key, section);
         });
@@ -283,7 +296,13 @@ export function InfiniteProductGrid({
                   id={`combo-${section.key.replace(/[^a-z0-9]+/gi, "-")}`}
                   className="text-foreground text-left text-2xl font-bold uppercase tracking-tight sm:text-3xl"
                 >
-                  {section.label}
+                  {section.href ? (
+                    <Link className="hover:underline" href={section.href}>
+                      {section.label}
+                    </Link>
+                  ) : (
+                    section.label
+                  )}
                 </h2>
                 <span className="shrink-0 text-sm font-normal uppercase text-muted-foreground">
                   {section.items.length} products

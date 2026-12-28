@@ -363,7 +363,43 @@ export class CatalogService {
               exists(componentInCategory),
             ),
             ...(membership.membershipRule === "combo_products"
-              ? [eq(catalogProduct.productType, "combo")]
+              ? [
+                  membership.comboScopeCategoryIds
+                    ? and(
+                        eq(catalogProduct.productType, "combo"),
+                        or(
+                          inArray(
+                            catalogProduct.categoryId,
+                            membership.comboScopeCategoryIds,
+                          ),
+                          exists(
+                            this.database.db
+                              .select({ id: catalogComboComponent.id })
+                              .from(catalogComboComponent)
+                              .innerJoin(
+                                componentProduct,
+                                eq(
+                                  componentProduct.id,
+                                  catalogComboComponent.productId,
+                                ),
+                              )
+                              .where(
+                                and(
+                                  eq(
+                                    catalogComboComponent.comboProductId,
+                                    catalogProduct.id,
+                                  ),
+                                  inArray(
+                                    componentProduct.categoryId,
+                                    membership.comboScopeCategoryIds,
+                                  ),
+                                ),
+                              ),
+                          ),
+                        ),
+                      )
+                    : eq(catalogProduct.productType, "combo"),
+                ]
               : []),
           )!,
         );
@@ -869,6 +905,11 @@ export class CatalogService {
   private async resolveCategoryMembership(slug: string): Promise<{
     categoryIds: string[];
     membershipRule: "manual" | "combo_products";
+    // A combo_products subcategory under a manual parent is scoped to
+    // combos whose primary/component category is in that parent subtree
+    // (e.g. Sweatshirt & Jacket Combos under Jacket); the root Combo
+    // collection has no parent and contains every combo.
+    comboScopeCategoryIds: string[] | null;
   } | null> {
     const categories = await this.database.db
       .select({
@@ -897,7 +938,29 @@ export class CatalogService {
         parentId = categoriesById.get(parentId)?.parentId ?? null;
       }
     }
-    return { categoryIds: [...ids], membershipRule: root.membershipRule };
+    let comboScopeCategoryIds: string[] | null = null;
+    if (root.membershipRule === "combo_products" && root.parentId) {
+      const scope = new Set([root.parentId]);
+      for (const category of categories) {
+        let parentId = category.parentId;
+        const visited = new Set<string>();
+        while (parentId && !visited.has(parentId)) {
+          if (parentId === root.parentId) {
+            scope.add(category.id);
+            break;
+          }
+          visited.add(parentId);
+          parentId = categoriesById.get(parentId)?.parentId ?? null;
+        }
+      }
+      scope.delete(root.id);
+      comboScopeCategoryIds = [...scope];
+    }
+    return {
+      categoryIds: [...ids],
+      membershipRule: root.membershipRule,
+      comboScopeCategoryIds,
+    };
   }
 
   async getPublishedProductFilterOptions(
@@ -1009,9 +1072,9 @@ export class CatalogService {
     const categoriesById = new Map(
       categoryOptions.categories.map((category) => [category.id, category]),
     );
-    const virtualCategoryIds = categoryOptions.categories
-      .filter(({ membershipRule }) => membershipRule === "combo_products")
-      .map(({ id }) => id);
+    const virtualCategories = categoryOptions.categories.filter(
+      ({ membershipRule }) => membershipRule === "combo_products",
+    );
     const componentCategoryIdsByCombo = new Map<string, string[]>();
     for (const { comboProductId, categoryId } of componentCategoryRows) {
       if (!categoryId) continue;
@@ -1027,13 +1090,34 @@ export class CatalogService {
       categoryId: string | null;
       productType: "single" | "combo";
     }): Set<string> => {
-      const seeds = [
+      const baseSeeds = [
         ...(product.categoryId ? [product.categoryId] : []),
         ...(product.productType === "combo"
-          ? [
-              ...(componentCategoryIdsByCombo.get(product.id) ?? []),
-              ...virtualCategoryIds,
-            ]
+          ? (componentCategoryIdsByCombo.get(product.id) ?? [])
+          : []),
+      ];
+      // Scoped combo subcategories (parent set) only collect combos
+      // whose primary/component category sits in the parent subtree;
+      // the unparented Combo collection collects every combo.
+      const baseExpanded = new Set<string>();
+      for (const seed of baseSeeds) {
+        let currentId: string | null = seed;
+        const visited = new Set<string>();
+        while (currentId && !visited.has(currentId)) {
+          visited.add(currentId);
+          baseExpanded.add(currentId);
+          currentId = categoriesById.get(currentId)?.parentId ?? null;
+        }
+      }
+      const seeds = [
+        ...baseSeeds,
+        ...(product.productType === "combo"
+          ? virtualCategories
+              .filter(
+                ({ parentId }) =>
+                  parentId === null || baseExpanded.has(parentId),
+              )
+              .map(({ id }) => id)
           : []),
       ];
       const expanded = new Set<string>();
