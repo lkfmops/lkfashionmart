@@ -44,6 +44,7 @@ export default defineConfig({
         API_INTERNAL_URL: `http://${host}:${apiPort}`,
         CLIENT_URL: `http://${host}:${webPort}`,
         NEXT_DIST_DIR: ".next-e2e-integration",
+        PUBLIC_DATA_REVALIDATE_SECONDS: "0",
       },
     },
   ],

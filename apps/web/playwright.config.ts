@@ -22,8 +22,11 @@ export default defineConfig({
   fullyParallel: false,
   // CI runners are slower than a workstation; retry once or twice before failing.
   retries: process.env.CI ? 2 : 0,
-  // The dev server compiles each page on first visit, which is slow on CI runners.
-  expect: { timeout: process.env.CI ? 15_000 : 5_000 },
+  // The dev server compiles each page on first visit. One page can take over
+  // 20s on a workstation, and longer on CI runners (same budget as the
+  // integration suite, which runs against the same dev server).
+  expect: { timeout: process.env.CI ? 45_000 : 5_000 },
+  timeout: process.env.CI ? 120_000 : 30_000,
   workers: 1,
   preserveOutput: "always",
   reporter: "list",
@@ -53,6 +56,9 @@ export default defineConfig({
       env: {
         API_INTERNAL_URL: `http://${host}:${apiPort}`,
         NEXT_DIST_DIR: ".next-e2e",
+        // Fixtures mutate the mock catalog between tests; the 60s public
+        // data cache would serve the previous test's catalog.
+        PUBLIC_DATA_REVALIDATE_SECONDS: "0",
       },
     },
   ],

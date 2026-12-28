@@ -8,7 +8,15 @@
  * wired into the admin save actions (follow-up: `updateTag(...)` after a
  * successful save, mirroring storefront-banner-actions.ts).
  */
-export const PUBLIC_DATA_REVALIDATE_SECONDS = 60;
+const configuredRevalidateSeconds =
+  process.env.PUBLIC_DATA_REVALIDATE_SECONDS?.trim()
+    ? Number(process.env.PUBLIC_DATA_REVALIDATE_SECONDS)
+    : Number.NaN;
+export const PUBLIC_DATA_REVALIDATE_SECONDS =
+  Number.isFinite(configuredRevalidateSeconds) &&
+  configuredRevalidateSeconds >= 0
+    ? configuredRevalidateSeconds
+    : 60;
 
 export const STOREFRONT_SETTINGS_CACHE_TAG = "storefront-settings";
 export const CATALOG_CACHE_TAG = "catalog";
