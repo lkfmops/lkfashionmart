@@ -83,11 +83,17 @@ export class ReviewsManageController {
     return this.reviews.listManagedReviews(query);
   }
 
-  @Get("orders/:orderId/links")
+  @Get("orders/:orderIdOrReference/links")
   @Can(ReviewsPolicy, "manage")
   @Header("Cache-Control", "no-store")
-  reviewLinksForOrder(@Param("orderId") orderId: string) {
-    return this.reviews.reviewLinksForOrder(orderId);
+  reviewLinksForOrder(
+    @Session() session: UserSession,
+    @Param("orderIdOrReference") orderIdOrReference: string,
+  ) {
+    return this.reviews.reviewLinksForOrder(
+      orderIdOrReference,
+      session.user.id,
+    );
   }
 
   @Patch(":id")
@@ -110,9 +116,10 @@ export class ReviewsManageController {
   @HttpCode(204)
   @Header("Cache-Control", "no-store")
   replyToReview(
+    @Session() session: UserSession,
     @Param("id") id: string,
     @Body({ schema: ReviewReplyInputSchema }) input: ReviewReplyInput,
   ) {
-    return this.reviews.replyToReview(id, input);
+    return this.reviews.replyToReview(id, session.user.id, input);
   }
 }

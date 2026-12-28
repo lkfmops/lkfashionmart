@@ -1,4 +1,5 @@
 import type { ProductReviews } from "@lkfashionmart/contracts";
+import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { formatDateTime } from "@/lib/date-time";
 import { ReviewStars } from "./review-stars";
@@ -42,8 +43,15 @@ export function ProductReviewsSection({
           Customer reviews
         </h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          No reviews yet. Verified buyers can review this product after
-          delivery.
+          No verified reviews yet for this product. Reviews here come only from
+          customers after delivery — no paid or copied reviews.{" "}
+          <Link className="underline underline-offset-4" href="/review-policy">
+            Review policy
+          </Link>
+        </p>
+        <p className="mt-1 text-sm text-muted-foreground" lang="bn">
+          এখনো কোনো যাচাই করা রিভিউ নেই। ডেলিভারির পর ক্রেতাদের রিভিউই এখানে
+          প্রকাশ করা হয়।
         </p>
       </section>
     );
@@ -91,6 +99,13 @@ export function ProductReviewsSection({
           })}
         </dl>
       )}
+      {summary.fitSummary && (
+        <p className="mt-3 text-sm text-muted-foreground">
+          Fit from {summary.fitSummary.total} verified buyers:{" "}
+          {summary.fitSummary.trueToSize} true to size,{" "}
+          {summary.fitSummary.small} small, {summary.fitSummary.large} large.
+        </p>
+      )}
       <ul className="mt-6 space-y-6">
         {reviews.reviews.map((review) => (
           <li className="border-b border-border pb-6" key={review.id}>
@@ -99,8 +114,14 @@ export function ProductReviewsSection({
               <span className="text-sm font-medium">{review.authorName}</span>
               <Badge variant="secondary">Verified purchase</Badge>
               <span className="text-xs text-muted-foreground">
-                {review.color} · {review.sizeLabel} ·{" "}
-                {formatDateTime(review.publishedAt)}
+                {review.color} · {review.sizeLabel}
+                {review.fit
+                  ? ` · Fit: ${review.fit === "true_to_size" ? "true to size" : review.fit}`
+                  : ""}
+                {review.childAgeYears !== null
+                  ? ` · Child age ${review.childAgeYears}`
+                  : ""}{" "}
+                · {formatDateTime(review.publishedAt)}
               </span>
             </div>
             <p className="mt-2 text-sm leading-6 whitespace-pre-wrap">

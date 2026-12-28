@@ -107,6 +107,16 @@ export default async function TermsAndConditionsPage() {
         </p>
       </LegalSection>
 
+      <LegalSection title="Product reviews">
+        <p>
+          Only customers whose order was delivered may review the purchased
+          product. Reviews must be your genuine opinion, must not contain
+          personal information or abusive content, and may be moderated under
+          our <Link href="/review-policy">Review Policy</Link>. We do not offer
+          incentives for reviews.
+        </p>
+      </LegalSection>
+
       <LegalSection title="Privacy">
         <p>
           Our <Link href="/privacy-policy">Privacy Policy</Link> and{" "}

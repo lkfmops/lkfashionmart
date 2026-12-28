@@ -23,6 +23,8 @@ export type ReviewsPageSearchParams = {
   limit?: string | string[];
   offset?: string | string[];
   status?: string | string[];
+  rating?: string | string[];
+  productId?: string | string[];
 };
 
 const defaultQuery = ManagedReviewListQuerySchema.parse({});
@@ -33,7 +35,9 @@ export function parseReviewsPageQuery(
   if (
     Array.isArray(searchParams.limit) ||
     Array.isArray(searchParams.offset) ||
-    Array.isArray(searchParams.status)
+    Array.isArray(searchParams.status) ||
+    Array.isArray(searchParams.rating) ||
+    Array.isArray(searchParams.productId)
   ) {
     return defaultQuery;
   }
@@ -41,7 +45,10 @@ export function parseReviewsPageQuery(
   return result.success ? result.data : defaultQuery;
 }
 
-/** Reviews must never break the buy page: any failure renders as no reviews. */
+/**
+ * Reviews must never break the buy page, but a failure must not silently
+ * look like a genuine zero: log it server-side for alerting/monitoring.
+ */
 export const getProductReviews = cache(
   async (slug: string): Promise<ProductReviews | null> => {
     try {
@@ -54,10 +61,24 @@ export const getProductReviews = cache(
           },
         },
       );
-      if (!response.ok) return null;
+      if (!response.ok) {
+        console.error("product_reviews_fetch_failed", {
+          slug,
+          status: response.status,
+        });
+        return null;
+      }
       const result = ProductReviewsSchema.safeParse(await response.json());
-      return result.success ? result.data : null;
-    } catch {
+      if (!result.success) {
+        console.error("product_reviews_parse_failed", { slug });
+        return null;
+      }
+      return result.data;
+    } catch (error) {
+      console.error("product_reviews_fetch_failed", {
+        slug,
+        error: error instanceof Error ? error.message : "unknown",
+      });
       return null;
     }
   },
@@ -92,6 +113,10 @@ export async function getManagedReviews(
       limit: String(query.limit),
       offset: String(query.offset),
       status: query.status,
+      ...(query.rating !== undefined ? { rating: String(query.rating) } : {}),
+      ...(query.productId !== undefined
+        ? { productId: String(query.productId) }
+        : {}),
     });
     const requestHeaders = new Headers();
     if (cookie) requestHeaders.set("cookie", cookie);

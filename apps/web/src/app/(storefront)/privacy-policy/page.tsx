@@ -208,6 +208,18 @@ export default async function PrivacyPolicyPage() {
         <p>To make a request, contact us using the details above.</p>
       </LegalSection>
 
+      <LegalSection title="Product reviews">
+        <p>
+          If you review a delivered purchase, we store your rating, comment,
+          display name and any optional fit or child-age answer, linked to your
+          order so we can verify the purchase. Approved reviews publish the
+          rating, comment, display name, purchased colour and size and optional
+          fit or child-age answer — never your phone number, address or order
+          details. See our <Link href="/review-policy">Review Policy</Link> for
+          correction or removal requests.
+        </p>
+      </LegalSection>
+
       <LegalSection title="Children">
         <p>
           Our website is not directed at children under 18, and we don&apos;t

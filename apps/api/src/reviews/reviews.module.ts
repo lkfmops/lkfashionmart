@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { DatabaseModule } from "../platform/database/database.module.js";
+import { AuditModule } from "../platform/audit/audit.module.js";
 import { PlatformAuthorizationModule } from "../platform/authorization/authorization.module.js";
 import {
   ReviewsManageController,
@@ -9,7 +10,7 @@ import { ReviewsPolicy } from "./reviews.policy.js";
 import { ReviewsService } from "./reviews.service.js";
 
 @Module({
-  imports: [DatabaseModule, PlatformAuthorizationModule],
+  imports: [DatabaseModule, AuditModule, PlatformAuthorizationModule],
   controllers: [ReviewsPublicController, ReviewsManageController],
   providers: [ReviewsService, ReviewsPolicy],
 })
