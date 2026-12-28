@@ -87,7 +87,8 @@ test("Orders uses shared pagination, order previews, and stable URL history", as
   await expect(table.getByText("Not payable", { exact: true })).toHaveCount(0);
   await expect(table.getByText("ORD-026-00001", { exact: true })).toBeVisible();
   const firstOrderRow = table.getByRole("row", { name: /ORD-026-00001/ });
-  await expect(firstOrderRow.getByRole("cell").nth(6)).toHaveText("18");
+  // Completed-orders count; locate by value, not cell index (columns move).
+  await expect(firstOrderRow.getByText("18", { exact: true })).toBeVisible();
   await expect(
     table.getByRole("button", { name: "ORD-026-00001", exact: true }),
   ).toHaveAttribute("aria-haspopup", "dialog");

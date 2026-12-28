@@ -934,6 +934,7 @@ const server = createServer(async (request, response) => {
               variants: [
                 {
                   isActive: true,
+                  sku: `GRID-TEE-${index + 1}-M`,
                   color: "Blue",
                   sizeLabel: "M",
                   price: { amountBdt: 500 },
@@ -2781,17 +2782,19 @@ function summary(product) {
   delete fields.variants;
   delete fields.editRevision;
   delete fields.descriptionDocument;
+  // CatalogProductSchema is strict: images/combo/sizeGuide/inStock belong
+  // to the published/detail shapes, not the managed summary. Callers that
+  // need them add them back explicitly.
+  delete fields.images;
+  delete fields.combo;
+  delete fields.sizeGuide;
+  delete fields.inStock;
   const price =
     product.productType === "combo" && product.combo
       ? product.combo.price.amountBdt
       : startingPrice(product);
   return {
     ...fields,
-    // List images omit variantId; only the detail schema carries it.
-    images: (product.images ?? []).map((image) => {
-      const { variantId: _variantId, ...listImage } = image;
-      return listImage;
-    }),
     price: price === null ? null : { amountBdt: price },
   };
 }
@@ -3005,11 +3008,13 @@ function sendPublishedProductPage(response, source, url) {
           : { amountBdt: matchedCompareAtPrice };
       // As the API: a list item carries a combo summary, not the combo.
       const listFields = summary(product);
-      delete listFields.combo;
-      delete listFields.sizeGuide;
       return {
         ...listFields,
-        images: listFields.images,
+        // List images omit variantId; only the detail schema carries it.
+        images: (product.images ?? []).map((image) => {
+          const { variantId: _variantId, ...listImage } = image;
+          return listImage;
+        }),
         inStock: combo
           ? product.inStock
           : purchasableVariants.some(({ inStock }) => inStock !== false),

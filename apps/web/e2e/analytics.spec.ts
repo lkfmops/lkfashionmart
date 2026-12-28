@@ -453,37 +453,52 @@ test("recovering the same completed checkout reports Purchase once", async ({
 
 test("shop grid pushes view_item_list, select_item and search", async ({
   page,
+  request,
+  baseURL,
 }) => {
-  const eventsNamed = await recordDataLayer(page);
-  await page.goto("/shop");
-  await expect
-    .poll(() => eventsNamed("view_item_list").length)
-    .toBeGreaterThan(0);
-  const listEvent = eventsNamed("view_item_list")[0] as {
-    item_list_id?: string;
-    ecommerce?: { currency?: string; items?: unknown[] };
-  };
-  expect(listEvent.item_list_id).toBe("/shop");
-  expect(listEvent.ecommerce?.currency).toBe("BDT");
-  expect(listEvent.ecommerce?.items?.length).toBeGreaterThan(0);
-  const listItems = listEvent.ecommerce?.items as Array<{
-    item_id?: string;
-  }>;
-  expect(listItems.some(({ item_id }) => Boolean(item_id))).toBe(true);
+  // Seed a published grid; the mock catalog starts empty and earlier specs
+  // must not be this test's fixture.
+  const mockUrl = new URL(baseURL!);
+  mockUrl.port = String(Number(mockUrl.port) + 1);
+  mockUrl.pathname = "/__e2e/product-grid";
+  mockUrl.search = "?images=1";
+  expect((await request.put(mockUrl.toString())).ok()).toBe(true);
+  try {
+    const eventsNamed = await recordDataLayer(page);
+    await page.goto("/shop");
+    await expect
+      .poll(() => eventsNamed("view_item_list").length)
+      .toBeGreaterThan(0);
+    const listEvent = eventsNamed("view_item_list")[0] as {
+      item_list_id?: string;
+      ecommerce?: { currency?: string; items?: unknown[] };
+    };
+    expect(listEvent.item_list_id).toBe("/shop");
+    expect(listEvent.ecommerce?.currency).toBe("BDT");
+    expect(listEvent.ecommerce?.items?.length).toBeGreaterThan(0);
+    const listItems = listEvent.ecommerce?.items as Array<{
+      item_id?: string;
+    }>;
+    expect(listItems.some(({ item_id }) => Boolean(item_id))).toBe(true);
 
-  await page.locator("main a[href^='/shop/products/']").first().click();
-  await expect.poll(() => eventsNamed("select_item").length).toBe(1);
-  expect(eventsNamed("select_item")[0]).toMatchObject({
-    event: "select_item",
-    item_list_id: "/shop",
-  });
+    await page.locator("main a[href^='/shop/products/']").first().click();
+    await expect.poll(() => eventsNamed("select_item").length).toBe(1);
+    expect(eventsNamed("select_item")[0]).toMatchObject({
+      event: "select_item",
+      item_list_id: "/shop",
+    });
 
-  await page.goto("/shop");
-  await page.getByLabel("Search products").fill("shirt");
-  await page.getByLabel("Search products").press("Enter");
-  await expect.poll(() => eventsNamed("search").length).toBe(1);
-  expect(eventsNamed("search")[0]).toMatchObject({
-    event: "search",
-    search_term: "shirt",
-  });
+    await page.goto("/shop");
+    await page.getByRole("button", { name: "Open search" }).click();
+    await page.getByLabel("Search products").fill("shirt");
+    await page.getByLabel("Search products").press("Enter");
+    await expect.poll(() => eventsNamed("search").length).toBe(1);
+    expect(eventsNamed("search")[0]).toMatchObject({
+      event: "search",
+      search_term: "shirt",
+    });
+  } finally {
+    mockUrl.search = "";
+    await request.delete(mockUrl.toString()).catch(() => undefined);
+  }
 });
