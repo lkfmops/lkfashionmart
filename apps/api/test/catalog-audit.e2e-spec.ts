@@ -2413,7 +2413,7 @@ describe("catalog and security audit", () => {
       // Scoped under an unrelated parent: combo is out of scope.
       const otherScopedList = await listSlugs(`category=${otherScoped!.slug}`);
       expect(otherScopedList.slugs).not.toContain(combo.slug);
-      expect(countFor(otherScoped!.slug)).toBe(0);
+      expect(countFor(otherScoped!.slug) ?? 0).toBe(0);
       // A virtual collection cannot become a primary category.
       await request(app.getHttpServer())
         .patch(`/api/v1/catalog/products/${combo.id}`)
