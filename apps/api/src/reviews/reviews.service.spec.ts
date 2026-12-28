@@ -96,3 +96,52 @@ describe("review eligibility subjects", () => {
     ).toHaveLength(1);
   });
 });
+
+import { reviewRequestState } from "./reviews.service.js";
+
+describe("review request queue state", () => {
+  const now = new Date("2026-12-28T12:00:00Z");
+  const base = {
+    dueAt: new Date("2026-12-28T00:00:00Z"),
+    firstSentAt: null,
+    reminderSentAt: null,
+    optedOutAt: null,
+    completedAt: null,
+  };
+  const settings = { enabled: true, reminderDays: 7 };
+
+  it("is due only after the due date", () => {
+    expect(reviewRequestState(base, settings, false, now)).toBe("due");
+    expect(
+      reviewRequestState(
+        { ...base, dueAt: new Date("2026-12-29T00:00:00Z") },
+        settings,
+        false,
+        now,
+      ),
+    ).toBeNull();
+  });
+
+  it("reminds once after the reminder delay", () => {
+    const sent = {
+      ...base,
+      firstSentAt: new Date("2026-12-20T00:00:00Z"),
+    };
+    expect(reviewRequestState(sent, settings, false, now)).toBe("reminder_due");
+    expect(
+      reviewRequestState(
+        { ...sent, reminderSentAt: now },
+        settings,
+        false,
+        now,
+      ),
+    ).toBe("sent");
+  });
+
+  it("suppresses opt-outs and completes reviewed orders", () => {
+    expect(
+      reviewRequestState({ ...base, optedOutAt: now }, settings, false, now),
+    ).toBe("suppressed");
+    expect(reviewRequestState(base, settings, true, now)).toBe("completed");
+  });
+});

@@ -122,3 +122,66 @@ export const productReview = reviewsSchema.table(
     ),
   ],
 );
+
+export const reviewRequest = reviewsSchema.table(
+  "review_request",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => customerOrder.id, { onDelete: "restrict" }),
+    dueAt: timestamp("due_at", { withTimezone: true }).notNull(),
+    firstSentAt: timestamp("first_sent_at", { withTimezone: true }),
+    reminderSentAt: timestamp("reminder_sent_at", { withTimezone: true }),
+    channel: text("channel").$type<
+      "whatsapp" | "messenger" | "sms" | "other"
+    >(),
+    sentBy: text("sent_by").references(() => user.id, {
+      onDelete: "restrict",
+    }),
+    optedOutAt: timestamp("opted_out_at", { withTimezone: true }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("review_request_order_uidx").on(table.orderId),
+    index("review_request_due_idx").on(table.dueAt),
+    check(
+      "review_request_channel_check",
+      sql`${table.channel} is null or ${table.channel} in ('whatsapp', 'messenger', 'sms', 'other')`,
+    ),
+    check(
+      "review_request_reminder_check",
+      sql`${table.reminderSentAt} is null or ${table.firstSentAt} is not null`,
+    ),
+  ],
+);
+
+export const reviewSetting = reviewsSchema.table(
+  "review_setting",
+  {
+    id: text("id").primaryKey(),
+    enabled: integer("enabled").notNull().default(1),
+    dueDays: integer("due_days").notNull().default(4),
+    reminderDays: integer("reminder_days").notNull().default(7),
+    version: integer("version").notNull().default(1),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedBy: text("updated_by").references(() => user.id, {
+      onDelete: "restrict",
+    }),
+  },
+  (table) => [
+    check("review_setting_singleton_check", sql`${table.id} = 'default'`),
+    check(
+      "review_setting_values_check",
+      sql`${table.enabled} in (0, 1) and ${table.dueDays} between 0 and 30 and ${table.reminderDays} between 1 and 30 and ${table.version} >= 1`,
+    ),
+  ],
+);

@@ -266,7 +266,7 @@ const pageViewQueryParameters = new Set([
  * GA4, Meta or Clarity through page_location or page_referrer.
  */
 export function redactSensitivePath(value: string): string {
-  return value.replace(/\/reviews\/[^/?#]+/g, "/reviews/[token]");
+  return value.replace(/\/reviews\/(?:order\/)?[^/?#]+/g, "/reviews/[token]");
 }
 
 export function sendPageView(pathname: string, pageReferrer?: string) {
@@ -290,6 +290,17 @@ export function sendPageView(pathname: string, pageReferrer?: string) {
     ),
     page_title: document.title,
     page_referrer: redactSensitivePath(pageReferrer ?? document.referrer),
+  });
+  return true;
+}
+
+export function sendReviewEvent(event: "review_view" | "review_submit") {
+  if (typeof window === "undefined") return false;
+  clearStaleEventFields();
+  sendGTMEvent({
+    event,
+    event_id: window.crypto.randomUUID(),
+    page_location: redactSensitivePath(window.location.href),
   });
   return true;
 }

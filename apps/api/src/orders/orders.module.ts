@@ -41,6 +41,6 @@ import { ORDERS_PATHAO_PORT } from "./orders-pathao.port.js";
     CheckoutDraftCleanupWorker,
     { provide: ORDERS_PATHAO_PORT, useExisting: OrdersService },
   ],
-  exports: [ORDERS_PATHAO_PORT],
+  exports: [ORDERS_PATHAO_PORT, OrdersService],
 })
 export class OrdersModule {}

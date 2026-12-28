@@ -37,6 +37,8 @@ const runtimeTableGrants = [
   ["catalog", "product_review", ["SELECT", "INSERT", "UPDATE"]],
   // Slug renames record/resolve redirects: upsert plus stale-row delete.
   ["catalog", "slug_redirect", ["SELECT", "INSERT", "UPDATE", "DELETE"]],
+  ["catalog", "review_request", ["SELECT", "INSERT", "UPDATE"]],
+  ["catalog", "review_setting", ["SELECT", "INSERT", "UPDATE"]],
   ["inventory", "stock_balance", ["SELECT", "INSERT", "UPDATE"]],
   ["inventory", "stock_movement", ["SELECT", "INSERT"]],
   ["inventory", "stock_reservation", ["SELECT", "INSERT", "UPDATE"]],

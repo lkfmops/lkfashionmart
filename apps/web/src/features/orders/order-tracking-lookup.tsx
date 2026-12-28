@@ -20,10 +20,12 @@ import {
   PathaoClientError,
 } from "./pathao-client";
 import { formatDateTime } from "@/lib/date-time";
+import { fetchTrackingReviewPath } from "@/features/reviews/reviews-client";
 
 type TrackingResult = {
   reference: string;
   tracking: PathaoCustomerTrackingLookup;
+  reviewPath: string | null;
 };
 
 export function OrderTrackingLookup() {
@@ -47,7 +49,12 @@ export function OrderTrackingLookup() {
         reference,
         phone,
       });
-      setResult({ reference: reference.trim().toUpperCase(), tracking });
+      const reviewPath = await fetchTrackingReviewPath(reference, phone);
+      setResult({
+        reference: reference.trim().toUpperCase(),
+        tracking,
+        reviewPath,
+      });
     } catch (reason) {
       setError(
         reason instanceof PathaoClientError && reason.status === 404
@@ -221,6 +228,20 @@ export function OrderTrackingLookup() {
                   Shipment tracking will appear here once a Pathao consignment
                   has been booked for this order.
                 </p>
+              </CardContent>
+            )}
+            {result.reviewPath && (
+              <CardContent className="border-t border-border">
+                <p className="text-sm leading-6" lang="bn">
+                  অর্ডারটি পেয়েছেন তো? ৩০ সেকেন্ডে রিভিউ দিন।
+                </p>
+                <Button
+                  className="mt-3"
+                  nativeButton={false}
+                  render={<a href={result.reviewPath} />}
+                >
+                  রিভিউ দিন · Review your purchase
+                </Button>
               </CardContent>
             )}
           </Card>

@@ -4660,6 +4660,7 @@ export class OrdersService implements OrdersPathaoPort {
             .set({
               fulfillmentStatus: input.outcome,
               fulfillmentOutcomeReason: input.reason,
+              fulfillmentOutcomeAt: sql`clock_timestamp()`,
               updatedAt: sql`clock_timestamp()`,
             })
             .where(

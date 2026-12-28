@@ -25,11 +25,21 @@ import {
   ManagedReviewListQuerySchema,
   ReviewModerationInputSchema,
   ReviewReplyInputSchema,
+  ReviewOrderSubmitInputSchema,
+  ReviewRequestMarkSentInputSchema,
+  ReviewRequestQueueQuerySchema,
+  ReviewSettingsInputSchema,
   ReviewSubmitInputSchema,
+  ReviewTrackingLookupInputSchema,
   type ManagedReviewListQuery,
   type ReviewModerationInput,
   type ReviewReplyInput,
+  type ReviewOrderSubmitInput,
+  type ReviewRequestMarkSentInput,
+  type ReviewRequestQueueQuery,
+  type ReviewSettingsInput,
   type ReviewSubmitInput,
+  type ReviewTrackingLookupInput,
 } from "@lkfashionmart/contracts";
 import { CookieMutationGuard } from "../platform/authorization/cookie-mutation.guard.js";
 import { ReviewsPolicy } from "./reviews.policy.js";
@@ -65,6 +75,39 @@ export class ReviewsPublicController {
   ) {
     return this.reviews.submitReview(token, input);
   }
+
+  @Get("order-token/:token")
+  @AllowAnonymous()
+  @Throttle({ default: { limit: 30, ttl: minutes(1) } })
+  @Header("Cache-Control", "no-store")
+  getOrderTokenContext(@Param("token") token: string) {
+    return this.reviews.getOrderTokenContext(token);
+  }
+
+  @Post("order-token/:token")
+  @AllowAnonymous()
+  @Throttle({ default: { limit: 10, ttl: minutes(1) } })
+  @HttpCode(201)
+  @Header("Cache-Control", "no-store")
+  submitOrderReview(
+    @Param("token") token: string,
+    @Body({ schema: ReviewOrderSubmitInputSchema })
+    input: ReviewOrderSubmitInput,
+  ) {
+    return this.reviews.submitOrderReview(token, input);
+  }
+
+  @Post("tracking/lookup")
+  @AllowAnonymous()
+  @Throttle({ default: { limit: 10, ttl: minutes(1) } })
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  trackingReviewLink(
+    @Body({ schema: ReviewTrackingLookupInputSchema })
+    input: ReviewTrackingLookupInput,
+  ) {
+    return this.reviews.trackingReviewLink(input.reference, input.phone);
+  }
 }
 
 @Controller("reviews/manage")
@@ -94,6 +137,64 @@ export class ReviewsManageController {
       orderIdOrReference,
       session.user.id,
     );
+  }
+
+  @Get("requests")
+  @Can(ReviewsPolicy, "manage")
+  @Header("Cache-Control", "no-store")
+  listReviewQueue(
+    @Query({ schema: ReviewRequestQueueQuerySchema })
+    query: ReviewRequestQueueQuery,
+  ) {
+    return this.reviews.listReviewQueue(query);
+  }
+
+  @Post("requests/:orderId/mark-sent")
+  @Can(ReviewsPolicy, "manage")
+  @UseGuards(CookieMutationGuard)
+  @HttpCode(204)
+  @Header("Cache-Control", "no-store")
+  markReviewRequestSent(
+    @Session() session: UserSession,
+    @Param("orderId") orderId: string,
+    @Body({ schema: ReviewRequestMarkSentInputSchema })
+    input: ReviewRequestMarkSentInput,
+  ) {
+    return this.reviews.markReviewRequestSent(
+      orderId,
+      session.user.id,
+      input.channel,
+    );
+  }
+
+  @Post("requests/:orderId/opt-out")
+  @Can(ReviewsPolicy, "manage")
+  @UseGuards(CookieMutationGuard)
+  @HttpCode(204)
+  @Header("Cache-Control", "no-store")
+  optOutReviewRequest(
+    @Session() session: UserSession,
+    @Param("orderId") orderId: string,
+  ) {
+    return this.reviews.optOutReviewRequest(orderId, session.user.id);
+  }
+
+  @Get("settings")
+  @Can(ReviewsPolicy, "manage")
+  @Header("Cache-Control", "no-store")
+  getSettings() {
+    return this.reviews.getSettings();
+  }
+
+  @Put("settings")
+  @Can(ReviewsPolicy, "manage")
+  @UseGuards(CookieMutationGuard)
+  @Header("Cache-Control", "no-store")
+  updateSettings(
+    @Session() session: UserSession,
+    @Body({ schema: ReviewSettingsInputSchema }) input: ReviewSettingsInput,
+  ) {
+    return this.reviews.updateSettings(session.user.id, input);
   }
 
   @Patch(":id")

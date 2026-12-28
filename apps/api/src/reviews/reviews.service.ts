@@ -14,8 +14,17 @@ import type {
   ReviewSubmitInput,
   ReviewSubmitResult,
   ReviewTokenContext,
+  ReviewOrderContext,
+  ReviewOrderSubmitInput,
+  ReviewRequestItem,
+  ReviewRequestQueue,
+  ReviewRequestQueueQuery,
+  ReviewRequestState,
+  ReviewSettings,
+  ReviewSettingsInput,
+  ReviewTrackingLookup,
 } from "@lkfashionmart/contracts";
-import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { DatabaseService } from "../platform/database/database.service.js";
 import { AuditService } from "../platform/audit/audit.service.js";
 import {
@@ -27,8 +36,19 @@ import {
   customerOrderLine,
   orderComboGroup,
 } from "../orders/orders-schema.js";
-import { productReview } from "./reviews-schema.js";
-import { createReviewToken, parseReviewToken } from "./review-token.js";
+import {
+  productReview,
+  reviewRequest,
+  reviewSetting,
+} from "./reviews-schema.js";
+import {
+  createOrderReviewToken,
+  createReviewToken,
+  parseOrderReviewToken,
+  parseReviewToken,
+} from "./review-token.js";
+import { decryptOrderAddressSnapshot } from "../orders/order-address-crypto.js";
+import { OrdersService } from "../orders/orders.service.js";
 
 const PUBLIC_REVIEW_LIMIT = 10;
 const UUID_PATTERN =
@@ -119,6 +139,7 @@ export class ReviewsService {
   constructor(
     private readonly database: DatabaseService,
     private readonly audit: AuditService,
+    private readonly orders: OrdersService,
   ) {}
 
   async getProductReviews(slug: string): Promise<ProductReviews> {
@@ -272,6 +293,7 @@ export class ReviewsService {
             rating: input.rating,
           },
         });
+        await this.completeRequestIfDone(tx, subject.orderId);
       });
     } catch (error) {
       if (isUniqueViolation(error)) {
@@ -532,6 +554,380 @@ export class ReviewsService {
     );
   }
 
+  async getSettings(): Promise<ReviewSettings> {
+    const [row] = await this.database.db
+      .select()
+      .from(reviewSetting)
+      .where(eq(reviewSetting.id, "default"))
+      .limit(1);
+    if (!row) {
+      return { enabled: true, dueDays: 4, reminderDays: 7, version: 1 };
+    }
+    return {
+      enabled: row.enabled === 1,
+      dueDays: row.dueDays,
+      reminderDays: row.reminderDays,
+      version: row.version,
+    };
+  }
+
+  async updateSettings(
+    actorId: string,
+    input: ReviewSettingsInput,
+  ): Promise<ReviewSettings> {
+    return this.database.db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(reviewSetting)
+        .where(eq(reviewSetting.id, "default"))
+        .for("update")
+        .limit(1);
+      const currentVersion = existing?.version ?? 1;
+      if (input.expectedVersion !== currentVersion) {
+        throw new ConflictException("Review settings changed. Reload first.");
+      }
+      const values = {
+        id: "default",
+        enabled: input.enabled ? 1 : 0,
+        dueDays: input.dueDays,
+        reminderDays: input.reminderDays,
+        version: currentVersion + 1,
+        updatedAt: new Date(),
+        updatedBy: actorId,
+      };
+      if (existing) {
+        await tx
+          .update(reviewSetting)
+          .set(values)
+          .where(eq(reviewSetting.id, "default"));
+      } else {
+        await tx.insert(reviewSetting).values(values);
+      }
+      await this.audit.append(tx, {
+        actorType: "user",
+        actorId,
+        eventType: "reviews.settings_updated",
+        subjectType: "review_setting",
+        subjectId: "default",
+        metadata: {
+          enabled: input.enabled,
+          dueDays: input.dueDays,
+          reminderDays: input.reminderDays,
+        },
+      });
+      return {
+        enabled: input.enabled,
+        dueDays: input.dueDays,
+        reminderDays: input.reminderDays,
+        version: values.version,
+      };
+    });
+  }
+
+  /**
+   * Every eligible delivered order enters the queue automatically.
+   * Staff never choose who is asked; they only send from the queue.
+   */
+  async syncReviewRequests(now = new Date()): Promise<void> {
+    const settings = await this.getSettings();
+    if (!settings.enabled) return;
+    const orders = await this.database.db
+      .select({
+        id: customerOrder.id,
+        fulfillmentOutcomeAt: customerOrder.fulfillmentOutcomeAt,
+        updatedAt: customerOrder.updatedAt,
+      })
+      .from(customerOrder)
+      .where(
+        inArray(customerOrder.fulfillmentStatus, [
+          "delivered",
+          "partially_delivered",
+        ]),
+      );
+    for (const order of orders) {
+      const subjects = await this.eligibleSubjectsForOrder(order.id);
+      if (subjects.length === 0) continue;
+      const reviewed = await this.reviewedSubjectKeys(subjects);
+      const allReviewed = subjects.every((subject) =>
+        reviewed.has(subjectKey(subject)),
+      );
+      const deliveredAt = order.fulfillmentOutcomeAt ?? order.updatedAt;
+      const dueAt = new Date(
+        deliveredAt.getTime() + settings.dueDays * 24 * 60 * 60 * 1000,
+      );
+      await this.database.db
+        .insert(reviewRequest)
+        .values({
+          orderId: order.id,
+          dueAt,
+          completedAt: allReviewed ? now : null,
+        })
+        .onConflictDoNothing({ target: reviewRequest.orderId });
+      if (allReviewed) {
+        await this.database.db
+          .update(reviewRequest)
+          .set({ completedAt: now, updatedAt: now })
+          .where(
+            and(
+              eq(reviewRequest.orderId, order.id),
+              isNull(reviewRequest.completedAt),
+            ),
+          );
+      }
+    }
+  }
+
+  async listReviewQueue(
+    query: ReviewRequestQueueQuery,
+    now = new Date(),
+  ): Promise<ReviewRequestQueue> {
+    await this.syncReviewRequests(now);
+    const settings = await this.getSettings();
+    const rows = await this.database.db
+      .select({
+        request: reviewRequest,
+        reference: customerOrder.reference,
+        addressSnapshot: customerOrder.addressSnapshot,
+      })
+      .from(reviewRequest)
+      .innerJoin(customerOrder, eq(customerOrder.id, reviewRequest.orderId))
+      .orderBy(asc(reviewRequest.dueAt), asc(reviewRequest.id));
+    const items: ReviewRequestItem[] = [];
+    const counts = {
+      due: 0,
+      reminder_due: 0,
+      sent: 0,
+      completed: 0,
+      suppressed: 0,
+    };
+    for (const row of rows) {
+      const subjects = await this.eligibleSubjectsForOrder(row.request.orderId);
+      const reviewed = await this.reviewedSubjectKeys(subjects);
+      const reviewedCount = subjects.filter((subject) =>
+        reviewed.has(subjectKey(subject)),
+      ).length;
+      const state = reviewRequestState(
+        row.request,
+        settings,
+        subjects.length > 0 && reviewedCount >= subjects.length,
+        now,
+      );
+      if (!state) continue;
+      counts[state] += 1;
+      if (state !== query.state) continue;
+      let customerName = "Customer";
+      let phone: string | null = null;
+      try {
+        const address = decryptOrderAddressSnapshot(
+          row.request.orderId,
+          row.addressSnapshot,
+        );
+        customerName = address.recipientName;
+        phone = address.phone;
+      } catch {
+        phone = null;
+      }
+      const reviewPath = `/reviews/order/${createOrderReviewToken(row.request.orderId)}`;
+      items.push({
+        orderId: row.request.orderId,
+        orderReference: row.reference,
+        customerName,
+        maskedPhone: phone ? maskPhone(phone) : "Unavailable",
+        whatsappUrl: phone
+          ? whatsappReviewUrl(phone, row.reference, reviewPath)
+          : null,
+        reviewPath,
+        state,
+        dueAt: row.request.dueAt.toISOString(),
+        firstSentAt: row.request.firstSentAt?.toISOString() ?? null,
+        reminderSentAt: row.request.reminderSentAt?.toISOString() ?? null,
+        subjectCount: subjects.length,
+        reviewedCount,
+      });
+    }
+    return { items, counts };
+  }
+
+  async markReviewRequestSent(
+    orderId: string,
+    actorId: string,
+    channel: "whatsapp" | "messenger" | "sms" | "other",
+  ): Promise<void> {
+    if (!UUID_PATTERN.test(orderId)) {
+      throw new BadRequestException("Order id is invalid.");
+    }
+    await this.syncReviewRequests();
+    const now = new Date();
+    await this.database.db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(reviewRequest)
+        .where(eq(reviewRequest.orderId, orderId))
+        .for("update")
+        .limit(1);
+      if (!existing) throw new NotFoundException("Review request not found.");
+      if (existing.optedOutAt || existing.completedAt) {
+        throw new ConflictException("This review request is already closed.");
+      }
+      const isReminder = Boolean(existing.firstSentAt);
+      if (isReminder && existing.reminderSentAt) {
+        throw new ConflictException("Reminder was already sent.");
+      }
+      await tx
+        .update(reviewRequest)
+        .set({
+          firstSentAt: existing.firstSentAt ?? now,
+          reminderSentAt: isReminder ? now : existing.reminderSentAt,
+          channel,
+          sentBy: actorId,
+          updatedAt: now,
+        })
+        .where(eq(reviewRequest.orderId, orderId));
+      await this.audit.append(tx, {
+        actorType: "user",
+        actorId,
+        eventType: isReminder
+          ? "reviews.review_reminder_send_initiated"
+          : "reviews.review_request_send_initiated",
+        subjectType: "order",
+        subjectId: orderId,
+        metadata: { channel },
+      });
+    });
+  }
+
+  async optOutReviewRequest(orderId: string, actorId: string): Promise<void> {
+    if (!UUID_PATTERN.test(orderId)) {
+      throw new BadRequestException("Order id is invalid.");
+    }
+    await this.syncReviewRequests();
+    const now = new Date();
+    await this.database.db.transaction(async (tx) => {
+      const updated = await tx
+        .update(reviewRequest)
+        .set({ optedOutAt: now, updatedAt: now })
+        .where(eq(reviewRequest.orderId, orderId))
+        .returning({ id: reviewRequest.id });
+      if (updated.length === 0) {
+        throw new NotFoundException("Review request not found.");
+      }
+      await this.audit.append(tx, {
+        actorType: "user",
+        actorId,
+        eventType: "reviews.review_request_opted_out",
+        subjectType: "order",
+        subjectId: orderId,
+        metadata: {},
+      });
+    });
+  }
+
+  async getOrderTokenContext(token: string): Promise<ReviewOrderContext> {
+    const orderId = parseOrderReviewToken(token);
+    if (!orderId) {
+      throw new NotFoundException("This review link is invalid or expired.");
+    }
+    const [order] = await this.database.db
+      .select({ reference: customerOrder.reference })
+      .from(customerOrder)
+      .where(eq(customerOrder.id, orderId))
+      .limit(1);
+    if (!order) {
+      throw new NotFoundException("This review link is invalid or expired.");
+    }
+    const subjects = await this.eligibleSubjectsForOrder(orderId);
+    const reviewed = await this.reviewedSubjectKeys(subjects);
+    return {
+      orderReference: order.reference,
+      subjects: subjects.map((subject) => ({
+        orderLineId: subject.orderLineId,
+        comboGroupId: subject.comboGroupId,
+        productName: subject.productName,
+        productSlug: subject.productSlug,
+        color: subject.color,
+        sizeLabel: subject.sizeLabel,
+        audience: subject.audience,
+        alreadyReviewed: reviewed.has(subjectKey(subject)),
+      })),
+    };
+  }
+
+  async submitOrderReview(
+    token: string,
+    input: ReviewOrderSubmitInput,
+  ): Promise<ReviewSubmitResult> {
+    const orderId = parseOrderReviewToken(token);
+    if (!orderId) {
+      throw new NotFoundException("This review link is invalid or expired.");
+    }
+    const subjects = await this.eligibleSubjectsForOrder(orderId);
+    const subject = subjects.find(
+      (candidate) => candidate.orderLineId === input.orderLineId,
+    );
+    if (!subject) {
+      throw new NotFoundException(
+        "This purchase is not eligible for a review yet.",
+      );
+    }
+    return this.submitReview(createReviewToken(subject.orderLineId), input);
+  }
+
+  async trackingReviewLink(
+    reference: string,
+    phone: string,
+  ): Promise<ReviewTrackingLookup> {
+    const orderId = await this.orders.getOrderIdForCustomerTracking(
+      reference,
+      phone,
+    );
+    await this.syncReviewRequests();
+    const settings = await this.getSettings();
+    if (!settings.enabled) return { reviewPath: null };
+    const [request] = await this.database.db
+      .select()
+      .from(reviewRequest)
+      .where(eq(reviewRequest.orderId, orderId))
+      .limit(1);
+    if (
+      !request ||
+      request.optedOutAt ||
+      request.completedAt ||
+      request.dueAt > new Date()
+    ) {
+      return { reviewPath: null };
+    }
+    const subjects = await this.eligibleSubjectsForOrder(orderId);
+    const reviewed = await this.reviewedSubjectKeys(subjects);
+    if (
+      subjects.length === 0 ||
+      subjects.every((subject) => reviewed.has(subjectKey(subject)))
+    ) {
+      return { reviewPath: null };
+    }
+    return {
+      reviewPath: `/reviews/order/${createOrderReviewToken(orderId)}`,
+    };
+  }
+
+  private async completeRequestIfDone(
+    tx: Parameters<Parameters<typeof this.database.db.transaction>[0]>[0],
+    orderId: string,
+  ): Promise<void> {
+    const subjects = await this.eligibleSubjectsForOrder(orderId);
+    if (subjects.length === 0) return;
+    const reviewed = await this.reviewedSubjectKeys(subjects);
+    // The just-inserted review is visible inside this transaction only
+    // through the reviewed-keys query on the main connection in tests;
+    // completion is also reconciled on every queue sync.
+    if (subjects.every((subject) => reviewed.has(subjectKey(subject)))) {
+      const now = new Date();
+      await tx
+        .update(reviewRequest)
+        .set({ completedAt: now, updatedAt: now })
+        .where(eq(reviewRequest.orderId, orderId));
+    }
+  }
+
   private async existingReview(subject: EligibleSubject) {
     const condition = subject.comboGroupId
       ? eq(productReview.comboGroupId, subject.comboGroupId)
@@ -660,4 +1056,51 @@ function isUniqueViolation(error: unknown): boolean {
     "code" in error &&
     (error as { code?: unknown }).code === "23505"
   );
+}
+
+export function reviewRequestState(
+  request: {
+    dueAt: Date;
+    firstSentAt: Date | null;
+    reminderSentAt: Date | null;
+    optedOutAt: Date | null;
+    completedAt: Date | null;
+  },
+  settings: { enabled: boolean; reminderDays: number },
+  allReviewed: boolean,
+  now: Date,
+): ReviewRequestState | null {
+  if (request.optedOutAt) return "suppressed";
+  if (request.completedAt || allReviewed) return "completed";
+  if (!settings.enabled) return null;
+  if (!request.firstSentAt) {
+    return request.dueAt <= now ? "due" : null;
+  }
+  if (
+    !request.reminderSentAt &&
+    request.firstSentAt.getTime() +
+      settings.reminderDays * 24 * 60 * 60 * 1000 <=
+      now.getTime()
+  ) {
+    return "reminder_due";
+  }
+  return "sent";
+}
+
+function maskPhone(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  return digits.length > 4 ? `•••${digits.slice(-4)}` : "•••";
+}
+
+function whatsappReviewUrl(
+  phone: string,
+  reference: string,
+  reviewPath: string,
+): string {
+  const digits = phone.replace(/\D/g, "");
+  const message =
+    `আসসালামু আলাইকুম, LK Fashion Mart থেকে আপনার অর্ডার ${reference} পেয়েছেন তো? ` +
+    `৩০ সেকেন্ডে রিভিউ দিন — সাইজ ঠিক ছিল কিনা জানালে অন্য ক্রেতাদের উপকার হবে। ` +
+    `রিভিউ লিংক: https://lkfashionmart.com${reviewPath}`;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
 }
