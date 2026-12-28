@@ -75,6 +75,7 @@ import {
   eq,
   gte,
   inArray,
+  isNull,
   like,
   lt,
   or,
@@ -141,6 +142,7 @@ import {
 import type {
   PathaoBookingClaimIdentity,
   PathaoBookingClaimUpdate,
+  PathaoDispatchRecord,
   PathaoOrderReference,
 } from "./orders-pathao.port.js";
 
@@ -3440,6 +3442,108 @@ export class OrdersService implements OrdersPathaoPort {
     return Boolean(released);
   }
 
+  async recordPathaoDispatchWithinTransaction(
+    transaction: AuditTransaction,
+    record: PathaoDispatchRecord,
+  ): Promise<boolean> {
+    const [order] = await transaction
+      .select({
+        id: customerOrder.id,
+        status: customerOrder.status,
+        fulfillmentStatus: customerOrder.fulfillmentStatus,
+        dispatchCommandId: customerOrder.dispatchCommandId,
+        reservationId: customerOrder.reservationId,
+      })
+      .from(customerOrder)
+      .where(eq(customerOrder.id, record.orderId))
+      .for("update")
+      .limit(1);
+    if (
+      !order ||
+      order.dispatchCommandId !== null ||
+      order.status !== "confirmed" ||
+      order.fulfillmentStatus !== "awaiting_dispatch"
+    ) {
+      return false;
+    }
+
+    const input = {
+      deliveryProvider: "pathao" as const,
+      deliveryOperator: "Pathao Courier",
+      handoffReference: record.consignmentId,
+    };
+    const commandId = pathaoDispatchCommandId(record, order.reservationId);
+    const orderLines = await transaction
+      .select({
+        variantId: customerOrderLine.variantId,
+        quantity: customerOrderLine.quantity,
+      })
+      .from(customerOrderLine)
+      .where(eq(customerOrderLine.orderId, order.id))
+      .orderBy(asc(customerOrderLine.variantId));
+    const consumed = await this.inventory.consumeWithinTransaction(
+      transaction,
+      { commandId, reservationId: order.reservationId },
+    );
+    if (
+      consumed.status !== "consumed" ||
+      !sameReservationLines(consumed.lines, orderLines)
+    ) {
+      throw new ConflictException(
+        "The Order reservation does not match its saved item quantities.",
+        { errorCode: "ORDER_RESERVATION_MISMATCH" },
+      );
+    }
+
+    const [dispatched] = await transaction
+      .update(customerOrder)
+      .set({
+        fulfillmentStatus: "dispatched",
+        deliveryProvider: input.deliveryProvider,
+        dispatchCommandId: commandId,
+        dispatchRequestFingerprint: fingerprintDispatch(order.id, input),
+        deliveryOperator: input.deliveryOperator,
+        handoffReference: input.handoffReference,
+        dispatchedBy: null,
+        dispatchedAt: sql`clock_timestamp()`,
+        updatedAt: sql`clock_timestamp()`,
+      })
+      .where(
+        and(
+          eq(customerOrder.id, order.id),
+          eq(customerOrder.status, "confirmed"),
+          eq(customerOrder.fulfillmentStatus, "awaiting_dispatch"),
+          isNull(customerOrder.dispatchCommandId),
+        ),
+      )
+      .returning({ dispatchedAt: customerOrder.dispatchedAt });
+    if (!dispatched?.dispatchedAt) {
+      throw new ConflictException(
+        "The Order changed before Pathao pickup could be recorded.",
+        { errorCode: "ORDER_NOT_DISPATCHABLE" },
+      );
+    }
+
+    await this.audit.append(transaction, {
+      actorType: "service",
+      actorId: "pathao",
+      eventType: "commerce.cod_order_dispatched",
+      subjectType: "order",
+      subjectId: order.id,
+      occurredAt: dispatched.dispatchedAt,
+      reason: "Pathao confirmed the parcel left the shop.",
+      metadata: {
+        commandId,
+        reservationId: order.reservationId,
+        deliveryProvider: input.deliveryProvider,
+        bookingId: record.bookingId,
+        consignmentId: record.consignmentId,
+        source: record.source,
+      },
+    });
+    return true;
+  }
+
   async undoPathaoHandoffWithinTransaction(
     transaction: AuditTransaction,
     orderId: string,
@@ -5351,6 +5455,19 @@ function fingerprintCheckout(
 
 function sha256(value: string): string {
   return createHash("sha256").update(value).digest("hex");
+}
+
+function pathaoDispatchCommandId(
+  record: PathaoDispatchRecord,
+  reservationId: string,
+): string {
+  const digest = createHash("sha256")
+    .update(
+      `lkfashionmart/pathao-dispatch/v1:${record.bookingId}:${record.consignmentId}:${record.orderId}:${reservationId}`,
+    )
+    .digest("hex");
+  const variant = ((Number.parseInt(digest[16]!, 16) & 0x3) | 0x8).toString(16);
+  return `${digest.slice(0, 8)}-${digest.slice(8, 12)}-5${digest.slice(13, 16)}-${variant}${digest.slice(17, 20)}-${digest.slice(20, 32)}`;
 }
 
 function fingerprintDispatch(

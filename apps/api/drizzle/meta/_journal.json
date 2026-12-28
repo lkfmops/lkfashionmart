@@ -715,6 +715,13 @@
       "when": 1798290937435,
       "tag": "0101_footer_trousers_tshirt_categories",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1798370000000,
+      "tag": "0102_pathao_provider_dispatch",
+      "breakpoints": true
     }
   ]
 }

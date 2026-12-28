@@ -131,6 +131,35 @@ export function progressFromStatus(
 }
 
 /**
+ * Provider progress proving the parcel has left the shop. Pickup-side
+ * states (booked, pickup_failed, Pickup_On_Hold) and cancellation do not
+ * dispatch the Order or consume its stock reservation.
+ */
+export function isPathaoDispatchProgress(
+  progress: PathaoTrackingProgress | null,
+  providerOrderStatus: string | null,
+): boolean {
+  if (!progress) return false;
+  if (progress === "on_hold") {
+    return (
+      providerOrderStatus === null ||
+      normalizePathaoStatus(providerOrderStatus).replace(/^order/, "") !==
+        "pickuponhold"
+    );
+  }
+  return [
+    "pickup",
+    "in_transit",
+    "out_for_delivery",
+    "partial_delivery",
+    "delivered",
+    "delivery_failed",
+    "returning",
+    "returned",
+  ].includes(progress);
+}
+
+/**
  * Progress values that can still change at Pathao and therefore belong in
  * background reconciliation. Terminal values (delivered, returned,
  * cancelled) and reconciliation_required are excluded; the latter already

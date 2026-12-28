@@ -253,7 +253,6 @@ describe("Pathao Sync when the delivery update never arrived", () => {
   it("asks staff to check, and leaves recorded outcomes alone", async () => {
     const { id, courier } = await pickedUpParcel();
     expect(await resultOf(shop.syncCourier(id, courier, "paid"))).toBe(409);
-    await shop.handOver(id, "pathao");
     expect(await resultOf(shop.syncCourier(id, courier, "paid"))).toBe(409);
     await shop.recordOutcome(id, "delivered");
     expect(await resultOf(shop.syncCourier(id, courier, "paid"))).toBe("ok");
@@ -263,7 +262,6 @@ describe("Pathao Sync when the delivery update never arrived", () => {
 describe("COD discrepancies", () => {
   it("include a courier amount that differs from the staff amount", async () => {
     const { id, totalBdt, courier } = await pickedUpParcel();
-    await shop.handOver(id, "pathao");
     const before = await shop.overview();
     await shop.deliverWebhook(
       id,
@@ -382,9 +380,7 @@ describe("customer history", () => {
     };
     expect(await history()).toEqual([1, 1]);
     // Not counted twice once staff record the same outcomes.
-    await shop.handOver(ids[0]!, "pathao");
     await shop.recordOutcome(ids[0]!, "returned");
-    await shop.handOver(ids[1]!, "pathao");
     await shop.recordOutcome(ids[1]!, "delivered");
     expect(await history()).toEqual([1, 1]);
   });
@@ -430,7 +426,6 @@ describe("courier progress", () => {
         })
       ).rows.some((row) => row.id === id);
     expect(await listed()).toEqual(true);
-    await shop.handOver(id, "pathao");
     await shop.recordOutcome(id, "delivered");
     expect(await listed()).toBe(true);
   });
@@ -457,7 +452,6 @@ describe("courier progress", () => {
     expect(await change()).toEqual({ awaiting: 0, moving: 1 });
     await shop.syncCourier(id, courier, "on-hold");
     expect(await change()).toEqual({ awaiting: 0, moving: 1 });
-    await shop.handOver(id, "pathao");
     expect(await change()).toEqual({ awaiting: 0, moving: 1 });
   });
 });

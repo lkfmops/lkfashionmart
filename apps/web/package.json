@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test:e2e": "playwright test",
+    "test:e2e": "pnpm --filter @lkfashionmart/contracts run build && playwright test",
     "test:e2e:integration": "pnpm --filter @lkfashionmart/contracts run build && pnpm --filter @lkfashionmart/api run build && playwright test --config=playwright.integration.config.ts",
     "test:e2e:production": "playwright test --config=playwright.production.config.ts",
     "typecheck": "tsc --noEmit",

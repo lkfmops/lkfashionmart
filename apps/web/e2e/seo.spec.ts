@@ -57,7 +57,7 @@ test("shop and category pages carry Bangladesh cash-on-delivery metadata", async
 
   await page.goto("/shop/categories/t-shirts");
   await expect(page).toHaveTitle(
-    "T-shirts | Buy Online in Bangladesh with Cash on Delivery | LK Fashion Mart",
+    /^T-shirts(?: ৳[\d,]+(?:–৳[\d,]+)?)? \| Buy Online in Bangladesh with Cash on Delivery \| LK Fashion Mart$/,
   );
   const description = await page
     .locator('meta[name="description"]')
@@ -90,7 +90,9 @@ test("about and contact pages publish the public phone, address and hours", asyn
     page.getByRole("heading", { name: "Contact Us", level: 1 }),
   ).toBeVisible();
   await expect(page.getByText(/Rupayan Town 2nd Gate/)).toBeVisible();
-  await expect(page.getByText(/Saturday to Thursday/).first()).toBeVisible();
+  await expect(
+    page.getByText(/Saturday.*Thursday.*10:00.*21:00/).first(),
+  ).toBeVisible();
   await expect(page.getByText(/Friday: Closed/).first()).toBeVisible();
   await expect(
     page.getByRole("link", { name: "01894948009" }).first(),

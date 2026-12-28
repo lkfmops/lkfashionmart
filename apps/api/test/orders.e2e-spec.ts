@@ -6899,7 +6899,99 @@ describe("COD Orders and checkout", () => {
       claimStatus: "booked",
     });
     expect((await orderById(fixture.id))?.status).toBe("confirmed");
-    expect((await stockFor(fixture.variantId)).quantityReserved).toBe(1);
+    expect(await orderById(fixture.id)).toMatchObject({
+      fulfillmentStatus: "dispatched",
+      deliveryProvider: "pathao",
+      handoffReference: consignmentId,
+      dispatchedBy: null,
+    });
+    expect(await stockFor(fixture.variantId)).toMatchObject({
+      quantityOnHand: 1,
+      quantityReserved: 0,
+    });
+  });
+
+  it("dispatches and consumes exactly once from Pathao sync and duplicate webhooks", async () => {
+    const fixture = await createGuestOrder(1);
+    await confirmOrder(fixture.id);
+    const order = (await orderById(fixture.id))!;
+    const provider = mockPathaoApi({ orderReference: order.reference });
+    const managementPath = `${API_V1_BASE_PATH}/delivery/pathao/manage/orders/${fixture.id}`;
+    const booking = await request(app.getHttpServer())
+      .post(`${managementPath}/book`)
+      .set("Origin", origin)
+      .set("Cookie", staff.cookie)
+      .set("Idempotency-Key", randomUUID())
+      .send()
+      .expect(201);
+    const consignmentId = booking.body.consignmentId as string;
+
+    provider.state.infoStatus = "picked";
+    await request(app.getHttpServer())
+      .post(`${managementPath}/sync-status`)
+      .set("Origin", origin)
+      .set("Cookie", staff.cookie)
+      .send()
+      .expect(200);
+    await request(app.getHttpServer())
+      .post(`${managementPath}/sync-status`)
+      .set("Origin", origin)
+      .set("Cookie", staff.cookie)
+      .send()
+      .expect(200);
+
+    provider.state.infoStatus = "in-transit";
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await request(app.getHttpServer())
+        .post(`${API_V1_BASE_PATH}/delivery/pathao/webhook`)
+        .set("Content-Type", "application/json")
+        .set("X-PATHAO-Signature", "pathao-test-webhook-secret")
+        .send({
+          event: "order.in-transit",
+          consignment_id: consignmentId,
+          merchant_order_id: order.reference,
+          timestamp: "2026-10-10T01:00:00Z",
+          store_id: 101,
+        })
+        .expect(202);
+      await app.get(PathaoService).processPendingWebhooks();
+    }
+
+    expect(await orderById(fixture.id)).toMatchObject({
+      fulfillmentStatus: "dispatched",
+      deliveryProvider: "pathao",
+      deliveryOperator: "Pathao Courier",
+      handoffReference: consignmentId,
+      dispatchedBy: null,
+    });
+    expect(await stockFor(fixture.variantId)).toMatchObject({
+      quantityOnHand: 0,
+      quantityReserved: 0,
+    });
+    const commands = await database.db
+      .select()
+      .from(inventoryReservationCommand)
+      .where(
+        and(
+          eq(inventoryReservationCommand.reservationId, order.reservationId),
+          eq(inventoryReservationCommand.operation, "consume"),
+        ),
+      );
+    expect(commands).toHaveLength(1);
+    const dispatchEvents = await database.db
+      .select()
+      .from(auditEvent)
+      .where(
+        and(
+          eq(auditEvent.subjectId, fixture.id),
+          eq(auditEvent.eventType, "commerce.cod_order_dispatched"),
+        ),
+      );
+    expect(dispatchEvents).toHaveLength(1);
+    expect(dispatchEvents[0]).toMatchObject({
+      actorType: "service",
+      actorId: "pathao",
+    });
   });
 
   it("shows Pathao pickup failure without calling it an order hold", async () => {
@@ -7267,7 +7359,7 @@ describe("COD Orders and checkout", () => {
       app.get(PathaoService).processPendingWebhooks(),
       app.get(PathaoService).processPendingWebhooks(),
     ]);
-    const [preDispatchEvent] = await database.db
+    const [pickedEvent] = await database.db
       .select()
       .from(pathaoWebhookInbox)
       .where(
@@ -7276,27 +7368,16 @@ describe("COD Orders and checkout", () => {
           eq(pathaoWebhookInbox.eventName, "order.picked"),
         ),
       );
-    expect(preDispatchEvent).toMatchObject({
+    expect(pickedEvent).toMatchObject({
       processingState: "verified",
       providerOrderStatus: "picked",
       lastErrorCode: null,
     });
-    expect((await stockFor(fixture.variantId)).quantityReserved).toBe(1);
-    expect((await stockFor(fixture.variantId)).quantityOnHand).toBe(2);
-
-    const dispatch = await dispatchOrder(
-      fixture.id,
-      staff.cookie,
-      randomUUID(),
-      {
-        deliveryProvider: "pathao",
-        deliveryOperator: "LK Fashion Mart Dispatch Desk",
-      },
-    ).expect(201);
-    expect(dispatch.body).toMatchObject({
+    expect(await orderById(fixture.id)).toMatchObject({
       fulfillmentStatus: "dispatched",
-      collectionStatus: "uncollected",
-      codAmountDueBdt: order.codAmountDueBdt,
+      deliveryProvider: "pathao",
+      handoffReference: "PATHAO-TEST-0001",
+      dispatchedBy: null,
     });
     expect((await stockFor(fixture.variantId)).quantityOnHand).toBe(1);
     expect((await stockFor(fixture.variantId)).quantityReserved).toBe(0);
@@ -7563,11 +7644,6 @@ describe("COD Orders and checkout", () => {
       .set("Idempotency-Key", randomUUID())
       .send()
       .expect(201);
-    await dispatchOrder(fixture.id, staff.cookie, randomUUID(), {
-      deliveryProvider: "pathao",
-      deliveryOperator: "LK Fashion Mart Dispatch Desk",
-    }).expect(201);
-
     const overview = async () =>
       (
         await request(app.getHttpServer())
@@ -7631,7 +7707,7 @@ describe("COD Orders and checkout", () => {
 
     const after = await overview();
     expect(after.operations.delivered).toBe(before.operations.delivered + 1);
-    expect(after.operations.inDelivery).toBe(before.operations.inDelivery - 1);
+    expect(after.operations.inDelivery).toBe(before.operations.inDelivery);
     expect(
       after.summary.pathaoCollectedBdt - before.summary.pathaoCollectedBdt,
     ).toBe(deliveredCollection);
@@ -7875,7 +7951,15 @@ describe("COD Orders and checkout", () => {
     const [issue] = await database.db
       .select()
       .from(pathaoWebhookInbox)
-      .where(eq(pathaoWebhookInbox.consignmentId, consignmentId));
+      .where(
+        and(
+          eq(pathaoWebhookInbox.consignmentId, consignmentId),
+          eq(
+            pathaoWebhookInbox.lastErrorCode,
+            "PATHAO_ORDER_IDENTITY_MISMATCH",
+          ),
+        ),
+      );
     if (!issue) throw new Error("Linked Pathao issue fixture is missing.");
     const resolveUrl = `${API_V1_BASE_PATH}/delivery/pathao/manage/webhooks/${issue.id}/resolve`;
     const recheckCommandId = randomUUID();
@@ -7966,8 +8050,8 @@ describe("COD Orders and checkout", () => {
     ).toHaveLength(2);
     expect((await orderById(fixture.id))?.collectionStatus).toBe("uncollected");
     expect(await stockFor(fixture.variantId)).toMatchObject({
-      quantityOnHand: 2,
-      quantityReserved: 1,
+      quantityOnHand: 1,
+      quantityReserved: 0,
     });
   });
 

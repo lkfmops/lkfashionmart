@@ -75,6 +75,22 @@ let gridProducts = null;
 const productMedia = new Map();
 const publicStorefrontSettings = {
   siteName: "LK Fashion Mart",
+  brandShortName: "LKFM",
+  brandTagline: "Your Style, Our Passion",
+  openingHours: [
+    {
+      dayOfWeek: [
+        "Saturday",
+        "Sunday",
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+      ],
+      opens: "10:00",
+      closes: "21:00",
+    },
+  ],
   brandColor: "#7b2220",
   backgroundColor: "#ffffff",
   seoTitle: null,
@@ -87,27 +103,31 @@ const publicStorefrontSettings = {
   announcementMode: "static",
   announcementStartsAt: null,
   announcementEndsAt: null,
-  supportPhone: "+8801712345678",
-  supportEmail: null,
-  businessAddress: null,
+  supportPhone: "+8801894948009",
+  supportEmail: "lkfashionmart.official@gmail.com",
+  businessAddress:
+    "Zamzam Tower, Rupayan Town 2nd Gate, Bhuighar, Narayanganj 1421, Bangladesh",
   logo: null,
   brandIcon: null,
   favicon: null,
   socialImage: null,
   socialImageAlt: null,
   socialLinks: {
-    instagram: null,
-    facebook: null,
-    tiktok: null,
-    youtube: null,
+    instagram: "https://www.instagram.com/lkfashionmart",
+    facebook: "https://www.facebook.com/lkfashionmart.official",
+    tiktok: "https://www.tiktok.com/@lkfashionmart.official",
+    youtube: "https://www.youtube.com/@lkfashionmart.official",
     x: null,
     linkedin: null,
   },
   headerNavigation: [...DEFAULT_PUBLIC_STOREFRONT_HEADER_LINKS],
-  footerDescription: null,
+  footerDescription:
+    "Everyday clothing for Bangladesh, with cash on delivery nationwide.",
   footerLinks: [],
   footerLinkGroups: { about: [], policies: [] },
   footerCategoryIds: [],
+  homepageCategoriesEnabled: false,
+  homepageCategoryIds: [],
 };
 const clothingCategory = makeCategory("Clothing", "clothing");
 const tshirtCategory = makeCategory(

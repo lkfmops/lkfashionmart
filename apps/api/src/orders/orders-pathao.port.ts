@@ -41,6 +41,13 @@ export type PathaoBookingClaimIdentity = Pick<
 
 export type PathaoOrderReference = { id: string; reference: string };
 
+export type PathaoDispatchRecord = {
+  orderId: string;
+  bookingId: string;
+  consignmentId: string;
+  source: "status_sync" | "webhook";
+};
+
 export interface OrdersPathaoPort {
   getPathaoBookingClaimStatus(
     orderId: string,
@@ -83,6 +90,10 @@ export interface OrdersPathaoPort {
   releasePathaoBookingClaimWithinTransaction(
     transaction: AuditTransaction,
     orderId: string,
+  ): Promise<boolean>;
+  recordPathaoDispatchWithinTransaction(
+    transaction: AuditTransaction,
+    record: PathaoDispatchRecord,
   ): Promise<boolean>;
   undoPathaoHandoffWithinTransaction(
     transaction: AuditTransaction,
