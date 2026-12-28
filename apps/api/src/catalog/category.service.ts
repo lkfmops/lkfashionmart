@@ -37,7 +37,9 @@ import {
   catalogProduct,
   catalogSizeGuide,
   catalogCategory,
+  catalogSlugRedirect,
 } from "./catalog-schema.js";
+import { recordSlugRedirect } from "./catalog-slug-redirect.helpers.js";
 import { CatalogPolicy } from "./catalog.policy.js";
 import {
   processCatalogImage,
@@ -228,6 +230,27 @@ export class CategoryService {
           eq(catalogCategory.isActive, true),
         ),
       );
+  }
+
+  /** Current slug for a renamed category's old slug, or null. */
+  async resolveSlugRedirect(oldSlug: string): Promise<{ slug: string }> {
+    const [row] = await this.database.db
+      .select({ slug: catalogCategory.slug })
+      .from(catalogSlugRedirect)
+      .innerJoin(
+        catalogCategory,
+        eq(catalogCategory.id, catalogSlugRedirect.categoryId),
+      )
+      .where(
+        and(
+          eq(catalogSlugRedirect.kind, "category"),
+          eq(catalogSlugRedirect.oldSlug, oldSlug),
+          eq(catalogCategory.isActive, true),
+        ),
+      )
+      .limit(1);
+    if (!row) throw new NotFoundException("Category not found");
+    return row;
   }
 
   async listPublic(): Promise<CatalogCategoryOptions> {
@@ -480,6 +503,13 @@ export class CategoryService {
           .where(eq(catalogCategory.id, current.id))
           .returning();
         if (!updated) throw new NotFoundException("Category not found");
+        await recordSlugRedirect(
+          transaction,
+          "category",
+          updated.id,
+          current.slug,
+          updated.slug,
+        );
         await this.audit.append(transaction, {
           actorType: "user",
           actorId: actor.id,

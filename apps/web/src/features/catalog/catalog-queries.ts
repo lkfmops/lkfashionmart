@@ -277,13 +277,40 @@ export async function getStorefrontCategoryBySlug(
   const activeCategory = (await getPublicCatalogCategories()).find(
     (category) => category.slug === slug,
   );
-  return activeCategory
-    ? {
-        kind: "found" as const,
-        category: activeCategory,
-        publishedProductCount: 0,
-      }
+  if (activeCategory) {
+    return {
+      kind: "found" as const,
+      category: activeCategory,
+      publishedProductCount: 0,
+    };
+  }
+  // Renamed category: old slug redirects to the current canonical slug.
+  const redirectSlug = await resolveCategorySlugRedirect(slug);
+  return redirectSlug
+    ? { kind: "redirect" as const, slug: redirectSlug }
     : { kind: "not-found" as const };
+}
+
+async function resolveCategorySlugRedirect(
+  slug: string,
+): Promise<string | null> {
+  try {
+    const response = await fetch(
+      `${apiBaseUrl()}${API_V1_BASE_PATH}/catalog/categories/redirect/${encodeURIComponent(slug)}`,
+      { cache: "no-store" },
+    );
+    if (!response.ok) return null;
+    const result: unknown = await response.json();
+    return result &&
+      typeof result === "object" &&
+      "slug" in result &&
+      typeof result.slug === "string" &&
+      result.slug !== slug
+      ? result.slug
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 export const getPublishedProduct = cache(

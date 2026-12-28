@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { OutOfStockStatus } from "@/features/catalog/out-of-stock-status";
 import { ProductDescription } from "@/features/catalog/product-description";
@@ -222,6 +222,18 @@ export default async function ProductPage({
   }
 
   const { product } = result;
+  if (product.slug !== slug) {
+    // Renamed product: 308 to the current canonical slug.
+    const params = new URLSearchParams();
+    const color = singleQueryValue(query.color);
+    const size = singleQueryValue(query.size);
+    if (color) params.set("color", color);
+    if (size) params.set("size", size);
+    const search = params.toString();
+    permanentRedirect(
+      `/shop/products/${product.slug}${search ? `?${search}` : ""}`,
+    );
+  }
   if (product.productType === "combo" && !product.combo) notFound();
   const initialColor = singleQueryValue(query.color);
   const initialSize = singleQueryValue(query.size);
