@@ -448,3 +448,44 @@ export const catalogProductMedia = catalogSchema.table(
     ),
   ],
 );
+
+/**
+ * Old product/category slugs after a rename, so indexed/shared URLs
+ * 308-redirect to the current slug instead of 404ing. One row per
+ * (kind, old slug); renaming back deletes the row for the restored slug.
+ */
+export const catalogSlugRedirect = catalogSchema.table(
+  "slug_redirect",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    kind: text("kind").$type<"product" | "category">().notNull(),
+    oldSlug: text("old_slug").notNull(),
+    productId: uuid("product_id").references(() => catalogProduct.id, {
+      onDelete: "cascade",
+    }),
+    categoryId: uuid("category_id").references(() => catalogCategory.id, {
+      onDelete: "cascade",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("slug_redirect_kind_old_slug_uidx").on(
+      table.kind,
+      table.oldSlug,
+    ),
+    check(
+      "slug_redirect_kind_check",
+      sql`${table.kind} in ('product', 'category')`,
+    ),
+    check(
+      "slug_redirect_target_check",
+      sql`(${table.kind} = 'product' and ${table.productId} is not null and ${table.categoryId} is null) or (${table.kind} = 'category' and ${table.categoryId} is not null and ${table.productId} is null)`,
+    ),
+    check(
+      "slug_redirect_old_slug_format_check",
+      sql`${table.oldSlug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`,
+    ),
+  ],
+);

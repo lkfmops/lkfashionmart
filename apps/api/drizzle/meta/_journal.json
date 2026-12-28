@@ -757,6 +757,13 @@
       "when": 1798452398447,
       "tag": "0107_review_integrity",
       "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1798453146269,
+      "tag": "0108_slug_redirects",
+      "breakpoints": true
     }
   ]
 }

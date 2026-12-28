@@ -86,6 +86,13 @@ export class CategoryController {
     response.status(200).end(image.body);
   }
 
+  @Get("redirect/:slug")
+  @AllowAnonymous()
+  @Header("Cache-Control", "no-store")
+  resolveSlugRedirect(@Param("slug") slug: string) {
+    return this.categories.resolveSlugRedirect(slug);
+  }
+
   @Get("manage")
   @ApiCookieAuth()
   @Header("Cache-Control", "no-store")
