@@ -2121,15 +2121,12 @@ export class PathaoService {
           lockedBooking.consignmentId &&
           isPathaoDispatchProgress(providerProgress, info.orderStatus)
         ) {
-          await this.orders.recordPathaoDispatchWithinTransaction(
-            transaction,
-            {
-              orderId: lockedBooking.orderId,
-              bookingId: lockedBooking.id,
-              consignmentId: lockedBooking.consignmentId,
-              source: "webhook",
-            },
-          );
+          await this.orders.recordPathaoDispatchWithinTransaction(transaction, {
+            orderId: lockedBooking.orderId,
+            bookingId: lockedBooking.id,
+            consignmentId: lockedBooking.consignmentId,
+            source: "webhook",
+          });
         }
         if (
           providerProgress !== "cancelled" ||

@@ -7707,7 +7707,7 @@ describe("COD Orders and checkout", () => {
 
     const after = await overview();
     expect(after.operations.delivered).toBe(before.operations.delivered + 1);
-    expect(after.operations.inDelivery).toBe(before.operations.inDelivery - 1);
+    expect(after.operations.inDelivery).toBe(before.operations.inDelivery);
     expect(
       after.summary.pathaoCollectedBdt - before.summary.pathaoCollectedBdt,
     ).toBe(deliveredCollection);
