@@ -11,6 +11,20 @@ export const metadata: Metadata = {
   title: "Cookie Policy",
   description:
     "The cookies and similar technologies used on the LK Fashion Mart website.",
+  alternates: { canonical: "/cookie-policy" },
+  openGraph: {
+    type: "website",
+    title: "Cookie Policy",
+    description:
+      "The cookies and similar technologies used on the LK Fashion Mart website.",
+    url: "/cookie-policy",
+  },
+  twitter: {
+    card: "summary",
+    title: "Cookie Policy",
+    description:
+      "The cookies and similar technologies used on the LK Fashion Mart website.",
+  },
 };
 
 const essentialCookies = [

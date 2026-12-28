@@ -154,7 +154,7 @@ export async function generateMetadata({
       siteName: defaults.settings.siteName,
       url: canonical,
       // OG product type with live price/availability (BDT, from catalog).
-      type: "website",
+      type: "product",
       images,
     },
     ...(priceBdt !== null

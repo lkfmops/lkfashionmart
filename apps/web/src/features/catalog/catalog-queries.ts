@@ -1,6 +1,9 @@
 import "server-only";
 
-import { fetchPublishedProducts } from "./published-products";
+import {
+  defaultCatalogSort,
+  fetchPublishedProducts,
+} from "./published-products";
 
 import { cache } from "react";
 import { headers } from "next/headers";
@@ -149,15 +152,16 @@ export function catalogCanonical(
   searchParams: CatalogPageSearchParams,
 ) {
   const query = parsePublishedCatalogPageQuery(searchParams);
-  const { limit, offset, type, ...criteria } = query ?? {};
+  const { limit, offset, type, sort, ...criteria } = query ?? {};
   if (
     !query ||
     limit !== DEFAULT_PUBLIC_CATALOG_PAGE_SIZE ||
+    (offset ?? 0) % DEFAULT_PUBLIC_CATALOG_PAGE_SIZE !== 0 ||
+    (sort !== undefined && sort !== defaultCatalogSort(pathname)) ||
     Object.values(criteria).some((value) => value !== undefined)
   ) {
     return null;
   }
-  if (type) return pathname;
   return offset ? `${pathname}?offset=${offset}` : pathname;
 }
 

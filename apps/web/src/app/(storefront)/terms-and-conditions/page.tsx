@@ -11,6 +11,20 @@ export const metadata: Metadata = {
   title: "Terms & Conditions",
   description:
     "The terms that apply when you use the LK Fashion Mart website and place an order.",
+  alternates: { canonical: "/terms-and-conditions" },
+  openGraph: {
+    type: "website",
+    title: "Terms & Conditions",
+    description:
+      "The terms that apply when you use the LK Fashion Mart website and place an order.",
+    url: "/terms-and-conditions",
+  },
+  twitter: {
+    card: "summary",
+    title: "Terms & Conditions",
+    description:
+      "The terms that apply when you use the LK Fashion Mart website and place an order.",
+  },
 };
 
 export default async function TermsAndConditionsPage() {
