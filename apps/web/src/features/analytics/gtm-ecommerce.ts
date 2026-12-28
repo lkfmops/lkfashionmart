@@ -227,14 +227,14 @@ export function sendSearchEvent(searchTerm: string) {
 }
 
 /**
- * A WhatsApp/Messenger click with no product attached (floating button).
+ * A WhatsApp/Messenger/phone click with no product attached (floating button).
  * Kept separate from `generate_lead`, which the product pages send with
  * the item and value, so GTM can map this to GA4 `generate_lead` with
  * `method` = contact_channel and, if wanted, Meta `Contact`, without an
  * empty content_ids ever reaching a catalog tag.
  */
 export function sendContactClickEvent(contact: {
-  channel: "whatsapp" | "messenger";
+  channel: "whatsapp" | "messenger" | "phone";
   location: string;
 }) {
   if (typeof window === "undefined") return false;

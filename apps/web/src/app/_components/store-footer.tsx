@@ -1,3 +1,4 @@
+import { ContactLink } from "@/features/analytics/contact-link";
 import { getPublishedProductFilterOptions } from "@/features/catalog/catalog-queries";
 import { StorefrontBrandLogo } from "@/features/storefront/storefront-brand-logo";
 import { StorefrontLink } from "@/features/storefront/storefront-link";
@@ -117,12 +118,14 @@ export async function StoreFooter() {
                 </a>
               )}
               {settings.supportPhone && (
-                <a
+                <ContactLink
+                  channel="phone"
                   className="w-fit hover:text-foreground"
                   href={`tel:${settings.supportPhone}`}
+                  location="footer"
                 >
                   {settings.supportPhone}
-                </a>
+                </ContactLink>
               )}
               {settings.businessAddress && (
                 <p className="whitespace-pre-line">

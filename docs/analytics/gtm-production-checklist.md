@@ -2,7 +2,7 @@
 
 This checklist describes the storefront events emitted by the app and the minimal GTM routing for them. GTM and Stape are managed outside this repository. LK Fashion Mart needs its own web and server containers and GA4 property. Analytics stays disabled until `GTM_CONTAINER_ID` is set in the production environment.
 
-**Current state (checked 19 December 2026):** the live storefront's HTML loads a GTM web container, and the audit browser observed Meta Pixel and Microsoft Clarity loading through it. The container's tags, the server container, the GA4 property and Meta's received events were not inspected from this repository; verify them in GTM Preview, GA4 DebugView and Meta Test Events before relying on reports.
+**Current state (checked 28 December 2026):** GA4 property `570769897`, web GTM `GTM-NMNMKSNW` v11, server GTM `GTM-NBH9B3PZ` v9 on Stape. The app emits the full funnel below, but GA4 Dec 21-27 had no `view_item_list`, `select_item`, `add_shipping_info`, `add_payment_info` or named contact events, and 14/17 purchases had no value/items: GTM routing, not the app payload, is the proven gap. Inventory both containers and GA4 settings before changing them; publish once per container after Preview proof.
 
 ## Event contract
 
@@ -61,3 +61,22 @@ The API serves the catalog feed at `https://<storefront>/api/v1/storefront/feeds
 
 - Checkout contact and delivery sections carry `data-clarity-mask="true"`, so Microsoft Clarity never records name, phone or address text (input contents are also masked by Clarity by default). Verify in a signed-in Clarity recording that no checkout PII is readable; masking mode itself is a Clarity project setting outside this repo.
 - There is no consent banner or Google Consent Mode default in the app: GTM (GA4, Meta Pixel, Clarity) loads for every storefront visitor, as disclosed in the footer/cookie policy. Adding consent gating is a product/legal decision (banner copy, default state, EEA/UK traffic) and must be configured together in GTM and the app; do not add a denied-by-default consent push without the banner that can grant it, or analytics silently stops. Until then, verify the GTM container has no consent-mode tag expecting an app signal.
+
+## P0 routing design (28 December 2026)
+
+Use two GA4 Event tags in web GTM, not one tag per event, so a new app event cannot silently go missing again:
+
+1. `GA4 - Ecommerce - All`: Event Name `{{Event}}`, Send Ecommerce data from Data Layer (re-select Data Layer and save; verify `value`, `currency`, `transaction_id` and `pr1` in the outgoing hit, not only the UI). Custom Event regex trigger: `^(view_item_list|select_item|view_item|add_to_cart|remove_from_cart|view_cart|begin_checkout|add_shipping_info|add_payment_info|purchase)$`.
+2. `GA4 - Events - All`: Event Name `{{Event}}`, Send Ecommerce data off. Custom Event regex trigger: `^(page_view|generate_lead|contact_click|search)$`. Map `search_term`, `page_location`, `page_title`, `page_referrer`, `method`, `contact_channel` and `contact_location` from Data Layer variables; undefined parameters are omitted.
+3. Both tags map `event_id` and, for Meta server deduplication, `x-fb-ck-fbp` / `x-fb-ck-fbc` from first-party cookie variables. Send Ecommerce data does not forward top-level fields. Keep `server_container_url` only as `{{Const - Server Container URL}}` on the Google tag; never hardcode it. Google tag `send_page_view=false`; Enhanced Measurement page loads, history changes, site search and outbound clicks off because the app owns those events.
+4. Server GTM: GA4 client with JavaScript Managed cookies until a first-party tagging subdomain exists. One GA4 server tag for all GA4-client events, excluding `event_id`, `x-fb-ck-fbp` and `x-fb-ck-fbc` from GA4. Meta CAPI inherits from the GA4 client only for `page_view`, `view_item`, `add_to_cart`, `begin_checkout`, `add_payment_info`, `purchase`, `generate_lead` and `search`, with the same browser/server `event_id`; do not send the other GA4 funnel events to Meta unless the browser Pixel fires identical names. Verify `event_id` reaches server Event Data; if gtag reserves it, rename the transport parameter and copy it to `event_id` in a Meta-scoped server transformation.
+5. GA4 property: timezone `Asia/Dhaka`, currency `BDT`, user/event retention 14 months with reset on new activity. Timezone changes are forward-only and can create a flat spot/spike; currency changes reconvert historical data. Mark `purchase` (once per event) and `generate_lead` as key events; do not mark soft `contact_click`. `generate_lead` is product-page WhatsApp/Messenger intent with `method`; `contact_click` is floating WhatsApp and header/footer phone with `contact_channel`/`contact_location`.
+6. Identity/leakage: leave reporting identity Blended. Verify `_ga` stability/domain/expiry, visitor IP (not Stape IP) in server Preview, hostname and US source/device/landing before adding developer/internal/hostname filters in Testing mode. Never filter by country.
+
+## Meta UTM naming
+
+Numeric GA4 campaign values mean Meta auto-tagging without UTMs. For new or duplicated ads only (editing a live ad can re-enter learning), set ad-level URL parameters to:
+
+`utm_source={{site_source_name}}&utm_medium=paid_social&utm_campaign={{campaign.name}}&utm_id={{campaign.id}}&utm_term={{adset.name}}&utm_content={{ad.name}}&placement={{placement}}`
+
+Name campaigns, ad sets and ads lowercase-hyphenated before first publish because name macros freeze then; IDs survive renames. Do not change spend, audiences or creative for measurement naming.
