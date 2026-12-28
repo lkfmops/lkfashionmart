@@ -20,8 +20,9 @@ export default defineConfig({
     "storefront-merchandising.spec.ts",
   ],
   fullyParallel: false,
-  // CI runners are slower than a workstation; retry once or twice before failing.
-  retries: process.env.CI ? 2 : 0,
+  // CI runners are slower than a workstation; one retry absorbs a genuine
+  // flake without tripling every real failure's 45s expect timeout.
+  retries: process.env.CI ? 1 : 0,
   // The dev server compiles each page on first visit. One page can take over
   // 20s on a workstation, and longer on CI runners (same budget as the
   // integration suite, which runs against the same dev server).
