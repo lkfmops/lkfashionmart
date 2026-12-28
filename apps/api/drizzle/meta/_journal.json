@@ -729,6 +729,13 @@
       "when": 1798439289453,
       "tag": "0103_order_confirmation_attempt",
       "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1798440370291,
+      "tag": "0104_product_fabric_gsm",
+      "breakpoints": true
     }
   ]
 }

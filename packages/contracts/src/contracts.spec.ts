@@ -371,7 +371,34 @@ describe("Contracts Schema Validation", () => {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
-    expect(CatalogProductSchema.safeParse(validProduct).success).toBe(true);
+    const parsed = CatalogProductSchema.safeParse(validProduct);
+    expect(parsed.success).toBe(true);
+    // Products recorded before GSM existed read back as unknown, not a guess.
+    if (parsed.success) expect(parsed.data.fabricGsm).toBeNull();
+  });
+
+  it("accepts a measured fabric GSM and rejects empty or invalid values", () => {
+    const base = {
+      name: "LK Fashion Mart Cotton Tee",
+      audience: "unisex",
+      reason: "Add the product",
+    };
+    expect(
+      CatalogProductCreateSchema.safeParse({ ...base, fabricGsm: 180 }).success,
+    ).toBe(true);
+    // Blank in admin is sent as null, which stays null.
+    expect(
+      CatalogProductCreateSchema.safeParse({ ...base, fabricGsm: null })
+        .success,
+    ).toBe(true);
+    expect(
+      CatalogProductUpdateSchema.safeParse({ fabricGsm: null }).success,
+    ).toBe(true);
+    for (const fabricGsm of [0, -180, 180.5]) {
+      expect(
+        CatalogProductCreateSchema.safeParse({ ...base, fabricGsm }).success,
+      ).toBe(false);
+    }
   });
 
   it("rejects duplicate variants and accepts SKU-only variants", () => {

@@ -220,6 +220,16 @@ test("combo product views push one view_item matching the catalog feed", async (
   expect(eventsNamed("view_item")[0]).toMatchObject({
     event: "view_item",
     event_id: expect.stringMatching(/^[0-9a-f-]{36}$/i),
+    // content_id is the feed id: a combo's product id, not a component SKU.
+    content_ids: ["00000000-0000-4000-8000-000000000303"],
+    contents: [
+      {
+        id: "00000000-0000-4000-8000-000000000303",
+        quantity: 1,
+        item_price: 2000,
+      },
+    ],
+    content_type: "product",
     ecommerce: {
       currency: "BDT",
       value: 2000,
@@ -243,6 +253,39 @@ test("combo product views push one view_item matching the catalog feed", async (
   // A new visit is a new view.
   await page.reload();
   await expect.poll(() => eventsNamed("view_item").length).toBe(2);
+});
+
+test("single product views send the variant SKU as content_id", async ({
+  page,
+}) => {
+  const eventsNamed = await recordDataLayer(page);
+  await page.goto("/shop/products/e2e-single-tee");
+  await expect(
+    page.getByRole("heading", { name: "E2E Single Tee", level: 1 }),
+  ).toBeVisible();
+  await expect.poll(() => eventsNamed("view_item").length).toBe(1);
+  // content_id is the feed id: the variant SKU, never the product id.
+  expect(eventsNamed("view_item")[0]).toMatchObject({
+    event: "view_item",
+    content_ids: ["E2E-TEE-BLK-M"],
+    contents: [{ id: "E2E-TEE-BLK-M", quantity: 1, item_price: 500 }],
+    content_type: "product",
+    ecommerce: {
+      currency: "BDT",
+      value: 500,
+      items: [
+        {
+          item_id: "E2E-TEE-BLK-M",
+          item_name: "E2E Single Tee",
+          price: 500,
+          quantity: 1,
+        },
+      ],
+    },
+  });
+  // A measured GSM shows in Fabric & care; unmeasured products omit it.
+  await page.locator("summary", { hasText: "Fabric & care" }).click();
+  await expect(page.getByText("180 GSM", { exact: true })).toBeVisible();
 });
 
 test("single product views push one view_item per visit", async ({ page }) => {

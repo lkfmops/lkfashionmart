@@ -48,6 +48,7 @@ export default defineConfig({
     "./src/quote/quote-schema.ts",
     "./src/orders/orders-schema.ts",
     "./src/reviews/reviews-schema.ts",
+    "./src/whatsapp/whatsapp-schema.ts",
   ],
   out: "./drizzle",
   dialect: "postgresql",
@@ -63,6 +64,8 @@ export default defineConfig({
     "storefront",
     "quote",
     "orders",
+    "reviews",
+    "whatsapp",
   ],
   dbCredentials: {
     host: process.env.POSTGRES_HOST ?? "127.0.0.1",

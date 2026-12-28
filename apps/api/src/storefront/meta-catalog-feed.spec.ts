@@ -39,6 +39,7 @@ function product(
     category: null,
     fit: null,
     fabricComposition: null,
+    fabricGsm: null,
     careInstructions: null,
     sizeGuideId: null,
     price: { amountBdt: 1200 },
@@ -74,6 +75,7 @@ describe("buildMetaCatalogCsv", () => {
             parentId: null,
           },
           fabricComposition: "100% linen",
+          fabricGsm: 180,
           descriptionDocument: {
             type: "doc",
             content: [
@@ -158,6 +160,12 @@ describe("buildMetaCatalogCsv", () => {
       { origin, brand: "LK Fashion Mart" },
     );
 
+    // Feed id is the combo product id events send as content_id, and
+    // item_group_id is present (the combo groups under itself).
+    expect(rows(csv)[0]?.split(",").slice(0, 2)).toEqual([
+      "id",
+      "item_group_id",
+    ]);
     expect(rows(csv)[1]).toBe(
       `"${comboId}","${comboId}","Shirt Pair","Soft linen.","out of stock","new","2400.00 BDT","2000.00 BDT","${origin}/shop/products/shirt-pair","${origin}/api/v1/catalog/media/00000000-0000-4000-8000-000000000403/detail/${"a".repeat(64)}.jpg","LK Fashion Mart","","","","","","","",""`,
     );

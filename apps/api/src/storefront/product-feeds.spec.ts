@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { CatalogCombo } from "@lkfashionmart/contracts";
 import type { CatalogProductDetail } from "@lkfashionmart/contracts/product-details";
 import { buildGoogleProductFeedXml } from "./google-product-feed.js";
 import { buildFeedHealth, mapProductFeed } from "./product-feed.js";
@@ -8,6 +9,7 @@ const origin = "https://shop.example";
 const options = { origin, brand: "LK Fashion Mart" };
 const productId = "00000000-0000-4000-8000-000000000101";
 const variantId = "00000000-0000-4000-8000-000000000301";
+const comboId = "00000000-0000-4000-8000-000000000102";
 
 function image(id: string, variantId: string | null, width = 1200) {
   const src = `/api/v1/catalog/media/${id}/detail/${"a".repeat(64)}.webp`;
@@ -39,6 +41,7 @@ function product(
     },
     fit: null,
     fabricComposition: null,
+    fabricGsm: null,
     careInstructions: null,
     sizeGuideId: null,
     price: { amountBdt: 500 },
@@ -264,5 +267,78 @@ describe("buildFeedHealth", () => {
     });
     expect(unconfirmed.ok).toBe(false);
     expect(unconfirmed.shippingZones[0]?.estimateConfirmed).toBe(false);
+  });
+});
+
+describe("tracking id contract", () => {
+  // Feed id must equal the content_id/item_id events send: the variant SKU
+  // for singles, the product id for combos (combos have no SKU). No rename.
+  function comboProduct(): CatalogProductDetail {
+    return product({
+      id: comboId,
+      productType: "combo",
+      slug: "baby-girls-set-pair",
+      name: "Baby Girls Set Pair",
+      price: { amountBdt: 990 },
+      variants: [],
+      combo: { price: { amountBdt: 990 } } as CatalogCombo,
+    });
+  }
+
+  it("keys a single by variant SKU and groups it under the product id", () => {
+    const { items } = mapProductFeed([product({})], options);
+    expect(items).toHaveLength(1);
+    expect(items[0]?.id).toBe("KID-PB-45");
+    expect(items[0]?.itemGroupId).toBe(productId);
+
+    const xml = buildGoogleProductFeedXml([product({})], options);
+    expect(xml).toContain("<g:id>KID-PB-45</g:id>");
+    expect(xml).toContain(`<g:item_group_id>${productId}</g:item_group_id>`);
+
+    const tiktokRow = buildTikTokCatalogCsv([product({})], options)
+      .trimEnd()
+      .split("\n")[1];
+    expect(tiktokRow).toContain(`"KID-PB-45","${productId}"`);
+  });
+
+  it("keys a combo by its product id and groups it under itself", () => {
+    const { items } = mapProductFeed([comboProduct()], options);
+    expect(items).toHaveLength(1);
+    expect(items[0]?.id).toBe(comboId);
+    expect(items[0]?.itemGroupId).toBe(comboId);
+
+    const xml = buildGoogleProductFeedXml([comboProduct()], options);
+    expect(xml).toContain(`<g:id>${comboId}</g:id>`);
+    expect(xml).toContain(`<g:item_group_id>${comboId}</g:item_group_id>`);
+
+    const tiktokRow = buildTikTokCatalogCsv([comboProduct()], options)
+      .trimEnd()
+      .split("\n")[1];
+    expect(tiktokRow).toContain(`"${comboId}","${comboId}"`);
+  });
+
+  it("gives every row a non-empty id and item_group_id", () => {
+    const { items, excluded } = mapProductFeed(
+      [product({}), comboProduct()],
+      options,
+    );
+    expect(excluded).toEqual([]);
+    expect(items.map(({ id }) => id)).toEqual(["KID-PB-45", comboId]);
+    for (const item of items) {
+      expect(item.id).not.toBe("");
+      expect(item.itemGroupId).not.toBe("");
+    }
+  });
+
+  it("keeps feed material as fabric composition only, GSM or not", () => {
+    const withBoth = mapProductFeed(
+      [product({ fabricComposition: "100% cotton", fabricGsm: 180 })],
+      options,
+    );
+    expect(withBoth.items[0]?.material).toBe("100% cotton");
+
+    // GSM alone is not a material; never invent one from it.
+    const gsmOnly = mapProductFeed([product({ fabricGsm: 180 })], options);
+    expect(gsmOnly.items[0]?.material).toBe("");
   });
 });

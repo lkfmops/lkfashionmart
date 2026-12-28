@@ -91,6 +91,13 @@ export const CatalogManagedProductVariantSchema = z.strictObject({
   isActive: z.boolean(),
 });
 
+/** Fabric weight in grams per square metre; null when not measured. */
+export const CatalogFabricGsmSchema = z
+  .number()
+  .int()
+  .positive()
+  .max(2_147_483_647);
+
 export const CatalogProductTypeSchema = z.enum(["single", "combo"]);
 export type CatalogProductType = z.infer<typeof CatalogProductTypeSchema>;
 
@@ -104,6 +111,8 @@ export const CatalogProductSchema = z.strictObject({
   category: CatalogCategoryReferenceSchema.nullable(),
   fit: z.string().min(1).max(80).nullable(),
   fabricComposition: z.string().max(1000).nullable(),
+  /** Empty in admin stays null; never invent a GSM value. */
+  fabricGsm: CatalogFabricGsmSchema.nullable().default(null),
   careInstructions: z.string().max(2000).nullable(),
   sizeGuideId: z.uuid().nullable(),
   /** Lowest active variant price, shown as the product's starting price. */

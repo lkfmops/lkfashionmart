@@ -1549,6 +1549,33 @@ export function CatalogManager({
                 </Field>
 
                 <Field>
+                  <FieldLabel htmlFor="product-fabric-gsm">
+                    Fabric GSM{" "}
+                    <span className="font-normal text-muted-foreground">
+                      (optional, grams per square metre; leave blank if not
+                      known)
+                    </span>
+                  </FieldLabel>
+                  <Input
+                    aria-describedby={
+                      errors.fabricGsm ? "product-fabric-gsm-error" : undefined
+                    }
+                    aria-invalid={Boolean(errors.fabricGsm)}
+                    className={fieldClassName}
+                    id="product-fabric-gsm"
+                    inputMode="numeric"
+                    maxLength={10}
+                    placeholder="For example 180"
+                    {...register("fabricGsm")}
+                  />
+                  {errors.fabricGsm && (
+                    <FieldError id="product-fabric-gsm-error">
+                      {errors.fabricGsm.message}
+                    </FieldError>
+                  )}
+                </Field>
+
+                <Field>
                   <FieldLabel htmlFor="product-care">
                     Care instructions{" "}
                     <span className="font-normal text-muted-foreground">
