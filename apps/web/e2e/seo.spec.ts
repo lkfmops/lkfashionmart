@@ -1,5 +1,26 @@
 import { expect, test, type Page } from "@playwright/test";
 
+function mockApiUrl(baseURL: string | undefined, path: string): string {
+  const url = new URL(baseURL!);
+  url.port = String(Number(url.port) + 1);
+  url.pathname = path;
+  url.search = "";
+  return url.toString();
+}
+
+// SEO surfaces need a published catalog; seed it instead of depending on
+// state left behind by earlier specs.
+test.beforeEach(async ({ request, baseURL }) => {
+  const response = await request.put(
+    `${mockApiUrl(baseURL, "/__e2e/product-grid")}?kids=1&images=1`,
+  );
+  expect(response.ok()).toBe(true);
+});
+
+test.afterEach(async ({ request, baseURL }) => {
+  await request.delete(mockApiUrl(baseURL, "/__e2e/product-grid"));
+});
+
 async function jsonLdBlocks(page: Page) {
   const blocks = await page
     .locator('script[type="application/ld+json"]')
@@ -151,8 +172,8 @@ test("category pages publish visible copy, FAQ schema and internal links", async
   );
   expect(answers.join(" ")).toContain("cash on delivery");
   expect(answers.join(" ")).toContain("3 days");
-  // Category FAQ stays generic; confirmed rates live on /delivery.
-  expect(answers.join(" ")).not.toMatch(/৳|BDT \d|\d+-\d+ days/);
+  // Category FAQ prices come from the in-stock catalog, not hardcoded copy.
+  expect(answers.join(" ")).toContain("৳500");
 
   const guide = page.getByRole("navigation", {
     name: "More from LK Fashion Mart",
@@ -172,7 +193,7 @@ test("category pages publish visible copy, FAQ schema and internal links", async
 test("product schema carries brand, seller, return window and BD shipping", async ({
   page,
 }) => {
-  await page.goto("/shop/products/media-e2e-fixture");
+  await page.goto("/shop/products/grid-tee-1");
 
   const blocks = await jsonLdBlocks(page);
   const product = blocks.find((block) =>
