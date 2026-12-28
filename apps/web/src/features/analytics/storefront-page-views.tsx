@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
-import { sendPageView } from "./gtm-ecommerce";
+import { redactSensitivePath, sendPageView } from "./gtm-ecommerce";
 import { captureUtmAttribution } from "./utm";
 
 /**
@@ -31,7 +31,7 @@ export function StorefrontPageViews() {
       if (previousPathname.current === pathname) return;
       if (sendPageView(pathname, referrer)) {
         previousPathname.current = pathname;
-        previousLocation.current = window.location.href;
+        previousLocation.current = redactSensitivePath(window.location.href);
       }
     });
     return () => cancelAnimationFrame(frame);

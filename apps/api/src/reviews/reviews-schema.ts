@@ -13,7 +13,11 @@ import {
   catalogProduct,
   catalogProductVariant,
 } from "../catalog/catalog-schema.js";
-import { customerOrder, customerOrderLine } from "../orders/orders-schema.js";
+import {
+  customerOrder,
+  customerOrderLine,
+  orderComboGroup,
+} from "../orders/orders-schema.js";
 import { user } from "../auth/auth-schema.js";
 
 // Reviews live in the catalog schema: they are product data, and the
@@ -37,7 +41,13 @@ export const productReview = reviewsSchema.table(
     orderLineId: uuid("order_line_id")
       .notNull()
       .references(() => customerOrderLine.id, { onDelete: "restrict" }),
+    comboGroupId: uuid("combo_group_id").references(() => orderComboGroup.id, {
+      onDelete: "restrict",
+    }),
     rating: integer("rating").notNull(),
+    fit: text("fit").$type<"small" | "true_to_size" | "large">(),
+    childAgeYears: integer("child_age_years"),
+    moderationReason: text("moderation_reason"),
     comment: text("comment").notNull(),
     authorName: text("author_name").notNull(),
     status: text("status")
@@ -65,6 +75,9 @@ export const productReview = reviewsSchema.table(
   },
   (table) => [
     uniqueIndex("product_review_order_line_uidx").on(table.orderLineId),
+    uniqueIndex("product_review_combo_group_uidx")
+      .on(table.comboGroupId)
+      .where(sql`${table.comboGroupId} is not null`),
     index("product_review_product_status_idx").on(
       table.productId,
       table.status,
@@ -90,6 +103,18 @@ export const productReview = reviewsSchema.table(
     check(
       "product_review_reply_check",
       sql`(${table.merchantReply} is null and ${table.merchantRepliedAt} is null) or (${table.merchantReply} is not null and ${table.merchantReply} = btrim(${table.merchantReply}) and length(${table.merchantReply}) between 1 and 2000 and ${table.merchantRepliedAt} is not null)`,
+    ),
+    check(
+      "product_review_fit_check",
+      sql`${table.fit} is null or ${table.fit} in ('small', 'true_to_size', 'large')`,
+    ),
+    check(
+      "product_review_child_age_check",
+      sql`${table.childAgeYears} is null or ${table.childAgeYears} between 0 and 17`,
+    ),
+    check(
+      "product_review_moderation_reason_check",
+      sql`${table.moderationReason} is null or (${table.moderationReason} = btrim(${table.moderationReason}) and length(${table.moderationReason}) between 3 and 500)`,
     ),
     check(
       "product_review_published_check",

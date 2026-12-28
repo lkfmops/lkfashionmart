@@ -1,13 +1,14 @@
 import Link from "next/link";
 import type { PublicStorefrontSettings } from "@lkfashionmart/contracts";
 
-export const LEGAL_LAST_UPDATED = "7 December 2026";
+export const LEGAL_LAST_UPDATED = "28 December 2026";
 
 export const legalPages = [
   { href: "/privacy-policy", label: "Privacy Policy" },
   { href: "/cookie-policy", label: "Cookie Policy" },
   { href: "/refund-policy", label: "Refund Policy" },
   { href: "/terms-and-conditions", label: "Terms & Conditions" },
+  { href: "/review-policy", label: "Review Policy" },
 ] as const;
 
 export function LegalPage({

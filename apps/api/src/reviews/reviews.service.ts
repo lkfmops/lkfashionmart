@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -16,6 +17,7 @@ import type {
 } from "@lkfashionmart/contracts";
 import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { DatabaseService } from "../platform/database/database.service.js";
+import { AuditService } from "../platform/audit/audit.service.js";
 import {
   catalogProduct,
   catalogProductVariant,
@@ -29,9 +31,18 @@ import { productReview } from "./reviews-schema.js";
 import { createReviewToken, parseReviewToken } from "./review-token.js";
 
 const PUBLIC_REVIEW_LIMIT = 10;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ORDER_REFERENCE_PATTERN = /^(AA-[0-9A-F]{12}|ORD-[0-9]{3}-[0-9]{5})$/;
 
-type EligibleLine = {
+/**
+ * One reviewable purchase unit: a standalone accepted order line, or one
+ * whole combo group whose delivery outcome is complete. Combo component
+ * lines never become separate subjects.
+ */
+export type EligibleSubject = {
   orderLineId: string;
+  comboGroupId: string | null;
   orderId: string;
   productId: string;
   productName: string;
@@ -39,11 +50,76 @@ type EligibleLine = {
   variantId: string;
   color: string;
   sizeLabel: string;
+  audience: "men" | "women" | "unisex" | "kids" | null;
 };
+
+type SubjectRow = EligibleSubject & {
+  fulfillmentStatus: string;
+  acceptedQuantity: number | null;
+  comboDeliveryOutcome: string | null;
+  productSnapshot: unknown;
+  liveColor: string;
+  liveSizeLabel: string;
+  liveProductName: string;
+};
+
+function snapshotText(snapshot: unknown, key: string): string | null {
+  if (typeof snapshot !== "object" || snapshot === null) return null;
+  const value = (snapshot as Record<string, unknown>)[key];
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+/** Pure eligibility rule, unit-tested without a database. */
+export function selectEligibleSubjects(rows: SubjectRow[]): EligibleSubject[] {
+  const subjects: EligibleSubject[] = [];
+  const seenComboGroups = new Set<string>();
+  for (const row of rows) {
+    if (
+      row.fulfillmentStatus !== "delivered" &&
+      row.fulfillmentStatus !== "partially_delivered"
+    ) {
+      continue;
+    }
+    if (row.comboGroupId) {
+      if (
+        row.comboDeliveryOutcome !== "complete" &&
+        row.comboDeliveryOutcome !== "redelivered_complete"
+      ) {
+        continue;
+      }
+      if (seenComboGroups.has(row.comboGroupId)) continue;
+      seenComboGroups.add(row.comboGroupId);
+    } else if (
+      row.acceptedQuantity !== null
+        ? row.acceptedQuantity <= 0
+        : row.fulfillmentStatus !== "delivered"
+    ) {
+      continue;
+    }
+    subjects.push({
+      orderLineId: row.orderLineId,
+      comboGroupId: row.comboGroupId,
+      orderId: row.orderId,
+      productId: row.productId,
+      productName:
+        snapshotText(row.productSnapshot, "productName") ?? row.liveProductName,
+      productSlug: row.productSlug,
+      variantId: row.variantId,
+      color: snapshotText(row.productSnapshot, "color") ?? row.liveColor,
+      sizeLabel:
+        snapshotText(row.productSnapshot, "sizeLabel") ?? row.liveSizeLabel,
+      audience: row.audience,
+    });
+  }
+  return subjects;
+}
 
 @Injectable()
 export class ReviewsService {
-  constructor(private readonly database: DatabaseService) {}
+  constructor(
+    private readonly database: DatabaseService,
+    private readonly audit: AuditService,
+  ) {}
 
   async getProductReviews(slug: string): Promise<ProductReviews> {
     const db = this.database.db;
@@ -72,6 +148,9 @@ export class ReviewsService {
         three: sql<number>`count(*) filter (where ${productReview.rating} = 3)`,
         four: sql<number>`count(*) filter (where ${productReview.rating} = 4)`,
         five: sql<number>`count(*) filter (where ${productReview.rating} = 5)`,
+        fitSmall: sql<number>`count(*) filter (where ${productReview.fit} = 'small')`,
+        fitTrue: sql<number>`count(*) filter (where ${productReview.fit} = 'true_to_size')`,
+        fitLarge: sql<number>`count(*) filter (where ${productReview.fit} = 'large')`,
       })
       .from(productReview)
       .where(approved);
@@ -82,8 +161,11 @@ export class ReviewsService {
         rating: productReview.rating,
         comment: productReview.comment,
         authorName: productReview.authorName,
-        color: catalogProductVariant.color,
-        sizeLabel: catalogProductVariant.sizeLabel,
+        fit: productReview.fit,
+        childAgeYears: productReview.childAgeYears,
+        productSnapshot: customerOrderLine.productSnapshot,
+        liveColor: catalogProductVariant.color,
+        liveSizeLabel: catalogProductVariant.sizeLabel,
         merchantReply: productReview.merchantReply,
         publishedAt: productReview.publishedAt,
       })
@@ -92,10 +174,18 @@ export class ReviewsService {
         catalogProductVariant,
         eq(catalogProductVariant.id, productReview.variantId),
       )
+      .innerJoin(
+        customerOrderLine,
+        eq(customerOrderLine.id, productReview.orderLineId),
+      )
       .where(approved)
       .orderBy(desc(productReview.publishedAt), desc(productReview.id))
       .limit(PUBLIC_REVIEW_LIMIT);
 
+    const fitTotal =
+      Number(aggregate?.fitSmall ?? 0) +
+      Number(aggregate?.fitTrue ?? 0) +
+      Number(aggregate?.fitLarge ?? 0);
     return {
       summary: {
         averageRating: Number(Number(aggregate?.average ?? 0).toFixed(1)),
@@ -107,15 +197,27 @@ export class ReviewsService {
           "4": Number(aggregate?.four ?? 0),
           "5": Number(aggregate?.five ?? 0),
         },
+        fitSummary:
+          fitTotal >= 5
+            ? {
+                small: Number(aggregate?.fitSmall ?? 0),
+                trueToSize: Number(aggregate?.fitTrue ?? 0),
+                large: Number(aggregate?.fitLarge ?? 0),
+                total: fitTotal,
+              }
+            : null,
       },
       reviews: rows.map((row) => ({
         id: row.id,
         rating: row.rating,
         comment: row.comment,
         authorName: row.authorName,
-        color: row.color,
-        sizeLabel: row.sizeLabel,
+        color: snapshotText(row.productSnapshot, "color") ?? row.liveColor,
+        sizeLabel:
+          snapshotText(row.productSnapshot, "sizeLabel") ?? row.liveSizeLabel,
         verifiedPurchase: true as const,
+        fit: row.fit,
+        childAgeYears: row.childAgeYears,
         merchantReply: row.merchantReply,
         publishedAt: row.publishedAt!.toISOString(),
       })),
@@ -123,18 +225,15 @@ export class ReviewsService {
   }
 
   async getTokenContext(token: string): Promise<ReviewTokenContext> {
-    const line = await this.eligibleLine(token);
-    const [existing] = await this.database.db
-      .select({ id: productReview.id })
-      .from(productReview)
-      .where(eq(productReview.orderLineId, line.orderLineId))
-      .limit(1);
+    const subject = await this.eligibleSubjectForToken(token);
+    const existing = await this.existingReview(subject);
     return {
       state: existing ? "already_reviewed" : "valid",
-      productName: line.productName,
-      productSlug: line.productSlug,
-      color: line.color,
-      sizeLabel: line.sizeLabel,
+      productName: subject.productName,
+      productSlug: subject.productSlug,
+      color: subject.color,
+      sizeLabel: subject.sizeLabel,
+      audience: subject.audience,
     };
   }
 
@@ -142,17 +241,37 @@ export class ReviewsService {
     token: string,
     input: ReviewSubmitInput,
   ): Promise<ReviewSubmitResult> {
-    const line = await this.eligibleLine(token);
+    const subject = await this.eligibleSubjectForToken(token);
     try {
-      await this.database.db.insert(productReview).values({
-        productId: line.productId,
-        variantId: line.variantId,
-        orderId: line.orderId,
-        orderLineId: line.orderLineId,
-        rating: input.rating,
-        comment: input.comment,
-        authorName: input.authorName,
-        status: "pending",
+      await this.database.db.transaction(async (tx) => {
+        const [inserted] = await tx
+          .insert(productReview)
+          .values({
+            productId: subject.productId,
+            variantId: subject.variantId,
+            orderId: subject.orderId,
+            orderLineId: subject.orderLineId,
+            comboGroupId: subject.comboGroupId,
+            rating: input.rating,
+            comment: input.comment,
+            authorName: input.authorName,
+            fit: input.fit ?? null,
+            childAgeYears: input.childAgeYears ?? null,
+            status: "pending",
+          })
+          .returning({ id: productReview.id });
+        await this.audit.append(tx, {
+          actorType: "anonymous",
+          eventType: "reviews.review_submitted",
+          subjectType: "product_review",
+          subjectId: inserted!.id,
+          metadata: {
+            orderId: subject.orderId,
+            productId: subject.productId,
+            comboGroupId: subject.comboGroupId,
+            rating: input.rating,
+          },
+        });
       });
     } catch (error) {
       if (isUniqueViolation(error)) {
@@ -167,11 +286,22 @@ export class ReviewsService {
     query: ManagedReviewListQuery,
   ): Promise<ManagedReviewPage> {
     const db = this.database.db;
-    const where = eq(productReview.status, query.status);
+    const conditions = [eq(productReview.status, query.status)];
+    if (query.rating !== undefined) {
+      conditions.push(eq(productReview.rating, query.rating));
+    }
+    if (query.productId !== undefined) {
+      conditions.push(eq(productReview.productId, query.productId));
+    }
+    const where = and(...conditions);
     const [total] = await db
       .select({ value: count() })
       .from(productReview)
       .where(where);
+    const [pending] = await db
+      .select({ value: count() })
+      .from(productReview)
+      .where(eq(productReview.status, "pending"));
     const rows = await db
       .select({
         id: productReview.id,
@@ -183,8 +313,12 @@ export class ReviewsService {
         rating: productReview.rating,
         comment: productReview.comment,
         authorName: productReview.authorName,
-        color: catalogProductVariant.color,
-        sizeLabel: catalogProductVariant.sizeLabel,
+        fit: productReview.fit,
+        childAgeYears: productReview.childAgeYears,
+        moderationReason: productReview.moderationReason,
+        productSnapshot: customerOrderLine.productSnapshot,
+        liveColor: catalogProductVariant.color,
+        liveSizeLabel: catalogProductVariant.sizeLabel,
         status: productReview.status,
         merchantReply: productReview.merchantReply,
         submittedAt: productReview.submittedAt,
@@ -196,6 +330,10 @@ export class ReviewsService {
         catalogProductVariant,
         eq(catalogProductVariant.id, productReview.variantId),
       )
+      .innerJoin(
+        customerOrderLine,
+        eq(customerOrderLine.id, productReview.orderLineId),
+      )
       .innerJoin(customerOrder, eq(customerOrder.id, productReview.orderId))
       .where(where)
       .orderBy(asc(productReview.submittedAt), asc(productReview.id))
@@ -203,13 +341,30 @@ export class ReviewsService {
       .offset(query.offset);
     const hasMore = rows.length > query.limit;
     const page = rows.slice(0, query.limit);
-    void total;
     return {
       reviews: page.map((row) => ({
-        ...row,
+        id: row.id,
+        productId: row.productId,
+        productName: row.productName,
+        productSlug: row.productSlug,
+        orderId: row.orderId,
+        orderReference: row.orderReference,
+        rating: row.rating,
+        comment: row.comment,
+        authorName: row.authorName,
+        color: snapshotText(row.productSnapshot, "color") ?? row.liveColor,
+        sizeLabel:
+          snapshotText(row.productSnapshot, "sizeLabel") ?? row.liveSizeLabel,
+        status: row.status,
+        fit: row.fit,
+        childAgeYears: row.childAgeYears,
+        moderationReason: row.moderationReason,
+        merchantReply: row.merchantReply,
         submittedAt: row.submittedAt.toISOString(),
         publishedAt: row.publishedAt?.toISOString() ?? null,
       })),
+      total: total?.value ?? 0,
+      pendingCount: pending?.value ?? 0,
       limit: query.limit,
       offset: query.offset,
       hasMore,
@@ -222,106 +377,242 @@ export class ReviewsService {
     actorId: string,
     input: ReviewModerationInput,
   ): Promise<void> {
-    const now = new Date();
-    const updated = await this.database.db
-      .update(productReview)
-      .set({
-        status: input.status,
-        publishedAt: input.status === "approved" ? now : null,
-        moderatedAt: now,
-        moderatedBy: actorId,
-        updatedAt: now,
-      })
-      .where(eq(productReview.id, id))
-      .returning({ id: productReview.id });
-    if (updated.length === 0) throw new NotFoundException("Review not found.");
-  }
-
-  async replyToReview(id: string, input: ReviewReplyInput): Promise<void> {
-    const now = new Date();
-    const updated = await this.database.db
-      .update(productReview)
-      .set({
-        merchantReply: input.reply,
-        merchantRepliedAt: now,
-        updatedAt: now,
-      })
-      .where(
-        and(eq(productReview.id, id), eq(productReview.status, "approved")),
-      )
-      .returning({ id: productReview.id });
-    if (updated.length === 0) {
-      throw new NotFoundException("Approved review not found.");
+    if (!UUID_PATTERN.test(id)) {
+      throw new BadRequestException("Review id is invalid.");
     }
-  }
-
-  async reviewLinksForOrder(orderId: string): Promise<ReviewLinks> {
-    const lines = await this.eligibleLinesForOrder(orderId);
-    if (lines.length === 0) {
-      const [order] = await this.database.db
-        .select({ id: customerOrder.id })
-        .from(customerOrder)
-        .where(eq(customerOrder.id, orderId))
+    const now = new Date();
+    await this.database.db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select({
+          id: productReview.id,
+          status: productReview.status,
+          publishedAt: productReview.publishedAt,
+        })
+        .from(productReview)
+        .where(eq(productReview.id, id))
+        .for("update")
         .limit(1);
-      if (!order) throw new NotFoundException("Order not found.");
-      return { links: [] };
+      if (!existing) throw new NotFoundException("Review not found.");
+      await tx
+        .update(productReview)
+        .set({
+          status: input.status,
+          publishedAt:
+            input.status === "approved" ? (existing.publishedAt ?? now) : null,
+          moderationReason:
+            input.status === "approved" ? null : (input.reason ?? null),
+          moderatedAt: now,
+          moderatedBy: actorId,
+          updatedAt: now,
+        })
+        .where(eq(productReview.id, id));
+      await this.audit.append(tx, {
+        actorType: "user",
+        actorId,
+        eventType: "reviews.review_moderated",
+        subjectType: "product_review",
+        subjectId: id,
+        reason: input.reason,
+        metadata: { from: existing.status, to: input.status },
+      });
+    });
+  }
+
+  async replyToReview(
+    id: string,
+    actorId: string,
+    input: ReviewReplyInput,
+  ): Promise<void> {
+    if (!UUID_PATTERN.test(id)) {
+      throw new BadRequestException("Review id is invalid.");
     }
-    const reviewed = await this.database.db
-      .select({ orderLineId: productReview.orderLineId })
-      .from(productReview)
-      .where(
-        inArray(
-          productReview.orderLineId,
-          lines.map((line) => line.orderLineId),
-        ),
-      );
-    const reviewedIds = new Set(reviewed.map((row) => row.orderLineId));
+    const now = new Date();
+    await this.database.db.transaction(async (tx) => {
+      const updated = await tx
+        .update(productReview)
+        .set({
+          merchantReply: input.reply,
+          merchantRepliedAt: now,
+          updatedAt: now,
+        })
+        .where(
+          and(eq(productReview.id, id), eq(productReview.status, "approved")),
+        )
+        .returning({ id: productReview.id });
+      if (updated.length === 0) {
+        throw new NotFoundException("Approved review not found.");
+      }
+      await this.audit.append(tx, {
+        actorType: "user",
+        actorId,
+        eventType: "reviews.review_reply_updated",
+        subjectType: "product_review",
+        subjectId: id,
+        metadata: {},
+      });
+    });
+  }
+
+  async reviewLinksForOrder(
+    orderIdOrReference: string,
+    actorId: string,
+  ): Promise<ReviewLinks> {
+    const order = await this.resolveOrder(orderIdOrReference);
+    const subjects = await this.eligibleSubjectsForOrder(order.id);
+    const reviewed = await this.reviewedSubjectKeys(subjects);
+    await this.database.db.transaction(async (tx) => {
+      await this.audit.append(tx, {
+        actorType: "user",
+        actorId,
+        eventType: "reviews.review_links_generated",
+        subjectType: "order",
+        subjectId: order.id,
+        metadata: { subjectCount: subjects.length },
+      });
+    });
     return {
-      links: lines.map((line) => ({
-        orderLineId: line.orderLineId,
-        productName: line.productName,
-        color: line.color,
-        sizeLabel: line.sizeLabel,
-        alreadyReviewed: reviewedIds.has(line.orderLineId),
-        path: `/reviews/${createReviewToken(line.orderLineId)}`,
+      orderId: order.id,
+      orderReference: order.reference,
+      links: subjects.map((subject) => ({
+        orderLineId: subject.orderLineId,
+        comboGroupId: subject.comboGroupId,
+        productName: subject.productName,
+        color: subject.color,
+        sizeLabel: subject.sizeLabel,
+        alreadyReviewed: reviewed.has(subjectKey(subject)),
+        path: `/reviews/${createReviewToken(subject.orderLineId)}`,
       })),
     };
   }
 
-  private async eligibleLine(token: string): Promise<EligibleLine> {
+  async resolveOrder(orderIdOrReference: string) {
+    const value = orderIdOrReference.trim();
+    const condition = UUID_PATTERN.test(value)
+      ? eq(customerOrder.id, value)
+      : ORDER_REFERENCE_PATTERN.test(value.toUpperCase())
+        ? eq(customerOrder.reference, value.toUpperCase())
+        : null;
+    if (!condition) {
+      throw new BadRequestException(
+        "Enter a valid order reference or order id.",
+      );
+    }
+    const [order] = await this.database.db
+      .select({ id: customerOrder.id, reference: customerOrder.reference })
+      .from(customerOrder)
+      .where(condition)
+      .limit(1);
+    if (!order) throw new NotFoundException("Order not found.");
+    return order;
+  }
+
+  async eligibleSubjectsForOrder(orderId: string): Promise<EligibleSubject[]> {
+    return this.eligibleSubjects(eq(customerOrderLine.orderId, orderId));
+  }
+
+  async reviewedSubjectKeys(subjects: EligibleSubject[]): Promise<Set<string>> {
+    if (subjects.length === 0) return new Set();
+    const rows = await this.database.db
+      .select({
+        orderLineId: productReview.orderLineId,
+        comboGroupId: productReview.comboGroupId,
+      })
+      .from(productReview)
+      .where(
+        inArray(productReview.orderId, [
+          ...new Set(subjects.map((subject) => subject.orderId)),
+        ]),
+      );
+    return new Set(
+      rows.map((row) =>
+        row.comboGroupId
+          ? `combo:${row.comboGroupId}`
+          : `line:${row.orderLineId}`,
+      ),
+    );
+  }
+
+  private async existingReview(subject: EligibleSubject) {
+    const condition = subject.comboGroupId
+      ? eq(productReview.comboGroupId, subject.comboGroupId)
+      : eq(productReview.orderLineId, subject.orderLineId);
+    const [existing] = await this.database.db
+      .select({ id: productReview.id })
+      .from(productReview)
+      .where(condition)
+      .limit(1);
+    return existing;
+  }
+
+  private async eligibleSubjectForToken(
+    token: string,
+  ): Promise<EligibleSubject> {
     const orderLineId = parseReviewToken(token);
     if (!orderLineId) {
       throw new NotFoundException("This review link is invalid or expired.");
     }
-    const [line] = await this.eligibleLines(
-      eq(customerOrderLine.id, orderLineId),
-    );
+    const [line] = await this.database.db
+      .select({ orderId: customerOrderLine.orderId })
+      .from(customerOrderLine)
+      .where(eq(customerOrderLine.id, orderLineId))
+      .limit(1);
     if (!line) {
       throw new NotFoundException(
         "This purchase is not eligible for a review yet.",
       );
     }
-    return line;
+    const subjects = await this.eligibleSubjectsForOrder(line.orderId);
+    const subject = subjects.find(
+      (candidate) =>
+        candidate.orderLineId === orderLineId ||
+        candidate.comboGroupId !== null,
+    );
+    // A token minted for any component line of a complete combo resolves
+    // to that combo's single subject; standalone tokens match their line.
+    const exact = subjects.find(
+      (candidate) => candidate.orderLineId === orderLineId,
+    );
+    const resolved = exact ?? subject;
+    if (!resolved) {
+      throw new NotFoundException(
+        "This purchase is not eligible for a review yet.",
+      );
+    }
+    if (!exact && resolved.comboGroupId) {
+      const [tokenLine] = await this.database.db
+        .select({ comboGroupId: customerOrderLine.comboGroupId })
+        .from(customerOrderLine)
+        .where(eq(customerOrderLine.id, orderLineId))
+        .limit(1);
+      if (tokenLine?.comboGroupId !== resolved.comboGroupId) {
+        throw new NotFoundException(
+          "This purchase is not eligible for a review yet.",
+        );
+      }
+    }
+    return resolved;
   }
 
-  private eligibleLinesForOrder(orderId: string): Promise<EligibleLine[]> {
-    return this.eligibleLines(eq(customerOrderLine.orderId, orderId));
-  }
-
-  // Verified purchase means: the order was delivered (fully or partially)
-  // and this line was accepted. Combo lines review the combo product,
-  // keeping the purchased variant's colour and size for display.
-  private eligibleLines(
+  private async eligibleSubjects(
     condition: ReturnType<typeof eq>,
-  ): Promise<EligibleLine[]> {
-    return this.database.db
+  ): Promise<EligibleSubject[]> {
+    const rows = await this.database.db
       .select({
         orderLineId: customerOrderLine.id,
+        comboGroupId: customerOrderLine.comboGroupId,
         orderId: customerOrderLine.orderId,
+        fulfillmentStatus: customerOrder.fulfillmentStatus,
+        acceptedQuantity: customerOrderLine.acceptedQuantity,
+        comboDeliveryOutcome: orderComboGroup.deliveryOutcome,
         productId: sql<string>`coalesce(${orderComboGroup.comboProductId}, ${catalogProductVariant.productId})`,
+        liveProductName: catalogProduct.name,
         productName: catalogProduct.name,
         productSlug: catalogProduct.slug,
+        audience: catalogProduct.audience,
         variantId: customerOrderLine.variantId,
+        productSnapshot: customerOrderLine.productSnapshot,
+        liveColor: catalogProductVariant.color,
+        liveSizeLabel: catalogProductVariant.sizeLabel,
         color: catalogProductVariant.color,
         sizeLabel: catalogProductVariant.sizeLabel,
       })
@@ -349,10 +640,17 @@ export class ReviewsService {
             "delivered",
             "partially_delivered",
           ]),
-          sql`(${customerOrderLine.acceptedQuantity} is null or ${customerOrderLine.acceptedQuantity} > 0)`,
         ),
-      );
+      )
+      .orderBy(asc(customerOrderLine.id));
+    return selectEligibleSubjects(rows as SubjectRow[]);
   }
+}
+
+export function subjectKey(subject: EligibleSubject): string {
+  return subject.comboGroupId
+    ? `combo:${subject.comboGroupId}`
+    : `line:${subject.orderLineId}`;
 }
 
 function isUniqueViolation(error: unknown): boolean {

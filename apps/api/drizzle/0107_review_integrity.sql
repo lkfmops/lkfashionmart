@@ -1,0 +1,10 @@
+ALTER TABLE "catalog"."product_review" ADD COLUMN "combo_group_id" uuid;--> statement-breakpoint
+ALTER TABLE "catalog"."product_review" ADD COLUMN "fit" text;--> statement-breakpoint
+ALTER TABLE "catalog"."product_review" ADD COLUMN "child_age_years" integer;--> statement-breakpoint
+ALTER TABLE "catalog"."product_review" ADD COLUMN "moderation_reason" text;--> statement-breakpoint
+ALTER TABLE "catalog"."product_review" ADD CONSTRAINT "product_review_combo_group_id_combo_group_id_fk" FOREIGN KEY ("combo_group_id") REFERENCES "orders"."combo_group"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+UPDATE "catalog"."product_review" AS review SET "combo_group_id" = line."combo_group_id" FROM "orders"."order_line" AS line WHERE line."id" = review."order_line_id" AND line."combo_group_id" IS NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "product_review_combo_group_uidx" ON "catalog"."product_review" USING btree ("combo_group_id") WHERE "catalog"."product_review"."combo_group_id" is not null;--> statement-breakpoint
+ALTER TABLE "catalog"."product_review" ADD CONSTRAINT "product_review_fit_check" CHECK ("catalog"."product_review"."fit" is null or "catalog"."product_review"."fit" in ('small', 'true_to_size', 'large'));--> statement-breakpoint
+ALTER TABLE "catalog"."product_review" ADD CONSTRAINT "product_review_child_age_check" CHECK ("catalog"."product_review"."child_age_years" is null or "catalog"."product_review"."child_age_years" between 0 and 17);--> statement-breakpoint
+ALTER TABLE "catalog"."product_review" ADD CONSTRAINT "product_review_moderation_reason_check" CHECK ("catalog"."product_review"."moderation_reason" is null or ("catalog"."product_review"."moderation_reason" = btrim("catalog"."product_review"."moderation_reason") and length("catalog"."product_review"."moderation_reason") between 3 and 500));

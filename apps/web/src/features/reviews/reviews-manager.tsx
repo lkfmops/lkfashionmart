@@ -39,6 +39,7 @@ export function ReviewsManager({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [orderId, setOrderId] = useState("");
   const [links, setLinks] = useState<ReviewLink[] | null>(null);
+  const [copiedPath, setCopiedPath] = useState<string | null>(null);
 
   async function run(id: string, action: () => Promise<void>) {
     setBusyId(id);
@@ -80,6 +81,40 @@ export function ReviewsManager({
             variant={query.status === status ? "default" : "outline"}
           >
             {status[0]!.toUpperCase() + status.slice(1)}
+            {status === "pending" && initialPage.pendingCount > 0
+              ? ` (${initialPage.pendingCount})`
+              : ""}
+          </Button>
+        ))}
+      </nav>
+      <p className="mt-3 text-sm text-muted-foreground">
+        {initialPage.total} {query.status} review
+        {initialPage.total === 1 ? "" : "s"}
+        {query.rating !== undefined ? ` with ${query.rating} stars` : ""} ·{" "}
+        {initialPage.pendingCount} pending moderation
+      </p>
+      <nav aria-label="Review rating" className="mt-3 flex flex-wrap gap-2">
+        <Button
+          nativeButton={false}
+          render={<Link href={`/admin/reviews?status=${query.status}`} />}
+          size="sm"
+          variant={query.rating === undefined ? "default" : "outline"}
+        >
+          All ratings
+        </Button>
+        {[5, 4, 3, 2, 1].map((rating) => (
+          <Button
+            key={rating}
+            nativeButton={false}
+            render={
+              <Link
+                href={`/admin/reviews?status=${query.status}&rating=${rating}`}
+              />
+            }
+            size="sm"
+            variant={query.rating === rating ? "default" : "outline"}
+          >
+            {rating}★
           </Button>
         ))}
       </nav>
@@ -100,8 +135,13 @@ export function ReviewsManager({
           <ReviewCard
             busy={busyId === review.id}
             key={review.id}
-            onModerate={(status) =>
-              run(review.id, () => moderateReview(review.id, { status }))
+            onModerate={(status, reason) =>
+              run(review.id, () =>
+                moderateReview(review.id, {
+                  status,
+                  ...(reason ? { reason } : {}),
+                }),
+              )
             }
             onReply={(reply) =>
               run(review.id, () => replyToReview(review.id, reply))
@@ -130,14 +170,16 @@ export function ReviewsManager({
             Review links for a delivered order
           </h2>
           <p className="text-sm text-muted-foreground">
-            Paste the order ID from the order page, then send each customer
-            their link by WhatsApp or Messenger.
+            Enter the order reference (for example ORD-026-00366) or order ID.
+            One link is generated per purchased item or combo.
           </p>
         </CardHeader>
         <CardContent>
           <form className="flex flex-wrap items-end gap-3" onSubmit={loadLinks}>
             <Field className="min-w-72 flex-1">
-              <FieldLabel htmlFor="review-order-id">Order ID</FieldLabel>
+              <FieldLabel htmlFor="review-order-id">
+                Order reference or ID
+              </FieldLabel>
               <Input
                 id="review-order-id"
                 onChange={(event) => setOrderId(event.target.value)}
@@ -160,12 +202,29 @@ export function ReviewsManager({
                     {link.alreadyReviewed ? (
                       "already reviewed"
                     ) : (
-                      <a
-                        className="break-all underline underline-offset-4"
-                        href={link.path}
-                      >
-                        {link.path}
-                      </a>
+                      <>
+                        <a
+                          className="break-all underline underline-offset-4"
+                          href={link.path}
+                        >
+                          {typeof window === "undefined"
+                            ? link.path
+                            : `${window.location.origin}${link.path}`}
+                        </a>{" "}
+                        <Button
+                          onClick={async () => {
+                            await navigator.clipboard.writeText(
+                              `${window.location.origin}${link.path}`,
+                            );
+                            setCopiedPath(link.path);
+                          }}
+                          size="sm"
+                          type="button"
+                          variant="outline"
+                        >
+                          {copiedPath === link.path ? "Copied" : "Copy"}
+                        </Button>
+                      </>
                     )}
                   </li>
                 ))}
@@ -185,10 +244,14 @@ function ReviewCard({
 }: {
   review: ManagedReview;
   busy: boolean;
-  onModerate: (status: "approved" | "rejected" | "spam") => void;
+  onModerate: (
+    status: "approved" | "rejected" | "spam",
+    reason?: string,
+  ) => void;
   onReply: (reply: string) => void;
 }) {
   const [reply, setReply] = useState(review.merchantReply ?? "");
+  const [reason, setReason] = useState(review.moderationReason ?? "");
   return (
     <Card>
       <CardContent className="grid gap-3 py-5">
@@ -221,6 +284,33 @@ function ReviewCard({
         <p className="text-sm leading-6 whitespace-pre-wrap">
           {review.comment}
         </p>
+        {(review.fit || review.childAgeYears !== null) && (
+          <p className="text-sm text-muted-foreground">
+            {review.fit
+              ? `Fit: ${review.fit === "true_to_size" ? "true to size" : review.fit}`
+              : ""}
+            {review.childAgeYears !== null
+              ? ` · Child age ${review.childAgeYears}`
+              : ""}
+          </p>
+        )}
+        {review.moderationReason && (
+          <p className="text-sm text-muted-foreground">
+            Moderation reason: {review.moderationReason}
+          </p>
+        )}
+        <Field>
+          <FieldLabel htmlFor={`reason-${review.id}`}>
+            Rejection reason (required to reject or mark spam)
+          </FieldLabel>
+          <Input
+            id={`reason-${review.id}`}
+            maxLength={500}
+            onChange={(event) => setReason(event.target.value)}
+            placeholder="Spam, abuse, personal information, or not about the product"
+            value={reason}
+          />
+        </Field>
         <div className="flex flex-wrap gap-2">
           {review.status !== "approved" && (
             <Button disabled={busy} onClick={() => onModerate("approved")}>
@@ -229,8 +319,8 @@ function ReviewCard({
           )}
           {review.status !== "rejected" && (
             <Button
-              disabled={busy}
-              onClick={() => onModerate("rejected")}
+              disabled={busy || reason.trim().length < 3}
+              onClick={() => onModerate("rejected", reason.trim())}
               variant="outline"
             >
               Reject
@@ -238,8 +328,8 @@ function ReviewCard({
           )}
           {review.status !== "spam" && (
             <Button
-              disabled={busy}
-              onClick={() => onModerate("spam")}
+              disabled={busy || reason.trim().length < 3}
+              onClick={() => onModerate("spam", reason.trim())}
               variant="ghost"
             >
               Spam
