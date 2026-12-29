@@ -91,6 +91,8 @@ export function ComboPurchase({
     createInitialSlots(combo, initialSize),
   );
   const slotListRef = useRef<HTMLDivElement>(null);
+  const sharedSizeRef = useRef<HTMLFieldSetElement>(null);
+  const [selectionRequested, setSelectionRequested] = useState(false);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [status, setStatus] = useState<string | null>(null);
 
@@ -317,6 +319,7 @@ export function ComboPurchase({
   }
 
   function changeSharedSize(size: string) {
+    setSelectionRequested(false);
     setSharedSize((current) => {
       const next = sameOption(current, size) ? "" : size;
       if (combo.selectionMode === "mix_colors_one_size" && next !== current) {
@@ -386,10 +389,28 @@ export function ComboPurchase({
       ?.focus({ preventScroll: true });
   }
 
+  /**
+   * Incomplete sets keep CTA enabled (Clarity dead clicks on disabled
+   * buttons): a tap scrolls to and highlights the missing selection and
+   * shows the prompt, instead of doing nothing.
+   */
+  function showSelectionPrompt() {
+    setSelectionRequested(true);
+    if (slotMode) {
+      showNextSlotStep();
+      return;
+    }
+    const fieldset = sharedSizeRef.current;
+    fieldset?.scrollIntoView({ behavior: "smooth", block: "center" });
+    fieldset
+      ?.querySelector<HTMLButtonElement>("button:not(:disabled)")
+      ?.focus({ preventScroll: true });
+  }
+
   async function addSelectedCombo(buyNow = false) {
     if (!inStock) return;
     if (!complete) {
-      if (slotMode) showNextSlotStep();
+      showSelectionPrompt();
       return;
     }
     setStatus(null);
@@ -422,13 +443,17 @@ export function ComboPurchase({
       .filter((line) => line.productId === productId)
       .reduce((quantity, line) => quantity + line.quantity, 0) >=
     MAX_CART_QUANTITY_PER_VARIANT;
-  // Incomplete sets keep their buttons enabled so a tap can show the next step.
+  // Incomplete sets keep their buttons enabled so a tap can show the next
+  // step (size prompt below); only stock/limit/cart state blocks the CTA.
   const blocked =
-    (!complete && !slotMode) ||
-    !inStock ||
-    quantityLimitReached ||
-    isMutating ||
-    isLoading;
+    !inStock || quantityLimitReached || isMutating || isLoading;
+  const selectionPrompt = complete
+    ? null
+    : slotMode
+      ? "Choose a size for each item to continue."
+      : !sharedSize
+        ? "Select a size to continue."
+        : `Choose exactly ${combo.itemCount} available items to continue.`;
 
   return (
     <div className="space-y-4">
@@ -460,7 +485,14 @@ export function ComboPurchase({
       )}
 
       {combo.selectionMode === "fixed_combo" ? (
-        <fieldset className="space-y-3">
+        <fieldset
+          className={`space-y-3 rounded-lg ${
+            selectionRequested && !sharedSize
+              ? "outline-2 outline-offset-4 outline-destructive"
+              : ""
+          }`}
+          ref={sharedSizeRef}
+        >
           <legend className="text-sm font-medium">
             Size for the whole set
           </legend>
@@ -641,7 +673,14 @@ export function ComboPurchase({
         </div>
       ) : (
         <>
-          <fieldset className="space-y-3">
+          <fieldset
+            className={`space-y-3 rounded-lg ${
+              selectionRequested && !sharedSize
+                ? "outline-2 outline-offset-4 outline-destructive"
+                : ""
+            }`}
+            ref={sharedSizeRef}
+          >
             <legend className="text-sm font-medium">
               One size for the whole set
             </legend>
@@ -817,6 +856,14 @@ export function ComboPurchase({
         </>
       )}
 
+      {inStock && selectionPrompt && (
+        <p
+          className={`text-sm ${selectionRequested ? "font-medium text-destructive" : "text-muted-foreground"}`}
+          role={selectionRequested ? "alert" : undefined}
+        >
+          {selectionPrompt}
+        </p>
+      )}
       {/* "Add another combo" is wider than half a 320px screen: let the
           labels wrap instead of spilling out of the buttons. */}
       <div className="grid grid-cols-2 gap-3">
@@ -845,11 +892,6 @@ export function ComboPurchase({
           <ArrowRight aria-hidden="true" /> Buy now
         </Button>
       </div>
-      {!complete && combo.selectionMode === "mix_colors_one_size" && (
-        <p aria-live="polite" className="text-sm text-muted-foreground">
-          Choose exactly {combo.itemCount} available items to continue.
-        </p>
-      )}
       {(whatsappHref || messengerHref) && (
         <div
           className={`grid gap-3 ${whatsappHref && messengerHref ? "grid-cols-2" : "grid-cols-1"}`}

@@ -46,34 +46,29 @@ export function ProductCard({
   );
 
   return (
-    <article className="flex h-full flex-col">
+    // One stretched title link covers the whole card (image, title, price,
+    // gaps): Clarity dead clicks landed on card areas between the old
+    // separate image and title links.
+    <article className="group/image group/link relative flex h-full flex-col">
       {primaryImage ? (
-        <Link
-          aria-label={`View ${product.name}${product.inStock ? "" : ", sold out"}`}
-          className="group/image block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-          prefetch={false}
-          href={href}
+        <AspectRatio
+          className="overflow-hidden bg-muted/30 shadow-sm"
+          ratio={PRODUCT_CARD_IMAGE_RATIO}
         >
-          <AspectRatio
-            className="overflow-hidden bg-muted/30 shadow-sm"
-            ratio={PRODUCT_CARD_IMAGE_RATIO}
+          <div
+            className={product.inStock ? "size-full" : "size-full opacity-60"}
           >
-            <div
-              className={product.inStock ? "size-full" : "size-full opacity-60"}
-            >
-              <ProductCardImage
-                eager={eager}
-                primary={primaryImage}
-                secondary={hoverImage}
-              />
-            </div>
-            {product.productType === "combo" && (
-              <ComboCardSummary summary={product.comboSummary} />
-            )}
-            {soldOutBar}
-            <ProductLinkStatus />
-          </AspectRatio>
-        </Link>
+            <ProductCardImage
+              eager={eager}
+              primary={primaryImage}
+              secondary={hoverImage}
+            />
+          </div>
+          {product.productType === "combo" && (
+            <ComboCardSummary summary={product.comboSummary} />
+          )}
+          {soldOutBar}
+        </AspectRatio>
       ) : (
         <AspectRatio
           aria-label={`${product.name}: image unavailable`}
@@ -90,7 +85,8 @@ export function ProductCard({
       )}
       <div className="pt-4">
         <Link
-          className="group/link relative block rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          aria-label={`View ${product.name}${product.inStock ? "" : ", sold out"}`}
+          className="block rounded-sm after:absolute after:inset-0 after:rounded-sm focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-offset-2 focus-visible:after:ring-offset-background"
           prefetch={false}
           href={href}
         >
