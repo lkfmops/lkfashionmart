@@ -7,11 +7,11 @@ public, so treat anything committed here as published.
 
 ## What runs automatically
 
-| Job | Schedule | Script | Failure behaviour |
-| --- | --- | --- | --- |
-| Database backup | Every 6 hours (`:17`) and before each deploy | `infrastructure/docker/backup.sh` | Dump is verified with `pg_restore --list`, SHA-256 checksummed, copied offsite when configured, and only then marked in `backups/last-success`. Any failure alerts. Local copies kept 14 days. |
-| Backup freshness | Hourly (`:37`) | `infrastructure/docker/backup-freshness.sh` | Alerts and exits non-zero when the newest backup is missing, at least `BACKUP_MAX_AGE_HOURS` old (default 8), or fails its checksum. |
-| Uptime health | Every 5 minutes | `infrastructure/docker/health-check.sh` | Checks `/api/health`, the homepage and the product-feed health report. Alerts and exits non-zero on any failure. |
+| Job              | Schedule                                     | Script                                      | Failure behaviour                                                                                                                                                                              |
+| ---------------- | -------------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Database backup  | Every 6 hours (`:17`) and before each deploy | `infrastructure/docker/backup.sh`           | Dump is verified with `pg_restore --list`, SHA-256 checksummed, copied offsite when configured, and only then marked in `backups/last-success`. Any failure alerts. Local copies kept 14 days. |
+| Backup freshness | Hourly (`:37`)                               | `infrastructure/docker/backup-freshness.sh` | Alerts and exits non-zero when the newest backup is missing, at least `BACKUP_MAX_AGE_HOURS` old (default 8), or fails its checksum.                                                           |
+| Uptime health    | Every 5 minutes                              | `infrastructure/docker/health-check.sh`     | Checks `/api/health`, the homepage and the product-feed health report. Alerts and exits non-zero on any failure.                                                                               |
 
 Cron entries and the configuration template are installed by
 `infrastructure/docker/init-server.sh`. After merging changes to these
@@ -69,34 +69,31 @@ in the owner's account:
 - Optionally a dead-man's-switch (Healthchecks.io style) pinged by the
   backup cron, so a silently dead cron also alerts.
 
-## Branch protection for `main` (owner, one time)
+## Branch protection for `main` (already enabled)
 
-Merges must wait for green CI; that cannot be enforced from code or by the
-Muse GitHub App (it has no repository-admin or Workflows permission), so the
-repository owner enables it once:
+The `Protect main` ruleset is active on the default branch (verified
+2026-12-29 against the GitHub rulesets API): deletions and force pushes
+are blocked, merges require a pull request (0 required approvals while
+the owner is the only reviewer), and the **`static`** and **`api`** CI
+checks must pass. Branches are not required to be up to date, so several
+PRs can merge per day without each forcing the rest to update.
 
-1. **First fix the docs-only CI gap.** `.github/workflows/ci.yml` has
-   `paths-ignore: ["**.md", "docs/**"]`, so a docs-only pull request never
-   runs CI. If `static`/`api` are required checks, such a PR would wait
-   forever. Remove the `paths-ignore` lines (owner edit in the GitHub web
-   UI, or grant the Muse GitHub App the Workflows permission so it can).
-2. GitHub → `lkfmops/lkfashionmart` → **Settings → Rules → Rulesets →
-   New branch ruleset**. Name: `Protect main`. Enforcement: **Active**.
-   Target branches: **Include default branch** (`main`).
-3. Enable rules:
-   - **Restrict deletions** and **Block force pushes**.
-   - **Require a pull request before merging** (required approvals: 0 while
-     the owner is the only reviewer, so Muse PRs are not blocked waiting
-     for a self-review; raise to 1 when a second reviewer exists).
-   - **Require status checks to pass**: add **`static`** and **`api`**
-     (the PR CI jobs). Do not add `browser`: it only runs in the full
-     nightly/release pipeline, so requiring it would block every PR.
-     "Require branches to be up to date" is optional; leave it off while
-     several PRs merge per day, or every merge forces the rest to update.
-4. Save, then prove it: open a small docs-only PR and confirm it can merge
-   only after `static` and `api` pass, and that direct pushes to `main`
-   are rejected.
+Two workflow facts that are easy to misread:
 
-Until step 1–3 are done, the working rule remains manual: never merge a PR
-before its `static` and `api` checks are green, and verify the deploy and
-live site after every merge.
+- The `paths-ignore: ["**.md", "docs/**"]` filter lives in
+  `.github/workflows/release.yml`, not `ci.yml`. A docs-only pull request
+  still runs CI and can merge once `static`/`api` pass; merging it to
+  `main` simply does not trigger a Release deploy, because no shipped
+  code changed.
+- The `browser` job (Playwright suites and production build) only runs
+  when CI is called with `full: true`, which is the nightly workflow
+  (03:00 Asia/Dhaka) — never on a pull request or a Release, where it is
+  reported as skipped. It is deliberately not a required check: requiring
+  it would block every PR. Release instead production-builds in Docker
+  and smoke-tests the images before deploying.
+
+The working rule remains: never merge a PR before its `static` and `api`
+checks are green, and verify the deploy and live site after every merge.
+Workflow files themselves can only be changed with the Workflows
+permission or through the GitHub web UI; the Muse GitHub App does not
+hold that permission.
