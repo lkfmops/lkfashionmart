@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { redactSensitivePath, sendPageView } from "./gtm-ecommerce";
 import { captureUtmAttribution } from "./utm";
+import { captureTestEventCode } from "./test-event-code";
 
 /**
  * The app is the single owner of page views: exactly one manual
@@ -20,6 +21,8 @@ export function StorefrontPageViews() {
 
   useEffect(() => {
     captureUtmAttribution();
+    // Session-scope Meta Test Events code, before any event on this route.
+    captureTestEventCode();
     if (!pathname || previousPathname.current === pathname) return;
     // Next.js updates document.title after the route commits; reading it
     // in the effect itself can capture the previous (or an empty) title.

@@ -1,5 +1,6 @@
 import { sendGTMEvent } from "@next/third-parties/google";
 import type { CURRENCY } from "@lkfashionmart/contracts";
+import { getTestEventCode } from "./test-event-code";
 
 export type EcommerceEvent =
   | "view_item_list"
@@ -121,7 +122,18 @@ function clearStaleEventFields() {
     page_location: null,
     page_title: null,
     page_referrer: null,
+    test_event_code: null,
   });
+}
+
+/**
+ * Top-level Meta Test Events code for this session, when the tester landed
+ * with one. GTM maps it with a plain Data Layer variable; the same code is
+ * also restored into checkout/confirmation URLs for the URL variable.
+ */
+function testEventCodeField(): { test_event_code?: string } {
+  const code = getTestEventCode();
+  return code ? { test_event_code: code } : {};
 }
 
 export function sendEcommerceEvent(
@@ -176,6 +188,7 @@ export function sendEcommerceEvent(
   sendGTMEvent({
     event,
     event_id: stableEventId,
+    ...testEventCodeField(),
     content_ids: contents.map((content) => content.id),
     contents,
     content_type: "product",
@@ -221,6 +234,7 @@ export function sendSearchEvent(searchTerm: string) {
   sendGTMEvent({
     event: "search",
     event_id: window.crypto.randomUUID(),
+    ...testEventCodeField(),
     search_term: term,
   });
   return true;
@@ -242,6 +256,7 @@ export function sendContactClickEvent(contact: {
   sendGTMEvent({
     event: "contact_click",
     event_id: window.crypto.randomUUID(),
+    ...testEventCodeField(),
     contact_channel: contact.channel,
     contact_location: contact.location,
     method: contact.channel,
@@ -285,6 +300,7 @@ export function sendPageView(pathname: string, pageReferrer?: string) {
     // Same event_id contract as every other event, so the browser Pixel
     // PageView and the server CAPI PageView deduplicate in Meta.
     event_id: window.crypto.randomUUID(),
+    ...testEventCodeField(),
     page_location: redactSensitivePath(
       `${pageUrl.origin}${pathname}${pageUrl.search}`,
     ),
@@ -300,6 +316,7 @@ export function sendReviewEvent(event: "review_view" | "review_submit") {
   sendGTMEvent({
     event,
     event_id: window.crypto.randomUUID(),
+    ...testEventCodeField(),
     page_location: redactSensitivePath(window.location.href),
   });
   return true;

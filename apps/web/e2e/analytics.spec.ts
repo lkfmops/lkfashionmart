@@ -377,14 +377,21 @@ test("recovering the same completed checkout reports Purchase once", async ({
     { quoteId, idempotencyKey },
   );
 
-  const checkoutUrl = `/checkout?quote=${quoteId}`;
+  // The tester landed with a Meta Test Events code. The confirmation
+  // redirect must preserve it (query + session), or the browser Purchase
+  // is missing from Test Events while the server copy shows.
+  const checkoutUrl = `/checkout?quote=${quoteId}&test_event_code=TEST12345`;
+  const confirmationUrl = new RegExp(
+    `/orders/${orderId}\\?test_event_code=TEST12345$`,
+  );
   await page.goto(checkoutUrl);
-  await expect(page).toHaveURL(new RegExp(`/orders/${orderId}$`));
+  await expect(page).toHaveURL(confirmationUrl);
   await expect.poll(() => eventsNamed("purchase").length).toBe(1);
   expect(eventsNamed("purchase")[0]).toMatchObject({
     event: "purchase",
     // Stable ids let Meta and GA4 deduplicate across browser and server.
     event_id: orderId,
+    test_event_code: "TEST12345",
     content_ids: ["00000000-0000-4000-8000-000000000b04"],
     contents: [
       {
@@ -421,10 +428,12 @@ test("recovering the same completed checkout reports Purchase once", async ({
   // pushes the order page) and reloading recover the order each time but do
   // not report it again.
   await page.goto(checkoutUrl);
-  await expect(page).toHaveURL(new RegExp(`/orders/${orderId}$`));
-  await page.goto(checkoutUrl);
-  await expect(page).toHaveURL(new RegExp(`/orders/${orderId}$`));
+  await expect(page).toHaveURL(confirmationUrl);
+  // Session storage alone (query dropped by an SPA link) still preserves it.
+  await page.goto(`/checkout?quote=${quoteId}`);
+  await expect(page).toHaveURL(confirmationUrl);
   await page.reload();
+  await expect(page).toHaveURL(confirmationUrl);
   expect(replays).toBeGreaterThanOrEqual(3);
   expect(eventsNamed("purchase")).toHaveLength(1);
 
@@ -446,7 +455,7 @@ test("recovering the same completed checkout reports Purchase once", async ({
     { quoteId },
   );
   await page.goto(checkoutUrl);
-  await expect(page).toHaveURL(new RegExp(`/orders/${orderId}$`));
+  await expect(page).toHaveURL(confirmationUrl);
   await page.waitForTimeout(500);
   expect(eventsNamed("purchase")).toHaveLength(1);
 });

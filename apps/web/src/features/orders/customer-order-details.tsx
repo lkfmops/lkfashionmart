@@ -6,6 +6,7 @@ import type { Order } from "@lkfashionmart/contracts";
 import { formatBdtPrice } from "@/lib/currency";
 import { formatDateTime } from "@/lib/date-time";
 import { fetchOrder, OrderRequestError } from "./orders-client";
+import { restoreTestEventCodeInUrl } from "@/features/analytics/test-event-code";
 import { getPathaoCustomerTracking } from "./pathao-client";
 import type { PathaoCustomerTracking } from "@lkfashionmart/contracts";
 import { CustomerOrderDetailsSkeleton } from "./order-page-skeleton";
@@ -27,6 +28,13 @@ export function CustomerOrderDetails({ orderId }: { orderId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [tracking, setTracking] = useState<PathaoCustomerTracking | null>(null);
   const [trackingUnavailable, setTrackingUnavailable] = useState(false);
+
+  // Keep the session Meta Test Events code in the confirmation URL, so a
+  // browser Purchase firing after the checkout redirect is test-visible.
+  // This page itself never emits purchase (see purchase-ledger).
+  useEffect(() => {
+    restoreTestEventCodeInUrl();
+  }, []);
 
   useEffect(() => {
     let active = true;
