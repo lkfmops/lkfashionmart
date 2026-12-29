@@ -22,7 +22,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     })),
   ];
   const seenCategorySlugs = new Set<string>();
-  const categoryEntryBySlug = new Map<string, MetadataRoute.Sitemap[number]>();
   const seenSlugs = new Set<string>();
   let offset = 0;
 
@@ -57,26 +56,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
               }
             : {}),
         };
-        categoryEntryBySlug.set(category.slug, categoryEntry);
         entries.push(categoryEntry);
       }
     }
 
     for (const product of page.products) {
-      // Category lastmod from its newest primary-category product;
-      // virtual/combo collections keep no invented date.
-      const categoryEntry = product.category
-        ? categoryEntryBySlug.get(product.category.slug)
-        : undefined;
-      if (categoryEntry) {
-        const updated = new Date(product.updatedAt);
-        if (
-          !categoryEntry.lastModified ||
-          updated > new Date(categoryEntry.lastModified)
-        ) {
-          categoryEntry.lastModified = updated;
-        }
-      }
+      // No category lastmod: membership is wider than primary category
+      // (ancestors, combo components, virtual collections) and category
+      // edits/stock changes carry no date here, so any derived date
+      // would be inaccurate. Google: omit lastmod unless it is exact.
       if (seenSlugs.has(product.slug)) continue;
       if (entries.length >= MAX_SITEMAP_URLS) {
         throw new Error(

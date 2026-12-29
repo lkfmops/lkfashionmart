@@ -147,6 +147,17 @@ test("sitemap lists the shop, about, contact and delivery pages", async ({
   expect(body).toContain("/about</loc>");
   expect(body).toContain("/contact</loc>");
   expect(body).toContain("/delivery</loc>");
+  // Category entries carry no lastmod (no accurate date exists);
+  // product entries keep theirs.
+  const categoryBlock = body.match(
+    /<url><loc>[^<]*\/shop\/categories\/[^<]*<\/loc>[\s\S]*?<\/url>/,
+  )?.[0];
+  expect(categoryBlock).toBeTruthy();
+  expect(categoryBlock).not.toContain("<lastmod>");
+  const productBlock = body.match(
+    /<url><loc>[^<]*\/shop\/products\/[^<]*<\/loc>[\s\S]*?<\/url>/,
+  )?.[0];
+  expect(productBlock).toContain("<lastmod>");
   // Product entries carry image sitemap entries for Google Images.
   expect(body).toContain("<image:image>");
   expect(body).toContain("<image:loc>");
