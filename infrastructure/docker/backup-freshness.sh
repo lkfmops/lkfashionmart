@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Backup freshness alert: fail (and alert) when the newest database backup
 # is missing, older than BACKUP_MAX_AGE_HOURS (default 8; backups run every
-# 6 hours), or fails its SHA-256 checksum. Run hourly from cron; see
+# 6 hours), lacks/fails its SHA-256 checksum, or was not copied offsite
+# (last-success must name it with offsite=ok). Run hourly from cron; see
 # docs/operations/backups-monitoring.md.
 set -euo pipefail
 umask 077
@@ -36,11 +37,22 @@ if ((age_hours >= max_age_hours)); then
   exit 1
 fi
 
-if [[ -f "$newest.sha256" ]]; then
-  if ! (cd "$BACKUP_DIR" && sha256sum -c "$(basename "$newest").sha256" >/dev/null); then
-    send_alert "LKFM backup freshness: checksum mismatch for $(basename "$newest")"
-    exit 1
-  fi
+if [[ ! -f "$newest.sha256" ]]; then
+  send_alert "LKFM backup freshness: checksum missing for $(basename "$newest")"
+  exit 1
+fi
+if ! (cd "$BACKUP_DIR" && sha256sum -c "$(basename "$newest").sha256" >/dev/null); then
+  send_alert "LKFM backup freshness: checksum mismatch for $(basename "$newest")"
+  exit 1
 fi
 
-echo "Backup fresh: $(basename "$newest") (${age_hours}h old, limit ${max_age_hours}h)."
+# A same-disk backup is not disaster recovery: only pass when the marker
+# written by backup.sh proves this exact dump was copied offsite.
+marker="$BACKUP_DIR/last-success"
+if [[ ! -f "$marker" ]] ||
+  ! grep -Fq "file=$(basename "$newest") offsite=ok" "$marker"; then
+  send_alert "LKFM backup freshness: newest backup $(basename "$newest") has no offsite=ok marker; configure offsite copy (docs/operations/backups-monitoring.md)"
+  exit 1
+fi
+
+echo "Backup fresh and offsite: $(basename "$newest") (${age_hours}h old, limit ${max_age_hours}h)."
