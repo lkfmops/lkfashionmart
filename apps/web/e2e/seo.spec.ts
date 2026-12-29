@@ -437,3 +437,29 @@ test("combo PDP metadata and selector only offer complete-set sizes", async ({
     page.getByRole("button", { name: "Choose size M" }),
   ).toHaveAttribute("aria-pressed", "false");
 });
+
+test("filtered category listings drop the guide and FAQ schema", async ({
+  page,
+}) => {
+  await page.goto("/shop/categories/t-shirts?audience=unisex");
+  await expect(
+    page.locator('meta[name="robots"]').getAttribute("content"),
+  ).resolves.toContain("noindex");
+  await expect(
+    page.getByRole("heading", { name: "T-shirts at LK Fashion Mart" }),
+  ).toHaveCount(0);
+  const filteredBlocks = await jsonLdBlocks(page);
+  expect(
+    filteredBlocks.find((block) => block["@type"] === "FAQPage"),
+  ).toBeUndefined();
+
+  // Pagination/sort alone are not filters: the guide stays.
+  await page.goto("/shop/categories/t-shirts?sort=newest&offset=0");
+  await expect(
+    page.getByRole("heading", { name: "T-shirts at LK Fashion Mart" }),
+  ).toBeVisible();
+  const unfilteredBlocks = await jsonLdBlocks(page);
+  expect(
+    unfilteredBlocks.find((block) => block["@type"] === "FAQPage"),
+  ).toBeDefined();
+});

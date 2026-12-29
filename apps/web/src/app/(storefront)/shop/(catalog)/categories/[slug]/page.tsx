@@ -169,7 +169,7 @@ export default async function StorefrontCategoryPage({
   params,
   searchParams,
 }: CategoryPageProps) {
-  const { slug } = await params;
+  const [{ slug }, query] = await Promise.all([params, searchParams]);
   const parsedSlug = CatalogCategorySlugSchema.safeParse(slug);
   if (!parsedSlug.success) notFound();
   const category = await getStorefrontCategoryBySlug(parsedSlug.data);
@@ -184,9 +184,21 @@ export default async function StorefrontCategoryPage({
       : slug.replaceAll("-", " ");
   // Visible copy and FAQ schema only for a real, stocked category: an
   // empty category is noindex, and an unavailable catalog must not gain
-  // marketing copy or structured data it cannot back up.
+  // marketing copy or structured data it cannot back up. A filtered
+  // listing (audience/type/colour/size/price/search) is not the category
+  // landing page, so its guide and FAQ must not describe the unfiltered
+  // category; pagination and sorting alone keep the guide.
+  const hasListingFilters = Object.entries(query).some(
+    ([key, value]) =>
+      !["offset", "limit", "sort"].includes(key) &&
+      value !== undefined &&
+      value !== "" &&
+      !(Array.isArray(value) && value.length === 0),
+  );
   const showCategoryCopy =
-    category.kind === "found" && category.publishedProductCount > 0;
+    category.kind === "found" &&
+    category.publishedProductCount > 0 &&
+    !hasListingFilters;
   // Breadcrumb follows the real category hierarchy from admin data:
   // Home > Shop > every ancestor (root first) > this category. A root
   // category (e.g. production T-shirt) has no ancestor segment.
