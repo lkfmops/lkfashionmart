@@ -141,6 +141,35 @@ test.describe("homepage and shop audiences", () => {
     expect(new Set(names).size).toBe(names.length);
   });
 
+  test("homepage shelves lead with in-stock products and hide a sold-out audience", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    // Every kids tee is sold out; unisex tees are in stock.
+    const fixture = await request.put(
+      `${mockApiUrl(baseURL, "/__e2e/product-grid")}?kids=1&soldoutKids=1`,
+    );
+    expect(fixture.ok()).toBe(true);
+    await page.goto("/");
+    const arrivals = page.getByRole("region", {
+      name: "New Arrivals",
+      exact: true,
+    });
+    await expect(arrivals.getByRole("article").first()).toBeVisible();
+    // In-stock-first: no sold-out kids tee fills New Arrivals while
+    // in-stock unisex tees exist, and the Kids shelf is hidden entirely.
+    await expect(arrivals.getByText("Sold out", { exact: true })).toHaveCount(
+      0,
+    );
+    await expect(
+      page.getByRole("region", { name: "Kids", exact: true }),
+    ).toHaveCount(0);
+    const unisex = page.getByRole("region", { name: "Unisex", exact: true });
+    await expect(unisex.getByRole("article").first()).toBeVisible();
+    await expect(unisex.getByText("Sold out", { exact: true })).toHaveCount(0);
+  });
+
   test("shop chips filter by audiences that have products", async ({
     page,
     request,

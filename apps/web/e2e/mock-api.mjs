@@ -949,6 +949,12 @@ const server = createServer(async (request, response) => {
                   color: "Blue",
                   sizeLabel: "M",
                   price: { amountBdt: 500 },
+                  // ?soldoutKids=1 sells out every kids tee.
+                  inStock: !(
+                    url.searchParams.get("soldoutKids") === "1" &&
+                    url.searchParams.get("kids") === "1" &&
+                    index % 3 === 0
+                  ),
                 },
               ],
             };
