@@ -1,6 +1,7 @@
 import { BadRequestException } from "@nestjs/common";
 import {
   MAX_STOREFRONT_ASSET_DERIVATIVE_BYTES,
+  STOREFRONT_BANNER_VARIANT_WIDTHS,
   MAX_STOREFRONT_BANNER_HEIGHT,
   MAX_STOREFRONT_ASSET_UPLOAD_BYTES,
   MAX_STOREFRONT_BANNER_WIDTH,
@@ -23,6 +24,24 @@ export interface ProcessedStorefrontBannerImage {
   body: Buffer;
   width: number;
   height: number;
+  variants: Array<{ body: Buffer; width: number; height: number }>;
+}
+
+/** One pre-generated responsive rendition of a processed banner. */
+export async function resizeStorefrontBannerVariant(
+  body: Buffer,
+  width: number,
+): Promise<{ body: Buffer; width: number; height: number }> {
+  const output = await sharp(body, { failOn: "warning", pages: 1 })
+    .timeout({ seconds: IMAGE_PROCESSING_TIMEOUT_SECONDS })
+    .resize({ width, withoutEnlargement: true })
+    .webp({ quality: DEFAULT_WEBP_QUALITY, effort: WEBP_EFFORT })
+    .toBuffer({ resolveWithObject: true });
+  return {
+    body: output.data,
+    width: output.info.width,
+    height: output.info.height,
+  };
 }
 
 let processingQueue: Promise<void> = Promise.resolve();
@@ -116,10 +135,17 @@ async function processWithinLimits(
     if (output.data.byteLength > MAX_STOREFRONT_ASSET_DERIVATIVE_BYTES) {
       throw new BadRequestException("The optimized image is too large.");
     }
+    const variants = [];
+    for (const width of STOREFRONT_BANNER_VARIANT_WIDTHS) {
+      if (width < output.info.width) {
+        variants.push(await resizeStorefrontBannerVariant(output.data, width));
+      }
+    }
     return {
       body: output.data,
       width: output.info.width,
       height: output.info.height,
+      variants,
     };
   } catch (error) {
     if (error instanceof BadRequestException) throw error;

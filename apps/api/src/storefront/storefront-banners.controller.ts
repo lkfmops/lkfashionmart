@@ -52,6 +52,7 @@ import { StorefrontBannersService } from "./storefront-banners.service.js";
 const BannerAssetIdSchema = z.uuid();
 const BannerAssetSha256Schema = z.string().regex(/^[0-9a-f]{64}$/);
 const BannerIdSchema = z.uuid();
+const BannerVariantWidthSchema = z.coerce.number().int().positive();
 
 @Controller("storefront")
 @UsePipes(StandardSchemaValidationPipe)
@@ -87,6 +88,30 @@ export class StorefrontBannersController {
     response.setHeader(
       "Content-Disposition",
       `inline; filename="${assetId}.webp"`,
+    );
+    response.status(200).end(asset.body);
+  }
+
+  @Get("banner-assets/:assetId/:sha256/:width.webp")
+  @AllowAnonymous()
+  async getBannerAssetVariant(
+    @Param("assetId", { schema: BannerAssetIdSchema }) assetId: string,
+    @Param("sha256", { schema: BannerAssetSha256Schema }) sha256: string,
+    @Param("width", { schema: BannerVariantWidthSchema }) width: number,
+    @Res() response: Response,
+  ): Promise<void> {
+    const asset = await this.banners.getPublicAssetVariant(
+      assetId,
+      sha256,
+      width,
+    );
+    response.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    response.setHeader("X-Content-Type-Options", "nosniff");
+    response.setHeader("Content-Type", asset.contentType);
+    response.setHeader("Content-Length", String(asset.body.byteLength));
+    response.setHeader(
+      "Content-Disposition",
+      `inline; filename="${assetId}-${width}.webp"`,
     );
     response.status(200).end(asset.body);
   }
