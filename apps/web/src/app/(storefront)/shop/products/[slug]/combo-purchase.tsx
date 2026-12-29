@@ -10,6 +10,7 @@ import type {
 } from "@lkfashionmart/contracts";
 import {
   CURRENCY,
+  getAvailableComboFacetValues,
   MAX_CART_QUANTITY_PER_VARIANT,
 } from "@lkfashionmart/contracts";
 import { ArrowRight, Package, ShoppingCart } from "lucide-react";
@@ -76,7 +77,16 @@ export function ComboPurchase({
   const error = useCartStore((state) => state.error);
   const addCombo = useCartStore((state) => state.addCombo);
   const refresh = useCartStore((state) => state.refresh);
-  const [sharedSize, setSharedSize] = useState(initialSize ?? "");
+  // A shared link may name a size whose complete fixed set is sold out;
+  // ignore it instead of preselecting an unbuyable size.
+  const [sharedSize, setSharedSize] = useState(() =>
+    combo.selectionMode === "fixed_combo"
+      ? (findOption(
+          getAvailableComboFacetValues(combo).sizes,
+          initialSize ?? "",
+        ) ?? "")
+      : (initialSize ?? ""),
+  );
   const [slots, setSlots] = useState<ComboSlot[]>(() =>
     createInitialSlots(combo, initialSize),
   );

@@ -9,6 +9,7 @@ import { getPublishedProduct } from "@/features/catalog/catalog-queries";
 import { getStorefrontMetadataDefaults } from "@/features/storefront/storefront-metadata";
 import { getPublicStorefrontSettings } from "@/features/storefront/storefront-settings";
 import { getPublicDeliveryTariff } from "@/features/delivery/public-delivery";
+import { getAvailableComboFacetValues } from "@lkfashionmart/contracts";
 import type {
   ProductReviews,
   PublicDeliveryTariff,
@@ -75,8 +76,10 @@ export async function generateMetadata({
     product.combo?.price.amountBdt ??
     product.price?.amountBdt ??
     (variantPrices.length > 0 ? Math.min(...variantPrices) : null);
-  // Colours/sizes from live variants; combos carry them on components,
-  // and a combo size only counts when every component offers it.
+  // Colours/sizes from live variants; combos carry them on components.
+  // Metadata sizes follow the same complete-set rule as shop facets, so
+  // a size without a buyable set (or a sold-out single size) is never
+  // advertised in search snippets.
   const comboComponents = product.combo?.components ?? [];
   const colors =
     comboComponents.length > 0
@@ -86,27 +89,11 @@ export async function generateMetadata({
             : component.variants.map((variant) => variant.color),
         )
       : product.variants.map((variant) => variant.color);
-  const comboSizes =
-    comboComponents.length > 0
-      ? comboComponents
-          .map(
-            (component) =>
-              new Set(component.variants.map((variant) => variant.sizeLabel)),
-          )
-          .reduce((shared, sizes) =>
-            shared.size === 0
-              ? sizes
-              : new Set([...shared].filter((size) => sizes.has(size))),
-          )
-      : new Set<string>();
-  const sizes =
-    comboSizes.size > 0
-      ? [...comboSizes]
-      : comboComponents.length > 0
-        ? comboComponents.flatMap((component) =>
-            component.variants.map((variant) => variant.sizeLabel),
-          )
-        : product.variants.map((variant) => variant.sizeLabel);
+  const sizes = product.combo
+    ? getAvailableComboFacetValues(product.combo).sizes
+    : product.variants
+        .filter((variant) => variant.inStock)
+        .map((variant) => variant.sizeLabel);
   const seo = productSeo({
     name: product.name,
     priceBdt,

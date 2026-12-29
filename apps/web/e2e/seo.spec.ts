@@ -413,3 +413,27 @@ test("product pages render with one supported Open Graph type", async ({
   await expect(productOgType).toHaveAttribute("content", "website");
   await expect(page.locator('meta[name="og:type"]')).toHaveCount(0);
 });
+
+test("combo PDP metadata and selector only offer complete-set sizes", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const fixture = await request.put(
+    `${mockApiUrl(baseURL, "/__e2e/product-grid")}?combos=1`,
+  );
+  expect(fixture.ok()).toBe(true);
+  // Fixed combo: M has a complete set, XXL is sold out on every component.
+  await page.goto("/shop/products/classic-polo-combo-1?size=XXL");
+  const description = await page
+    .locator('meta[name="description"]')
+    .getAttribute("content");
+  expect(description).toContain("Sizes: M.");
+  expect(description).not.toContain("XXL");
+  const xxl = page.getByRole("button", { name: "Choose size XXL" });
+  await expect(xxl).toBeDisabled();
+  await expect(xxl).toHaveAttribute("aria-pressed", "false");
+  await expect(
+    page.getByRole("button", { name: "Choose size M" }),
+  ).toHaveAttribute("aria-pressed", "false");
+});
