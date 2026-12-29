@@ -279,7 +279,7 @@ export function ProductGallery({
                   <AspectRatio
                     className="relative overflow-hidden rounded-lg bg-white"
                     ratio="square"
-                    >
+                  >
                     {failedSources.has(image.detail.src) ? (
                       <ImageUnavailable altText={image.altText} />
                     ) : (

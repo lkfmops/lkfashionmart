@@ -445,8 +445,7 @@ export function ComboPurchase({
     MAX_CART_QUANTITY_PER_VARIANT;
   // Incomplete sets keep their buttons enabled so a tap can show the next
   // step (size prompt below); only stock/limit/cart state blocks the CTA.
-  const blocked =
-    !inStock || quantityLimitReached || isMutating || isLoading;
+  const blocked = !inStock || quantityLimitReached || isMutating || isLoading;
   const selectionPrompt = complete
     ? null
     : slotMode
