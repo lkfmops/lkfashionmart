@@ -15,6 +15,7 @@ import {
   hasAdminAccess,
 } from "@/features/auth/auth-session";
 import { AdminSidebar } from "@/features/admin/admin-sidebar";
+import { Toaster } from "@/components/ui/toast";
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
@@ -64,6 +65,9 @@ export default async function AdminLayout({
           </div>
         </SidebarInset>
       </SidebarProvider>
+      {/* Toasts are admin-only; keeping the toaster out of the root
+          layout keeps its JS off every storefront page. */}
+      <Toaster />
     </TooltipProvider>
   );
 }

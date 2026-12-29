@@ -4,7 +4,6 @@ import { Bricolage_Grotesque, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { getStorefrontMetadataDefaults } from "@/features/storefront/storefront-metadata";
 import { getStorefrontOrigin } from "@/lib/storefront-origin";
-import { Toaster } from "@/components/ui/toast";
 
 const bricolageGrotesque = Bricolage_Grotesque({
   variable: "--font-bricolage-grotesque",
@@ -12,9 +11,12 @@ const bricolageGrotesque = Bricolage_Grotesque({
   weight: ["400", "500", "600", "700", "800"],
 });
 
+// Mono is only used by admin tables and the cookie policy, so it must
+// not preload (and compete with the LCP image) on storefront pages.
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+  preload: false,
 });
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -67,7 +69,6 @@ export default async function RootLayout({
     >
       <body className="flex min-h-full flex-col bg-background text-foreground">
         {children}
-        <Toaster />
       </body>
     </html>
   );

@@ -186,9 +186,8 @@ export function ProductGallery({
                   loading={index === 0 ? "eager" : "lazy"}
                   onError={() => markFailed(image.detail.src)}
                   onLoad={() => markLoaded(image.detail.src)}
-                  sizes="(min-width: 1024px) 35vw, 100vw"
+                  sizes="(min-width: 1536px) 435px, (min-width: 1280px) 370px, (min-width: 1024px) 29vw, 100vw"
                   src={image.detail.src}
-                  unoptimized
                 />
               </>
             )}
@@ -310,9 +309,8 @@ export function ProductGallery({
                           }
                           onError={() => markFailed(image.detail.src)}
                           onLoad={() => markLoaded(image.detail.src)}
-                          sizes="100vw"
+                          sizes="(min-width: 640px) calc(100vw - 6.5rem), 100vw"
                           src={image.detail.src}
-                          unoptimized
                         />
                       </>
                     )}
