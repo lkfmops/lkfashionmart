@@ -396,13 +396,20 @@ test("legal pages self-canonicalize and utility routes send noindex", async ({
   expect(response.headers()["x-robots-tag"]).toContain("noindex");
 });
 
-test("product pages use product Open Graph type", async ({ page }) => {
+test("product pages render with one supported Open Graph type", async ({
+  page,
+}) => {
   await page.goto("/shop/products/grid-tee-1");
-  // Exactly one og:type: product must override, not duplicate, the
-  // layout's website type.
-  await expect(page.locator('meta[property="og:type"]')).toHaveCount(1);
-  await expect(page.locator('meta[property="og:type"]')).toHaveAttribute(
-    "content",
-    "product",
+  await expect(page.getByText("Something went wrong")).toHaveCount(0);
+  await expect(page).toHaveTitle(/Grid Tee/);
+  await expect(page.locator('meta[name="description"]')).toHaveCount(1);
+  await expect(page.locator('meta[name="product:price:amount"]')).toHaveCount(
+    1,
   );
+  // Next throws on unsupported og:type "product"; exactly one valid
+  // property tag must survive with the rest of the metadata.
+  const productOgType = page.locator('meta[property="og:type"]');
+  await expect(productOgType).toHaveCount(1);
+  await expect(productOgType).toHaveAttribute("content", "website");
+  await expect(page.locator('meta[name="og:type"]')).toHaveCount(0);
 });
