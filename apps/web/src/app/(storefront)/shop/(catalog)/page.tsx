@@ -3,6 +3,7 @@ import { permanentRedirect } from "next/navigation";
 import { CatalogCategorySlugSchema } from "@lkfashionmart/contracts";
 import {
   catalogCanonical,
+  catalogPageNumber,
   parsePublishedCatalogPageQuery,
   type CatalogPageSearchParams,
 } from "@/features/catalog/catalog-queries";
@@ -20,7 +21,13 @@ export async function generateMetadata({
     searchParams,
   ]);
   const canonical = catalogCanonical("/shop", query);
-  const { title, description, keywords } = shopSeo(settings.siteName);
+  const seo = shopSeo(settings.siteName);
+  const page = catalogPageNumber("/shop", query);
+  const title = page ? `${seo.title} | Page ${page}` : seo.title;
+  const description = page
+    ? `${seo.description} Page ${page}.`
+    : seo.description;
+  const keywords = seo.keywords;
 
   return {
     title: { absolute: title },

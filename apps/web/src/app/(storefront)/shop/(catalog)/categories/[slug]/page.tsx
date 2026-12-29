@@ -11,6 +11,7 @@ import {
   getPublishedProducts,
   getStorefrontCategoryBySlug,
   catalogCanonical,
+  catalogPageNumber,
   type CatalogPageSearchParams,
 } from "@/features/catalog/catalog-queries";
 import {
@@ -123,11 +124,15 @@ export async function generateMetadata({
     defaults.settings.siteName,
     category ? await categorySummary(parsedSlug.data) : null,
   );
-  const title = seo.title;
-  const description = category ? seo.description : defaults.description;
-  const keywords = seo.keywords;
   const pathname = `/shop/categories/${parsedSlug.data}`;
   const canonical = catalogCanonical(pathname, query);
+  const page = catalogPageNumber(pathname, query);
+  const title = page ? `${seo.title} | Page ${page}` : seo.title;
+  const baseDescription = category ? seo.description : defaults.description;
+  const description = page
+    ? `${baseDescription} Page ${page}.`
+    : baseDescription;
+  const keywords = seo.keywords;
   const image = category?.image
     ? {
         url: category.image.src,
