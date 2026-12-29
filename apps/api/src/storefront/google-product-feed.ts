@@ -70,6 +70,10 @@ function serializeItem(
     // brand+MPN (SKU) is an identifier, so claiming "no" contradicts it.
     ["g:identifier_exists", item.gtin || item.mpn ? "" : "no"],
     ["g:item_group_id", item.itemGroupId],
+    [
+      "g:item_group_title",
+      item.variantOptions.length > 0 ? item.itemGroupTitle : "",
+    ],
     ["g:color", item.color],
     ["g:size", item.size],
     ["g:gender", item.gender],
@@ -82,6 +86,23 @@ function serializeItem(
     ...fields
       .filter(([, value]) => value !== "")
       .map(([name, value]) => `  ${element(name, value)}`),
+    ...item.variantOptions.map(({ name, value }) =>
+      [
+        "  <g:variant_option>",
+        `    ${element("g:name", name)}`,
+        `    ${element("g:value", value)}`,
+        "  </g:variant_option>",
+      ].join("\n"),
+    ),
+    ...item.productDetails.map(({ section, name, value }) =>
+      [
+        "  <g:product_detail>",
+        `    ${element("g:section_name", section)}`,
+        `    ${element("g:attribute_name", name)}`,
+        `    ${element("g:attribute_value", value)}`,
+        "  </g:product_detail>",
+      ].join("\n"),
+    ),
     ...shippingElements(shipping),
   ].join("\n");
   return `<item>\n${body}\n</item>`;

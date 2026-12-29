@@ -216,6 +216,100 @@ describe("buildGoogleProductFeedXml", () => {
     expect(xml).toContain("<g:max_transit_time>3</g:max_transit_time>");
   });
 
+  it("emits data-driven group, variant and product details", () => {
+    const xml = buildGoogleProductFeedXml(
+      [
+        product({
+          audience: "unisex",
+          fit: "Regular",
+          fabricGsm: 180,
+          careInstructions: "Wash cold & dry in shade.",
+          variants: [
+            {
+              id: variantId,
+              sku: "KID-PB-45",
+              color: "Pink",
+              sizeLabel: "4-5 Years",
+              price: { amountBdt: 500 },
+              compareAtPrice: null,
+              inStock: true,
+            },
+            {
+              id: "00000000-0000-4000-8000-000000000302",
+              sku: "KID-PB-56",
+              color: "Pink",
+              sizeLabel: "5-6 Years",
+              price: { amountBdt: 500 },
+              compareAtPrice: null,
+              inStock: true,
+            },
+          ],
+          descriptionDocument: {
+            type: "doc",
+            content: [
+              {
+                type: "paragraph",
+                content: [
+                  {
+                    type: "text",
+                    text: "Two-piece set. Other pack: https://shop.example/other",
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      ],
+      options,
+    );
+    expect(xml).toContain(
+      "<g:description>Two-piece set. Other pack:</g:description>",
+    );
+    expect(xml).toContain(
+      "<g:item_group_title>Pink Bow Baby Girls Set</g:item_group_title>",
+    );
+    expect(xml).toContain("<g:name>color</g:name>");
+    expect(xml).toContain("<g:value>Pink</g:value>");
+    expect(xml).toContain("<g:name>size</g:name>");
+    expect(xml).toContain("<g:value>4-5 Years</g:value>");
+    expect(xml).toContain("<g:attribute_name>Fit</g:attribute_name>");
+    expect(xml).toContain("<g:attribute_value>Regular</g:attribute_value>");
+    expect(xml).toContain("<g:attribute_name>Fabric weight</g:attribute_name>");
+    expect(xml).toContain("<g:attribute_value>180 GSM</g:attribute_value>");
+    expect(xml).toContain(
+      "<g:attribute_value>Wash cold &amp; dry in shade.</g:attribute_value>",
+    );
+    expect(xml).not.toContain("popularity_rank");
+    expect(xml).not.toContain("related_product");
+  });
+
+  it("omits variant attributes for one variant and guarded details", () => {
+    const xml = buildGoogleProductFeedXml(
+      [
+        product({
+          fit: "Regular",
+          fabricGsm: 180,
+          careInstructions: "Wash cold. ".repeat(20),
+          descriptionDocument: {
+            type: "doc",
+            content: [
+              {
+                type: "paragraph",
+                content: [{ type: "text", text: "Fabric is 180 GSM." }],
+              },
+            ],
+          },
+        }),
+      ],
+      options,
+    );
+    expect(xml).not.toContain("<g:item_group_title>");
+    expect(xml).not.toContain("<g:variant_option>");
+    // Kids fit is not shown on the PDP, GSM repeats the description,
+    // and care copy is omitted whole rather than truncated.
+    expect(xml).not.toContain("<g:product_detail>");
+  });
+
   it("escapes XML in titles", () => {
     const xml = buildGoogleProductFeedXml(
       [product({ name: "Set & <Co>" })],
@@ -307,6 +401,8 @@ describe("tracking id contract", () => {
     const xml = buildGoogleProductFeedXml([comboProduct()], options);
     expect(xml).toContain(`<g:id>${comboId}</g:id>`);
     expect(xml).toContain(`<g:item_group_id>${comboId}</g:item_group_id>`);
+    expect(xml).not.toContain("<g:item_group_title>");
+    expect(xml).not.toContain("<g:variant_option>");
 
     const tiktokRow = buildTikTokCatalogCsv([comboProduct()], options)
       .trimEnd()

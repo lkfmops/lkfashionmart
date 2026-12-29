@@ -52,6 +52,19 @@ export interface ProductFeedItem {
   googleProductCategory: string;
   /** Fabric composition as entered in admin; empty when not recorded. */
   material: string;
+  /** Shared variant-group title for Google conversational attributes. */
+  itemGroupTitle: string;
+  /** Variant-identifying options exactly as stored for this row. */
+  variantOptions: readonly { name: string; value: string }[];
+  /**
+   * Structured details not already carried by a standard feed field.
+   * Only admin-entered fit, GSM and care values are emitted.
+   */
+  productDetails: readonly {
+    section: string;
+    name: string;
+    value: string;
+  }[];
 }
 
 /**
@@ -94,14 +107,25 @@ function toItems(
   { origin, brand }: { origin: string; brand: string },
 ): ProductFeed {
   const productUrl = new URL(`/shop/products/${product.slug}`, origin);
+  const description = feedDescription(
+    (product.descriptionDocument &&
+      productDescriptionText(product.descriptionDocument)) ||
+      product.name,
+  );
+  const hasVariantOptions =
+    product.productType === "single" &&
+    product.variants.length > 1 &&
+    product.variants.every(
+      (variant) =>
+        collapseWhitespace(variant.color) !== "" &&
+        sizeValue(variant.sizeLabel) !== "",
+    );
   const shared = {
-    description: customerCopy(
-      collapseWhitespace(
-        (product.descriptionDocument &&
-          productDescriptionText(product.descriptionDocument)) ||
-          product.name,
-      ),
-    ),
+    description,
+    itemGroupTitle: hasVariantOptions
+      ? customerCopy(collapseWhitespace(product.name)).slice(0, 150).trim()
+      : "",
+    productDetails: productDetails(product, description),
     condition: "new" as const,
     brand,
     gtin: null,
@@ -173,6 +197,7 @@ function toItems(
           color: "",
           size: "",
           mpn: "",
+          variantOptions: [],
         },
       ],
       excluded: [],
@@ -215,9 +240,63 @@ function toItems(
       color: variant.color,
       size,
       mpn: variant.sku,
+      variantOptions: hasVariantOptions
+        ? [
+            {
+              name: "color",
+              value: customerCopy(collapseWhitespace(variant.color)),
+            },
+            { name: "size", value: size },
+          ]
+        : [],
     });
   }
   return feed;
+}
+
+function feedDescription(value: string): string {
+  // Product descriptions are PDP copy and may cross-link other packs.
+  // Feed descriptions describe this item only; links belong in g:link.
+  return customerCopy(
+    collapseWhitespace(value.replace(/https?:\/\/\S+/gi, " ")),
+  );
+}
+
+function productDetails(
+  product: CatalogProductDetail,
+  description: string,
+): ProductFeedItem["productDetails"] {
+  const details: ProductFeedItem["productDetails"][number][] = [];
+  const normalizedDescription = description.toLowerCase();
+  const add = (
+    section: string,
+    name: string,
+    value: string | null | undefined,
+  ) => {
+    const normalized = customerCopy(collapseWhitespace(value ?? ""));
+    const detail = `${section}:${name}:${normalized}`;
+    // Google: do not repeat description content; each detail is capped
+    // at 150 characters. Omit over-length care copy, never truncate it.
+    if (
+      normalized &&
+      detail.length <= 150 &&
+      !normalizedDescription.includes(normalized.toLowerCase())
+    ) {
+      details.push({ section, name, value: normalized });
+    }
+  };
+  // The PDP does not present fit for kids or combos; feed must not say
+  // more than the landing page.
+  if (product.productType === "single" && product.audience !== "kids") {
+    add("General", "Fit", product.fit);
+  }
+  add(
+    "Fabric & care",
+    "Fabric weight",
+    product.fabricGsm === null ? null : `${product.fabricGsm} GSM`,
+  );
+  add("Fabric & care", "Care", product.careInstructions);
+  return details;
 }
 
 /**
