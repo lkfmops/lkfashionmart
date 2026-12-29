@@ -16,6 +16,7 @@ import { HomepageCategorySection } from "@/features/storefront/homepage-category
 import { resolveHomepageCategories } from "@/features/storefront/homepage-categories";
 import {
   homepageAudiences,
+  inStockFirst,
   NewArrivalsSkeleton,
   pickVaried,
   ProductShelf,
@@ -127,7 +128,7 @@ async function HomepageCatalog() {
 
   const newestProducts = newest?.products ?? [];
   const arrivals = pickVaried(
-    newestProducts,
+    inStockFirst(newestProducts),
     shelfCount(newestProducts.length, HOMEPAGE_SHELF_SIZE),
   );
   const shown = new Set(arrivals.map(({ id }) => id));
@@ -142,7 +143,10 @@ async function HomepageCatalog() {
       const unshown = () => products.filter(({ id }) => !shown.has(id));
       // The newest page holds every audience's newest products until the
       // catalog outgrows it; only then is an audience fetched on its own.
-      if (products.length < total && unshown().length < HOMEPAGE_SHELF_SIZE) {
+      if (
+        products.length < total &&
+        unshown().filter(({ inStock }) => inStock).length < HOMEPAGE_SHELF_SIZE
+      ) {
         const page = await getPublishedProducts({
           ...arrivalsQuery,
           audience,
@@ -152,7 +156,7 @@ async function HomepageCatalog() {
       }
       // A product shows once on the page, unless its audience has no other.
       const fresh = unshown();
-      const candidates = fresh.length > 0 ? fresh : products;
+      const candidates = inStockFirst(fresh.length > 0 ? fresh : products);
       return {
         audience,
         title,
@@ -164,10 +168,13 @@ async function HomepageCatalog() {
           (publishedCategories ?? []).some(({ slug }) => slug === "kids")
             ? "/shop/categories/kids"
             : `/shop?audience=${audience}`,
-        products: pickVaried(
-          candidates,
-          shelfCount(candidates.length, HOMEPAGE_SHELF_SIZE),
-        ),
+        // An audience with nothing buyable gets no shelf at all.
+        products: candidates.some(({ inStock }) => inStock)
+          ? pickVaried(
+              candidates,
+              shelfCount(candidates.length, HOMEPAGE_SHELF_SIZE),
+            )
+          : [],
       };
     }),
   );

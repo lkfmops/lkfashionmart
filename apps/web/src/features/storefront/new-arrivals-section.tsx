@@ -30,6 +30,20 @@ export function shelfCount(available: number, max: number): number {
   return available < 4 ? available : Math.min(max, available - (available % 4));
 }
 
+/**
+ * Buyable products first, keeping the newest-first order inside each
+ * group, so a sold-out newest batch never fills a homepage shelf while
+ * in-stock products sit below it.
+ */
+export function inStockFirst(
+  products: CatalogPublishedProductListItem[],
+): CatalogPublishedProductListItem[] {
+  return [
+    ...products.filter(({ inStock }) => inStock),
+    ...products.filter(({ inStock }) => !inStock),
+  ];
+}
+
 /** Holds the section's place while the homepage streams its products. */
 export function NewArrivalsSkeleton({ count }: { count: number }) {
   return (
