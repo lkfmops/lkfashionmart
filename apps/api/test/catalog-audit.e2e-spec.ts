@@ -2651,11 +2651,14 @@ describe("catalog and security audit", () => {
         .where(
           inArray(catalogProductMedia.productId, [combo.id, soldOutSingle.id]),
         );
+      // Combo first: its components reference the single products.
+      await database.db
+        .delete(catalogProduct)
+        .where(eq(catalogProduct.id, combo.id));
       await database.db
         .delete(catalogProduct)
         .where(
           inArray(catalogProduct.id, [
-            combo.id,
             soldOutSingle.id,
             jacket.id,
             sweatshirt.id,
