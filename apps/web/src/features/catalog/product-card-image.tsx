@@ -42,7 +42,7 @@ export function ProductCardImage({
       {!primaryFailed && (
         <Image
           alt={primary.altText}
-          className={`h-full w-full object-cover ${canSwap ? "transition-opacity duration-300 motion-reduce:transition-none group-hover/image:opacity-0 group-focus-visible/image:opacity-0" : ""}`}
+          className={`h-full w-full object-cover ${canSwap ? "transition-opacity duration-300 motion-reduce:transition-none group-hover/image:opacity-0 group-focus-within/image:opacity-0" : ""}`}
           data-card-image="primary"
           data-load-state={primaryState}
           height={primary.card.height}
@@ -62,7 +62,7 @@ export function ProductCardImage({
             secondaryIsMain
               ? "opacity-100"
               : canSwap
-                ? "opacity-0 transition-opacity duration-300 motion-reduce:transition-none group-hover/image:opacity-100 group-focus-visible/image:opacity-100"
+                ? "opacity-0 transition-opacity duration-300 motion-reduce:transition-none group-hover/image:opacity-100 group-focus-within/image:opacity-100"
                 : "opacity-0"
           }`}
           data-card-image="secondary"

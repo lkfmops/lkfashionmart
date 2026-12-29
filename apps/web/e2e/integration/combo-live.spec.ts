@@ -811,7 +811,13 @@ test("Combo management to partial COD fulfillment works through the real browser
       name: "Add to cart",
       exact: true,
     });
-    await expect(fixedAddButton).toBeDisabled();
+    // Incomplete fixed set: CTA stays enabled; a tap prompts for size
+    // instead of dead-clicking a disabled button.
+    await expect(fixedAddButton).toBeEnabled();
+    await fixedAddButton.click();
+    await expect(
+      fixedPage.getByRole("alert").filter({ hasText: "Select a size" }),
+    ).toBeVisible();
     await expect(
       sharedSize.getByRole("button", { name: "Choose size S", exact: true }),
     ).toBeDisabled();
@@ -896,7 +902,11 @@ test("Combo management to partial COD fulfillment works through the real browser
       name: "Add to cart",
       exact: true,
     });
-    await expect(mixAddButton).toBeDisabled();
+    await expect(mixAddButton).toBeEnabled();
+    await mixAddButton.click();
+    await expect(
+      mixColorsPage.getByRole("alert").filter({ hasText: "Select a size" }),
+    ).toBeVisible();
     const sharedSize = mixColorsPage.getByRole("group", {
       name: "One size for the whole set",
     });

@@ -304,8 +304,11 @@ export function InfiniteProductGrid({
                     section.label
                   )}
                 </h2>
-                <span className="shrink-0 text-sm font-normal uppercase text-muted-foreground">
-                  {section.items.length} products
+                {/* Plain count label, not a control: no uppercase/pill
+                    styling that reads as a tappable PRODUCTS button. */}
+                <span className="shrink-0 cursor-default text-sm font-normal text-muted-foreground select-none">
+                  {section.items.length}{" "}
+                  {section.items.length === 1 ? "product" : "products"}
                 </span>
               </div>
               <ul aria-busy={status === "loading"} className={className}>

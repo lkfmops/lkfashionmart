@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CatalogProductDetail } from "@lkfashionmart/contracts/product-details";
 import { Expand, ImageOff, ZoomIn } from "lucide-react";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
@@ -39,6 +39,8 @@ export function ProductGallery({
   const selectedSize = searchParams.get("size");
   const [api, setApi] = useState<CarouselApi>();
   const [enlarged, setEnlarged] = useState(false);
+  // Tap (not swipe) on the mobile image opens the enlarged sheet.
+  const pointerStartX = useRef<number | null>(null);
   // Image URLs that failed to load; they show a placeholder instead of a gap.
   const [failedSources, setFailedSources] = useState<ReadonlySet<string>>(
     () => new Set(),
@@ -254,47 +256,68 @@ export function ProductGallery({
                 className="pl-0"
                 key={image.id}
               >
-                <AspectRatio
-                  className="relative overflow-hidden rounded-lg bg-white"
-                  ratio="square"
+                <button
+                  aria-label={`View image ${index + 1} full screen: ${image.altText}`}
+                  className="block w-full cursor-zoom-in outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                  onClick={(event) => {
+                    // A swipe ends in a click in some browsers; only a
+                    // near-stationary tap opens the enlarged view.
+                    if (
+                      pointerStartX.current !== null &&
+                      Math.abs(event.clientX - pointerStartX.current) > 10
+                    ) {
+                      return;
+                    }
+                    setManualSelection({ selectionKey, imageId: image.id });
+                    setEnlarged(true);
+                  }}
+                  onPointerDown={(event) => {
+                    pointerStartX.current = event.clientX;
+                  }}
+                  type="button"
                 >
-                  {failedSources.has(image.detail.src) ? (
-                    <ImageUnavailable altText={image.altText} />
-                  ) : (
-                    <>
-                      <Image
-                        alt=""
-                        aria-hidden="true"
-                        className="object-contain"
-                        fill
-                        loading={index === 0 ? "eager" : "lazy"}
-                        sizes="100vw"
-                        src={image.card.src}
-                        unoptimized
-                      />
-                      <Image
-                        alt={image.altText}
-                        className={`object-contain transition-opacity duration-300 ${
-                          loadedSources.has(image.detail.src)
-                            ? "opacity-100"
-                            : "opacity-0"
-                        }`}
-                        fetchPriority={
-                          index === selectedImageIndex ? "high" : "auto"
-                        }
-                        fill
-                        loading={
-                          index === selectedImageIndex ? "eager" : "lazy"
-                        }
-                        onError={() => markFailed(image.detail.src)}
-                        onLoad={() => markLoaded(image.detail.src)}
-                        sizes="100vw"
-                        src={image.detail.src}
-                        unoptimized
-                      />
-                    </>
-                  )}
-                </AspectRatio>
+                  <AspectRatio
+                    className="relative overflow-hidden rounded-lg bg-white"
+                    ratio="square"
+                  >
+                    {failedSources.has(image.detail.src) ? (
+                      <ImageUnavailable altText={image.altText} />
+                    ) : (
+                      <>
+                        <Image
+                          alt=""
+                          aria-hidden="true"
+                          className="object-contain"
+                          fill
+                          loading={index === 0 ? "eager" : "lazy"}
+                          sizes="100vw"
+                          src={image.card.src}
+                          unoptimized
+                        />
+                        <Image
+                          alt={image.altText}
+                          className={`object-contain transition-opacity duration-300 ${
+                            loadedSources.has(image.detail.src)
+                              ? "opacity-100"
+                              : "opacity-0"
+                          }`}
+                          fetchPriority={
+                            index === selectedImageIndex ? "high" : "auto"
+                          }
+                          fill
+                          loading={
+                            index === selectedImageIndex ? "eager" : "lazy"
+                          }
+                          onError={() => markFailed(image.detail.src)}
+                          onLoad={() => markLoaded(image.detail.src)}
+                          sizes="100vw"
+                          src={image.detail.src}
+                          unoptimized
+                        />
+                      </>
+                    )}
+                  </AspectRatio>
+                </button>
               </CarouselItem>
             ))}
           </CarouselContent>

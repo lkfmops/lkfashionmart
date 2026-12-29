@@ -285,7 +285,14 @@ export function ProductPurchase({
         </div>
       )}
 
-      <div className="space-y-3" ref={variantOptionsRef}>
+      <div
+        className={`space-y-3 rounded-lg ${
+          selectionRequested && selectionPrompt
+            ? "outline-2 outline-offset-4 outline-destructive"
+            : ""
+        }`}
+        ref={variantOptionsRef}
+      >
         {colors.length === 1 ? (
           <p className="text-sm">
             <span className="font-medium">Color:</span> {colors[0]}
