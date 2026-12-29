@@ -44,6 +44,10 @@ import {
 import { claimPurchaseReport } from "@/features/analytics/purchase-ledger";
 import { captureUtmAttribution } from "@/features/analytics/utm";
 import {
+  restoreTestEventCodeInUrl,
+  withTestEventCode,
+} from "@/features/analytics/test-event-code";
+import {
   REFUND_POLICY_HREF,
   RETURN_REQUEST_WINDOW_DAYS,
 } from "@/features/legal/store-policy";
@@ -146,6 +150,12 @@ function SinglePageCheckout({
   useEffect(() => {
     if (!ready) void refreshCart();
   }, [ready, refreshCart]);
+
+  // An SPA link into checkout drops ?test_event_code; restore the session
+  // code into the URL so GTM's URL variable resolves at purchase time.
+  useEffect(() => {
+    restoreTestEventCodeInUrl();
+  }, []);
 
   useEffect(() => {
     const phone = draftFields.phone?.trim() ?? "";
@@ -291,7 +301,10 @@ function SinglePageCheckout({
   const goToPlacedOrder = useCallback(
     (order: Pick<OrderCreated, "id" | "reference">) => {
       setPlacedOrder(order);
-      router.replace(`/orders/${order.id}`);
+      // Preserve the session test code through confirmation: purchase tags
+      // firing after this redirect must still resolve it, or the browser
+      // Purchase is missing from Meta Test Events (server copy only).
+      router.replace(withTestEventCode(`/orders/${order.id}`));
       void refreshCart().catch(() => undefined);
     },
     [refreshCart, router],
