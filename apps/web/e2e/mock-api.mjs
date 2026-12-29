@@ -715,9 +715,20 @@ function gridComboFixtures() {
       selectionMode: "fixed_combo",
       itemCount: 3,
       components: [
-        component("Classic Polo", "Navy", [option("Navy")]),
-        component("Classic Polo", "Black", [option("Black")]),
-        component("Classic Polo", "White", [option("White")]),
+        // XXL exists on every component but is sold out, so no complete
+        // fixed set is buyable at XXL; only M is.
+        component("Classic Polo", "Navy", [
+          option("Navy"),
+          option("Navy", false, "XXL"),
+        ]),
+        component("Classic Polo", "Black", [
+          option("Black"),
+          option("Black", false, "XXL"),
+        ]),
+        component("Classic Polo", "White", [
+          option("White"),
+          option("White", false, "XXL"),
+        ]),
       ],
     },
     {

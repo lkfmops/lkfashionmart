@@ -30,6 +30,7 @@ import {
   CATALOG_PRODUCT_SLUG_MAX_LENGTH,
   CatalogAudienceSchema,
   CatalogProductIdSchema,
+  getAvailableComboFacetValues,
   getComboRegularPrice,
   summarizeCatalogCombo,
   CatalogMediaDerivativesSchema,
@@ -1023,11 +1024,18 @@ export class CatalogService {
           catalogProduct,
           eq(catalogProductVariant.productId, catalogProduct.id),
         )
+        .leftJoin(
+          inventoryStockBalance,
+          eq(inventoryStockBalance.variantId, catalogProductVariant.id),
+        )
         .where(
           and(
             ...this.publishedProductEligibilityConditions(),
+            eq(catalogProduct.productType, "single"),
             eq(catalogProductVariant.isActive, true),
             isNotNull(catalogProductVariant.priceBdt),
+            // Facets only offer sizes/colours/prices a shopper can buy.
+            sql`coalesce(${inventoryStockBalance.quantityOnHand}, 0) > coalesce(${inventoryStockBalance.quantityReserved}, 0)`,
           ),
         )
         .groupBy(
@@ -1038,10 +1046,16 @@ export class CatalogService {
       this.database.db
         .select({
           productId: catalogProduct.id,
+          selectionMode: catalogCombo.selectionMode,
+          itemCount: catalogCombo.itemCount,
+          priceBdt: catalogCombo.priceBdt,
+          componentId: catalogComboComponent.id,
+          componentProductId: catalogComboComponent.productId,
+          fixedColor: catalogComboComponent.fixedColor,
+          variantId: catalogProductVariant.id,
           color: catalogProductVariant.color,
           size: catalogProductVariant.sizeLabel,
-          minPriceBdt: catalogCombo.priceBdt,
-          maxPriceBdt: catalogCombo.priceBdt,
+          availableQuantity: sql<number>`greatest(coalesce(${inventoryStockBalance.quantityOnHand}, 0) - coalesce(${inventoryStockBalance.quantityReserved}, 0), 0)::int`,
         })
         .from(catalogCombo)
         .innerJoin(
@@ -1056,6 +1070,10 @@ export class CatalogService {
           catalogProductVariant,
           eq(catalogProductVariant.productId, catalogComboComponent.productId),
         )
+        .leftJoin(
+          inventoryStockBalance,
+          eq(inventoryStockBalance.variantId, catalogProductVariant.id),
+        )
         .where(
           and(
             ...this.publishedProductEligibilityConditions(),
@@ -1069,7 +1087,102 @@ export class CatalogService {
         ),
       this.categories.listPublic(),
     ]);
-    const allVariantValues = [...variantValues, ...comboVariantValues];
+    // Combo facets need the complete-set rule, so component variants are
+    // grouped back into combos and judged by the shared helper instead of
+    // offering every component size/colour that merely exists.
+    type FacetValues = {
+      productId: string;
+      colors: string[];
+      sizes: string[];
+      priceRange: CatalogPriceRange | null;
+    };
+    const combosByProduct = new Map<
+      string,
+      {
+        selectionMode: (typeof comboVariantValues)[number]["selectionMode"];
+        itemCount: number;
+        priceBdt: number;
+        components: Map<
+          string,
+          {
+            id: string;
+            productId: string;
+            productName: string;
+            fixedColor: string | null;
+            variants: {
+              variantId: string;
+              color: string;
+              sizeLabel: string;
+              price: { amountBdt: number };
+              compareAtPrice: null;
+              inStock: boolean;
+              availableQuantity: number;
+            }[];
+          }
+        >;
+      }
+    >();
+    for (const row of comboVariantValues) {
+      let combo = combosByProduct.get(row.productId);
+      if (!combo) {
+        combo = {
+          selectionMode: row.selectionMode,
+          itemCount: row.itemCount,
+          priceBdt: row.priceBdt,
+          components: new Map(),
+        };
+        combosByProduct.set(row.productId, combo);
+      }
+      let component = combo.components.get(row.componentId);
+      if (!component) {
+        component = {
+          id: row.componentId,
+          productId: row.componentProductId,
+          productName: "",
+          fixedColor: row.fixedColor,
+          variants: [],
+        };
+        combo.components.set(row.componentId, component);
+      }
+      component.variants.push({
+        variantId: row.variantId,
+        color: row.color,
+        sizeLabel: row.size,
+        price: { amountBdt: row.priceBdt },
+        compareAtPrice: null,
+        inStock: row.availableQuantity > 0,
+        availableQuantity: row.availableQuantity,
+      });
+    }
+    const allVariantValues: FacetValues[] = [
+      ...variantValues.map((row) => ({
+        productId: row.productId,
+        colors: [row.color],
+        sizes: [row.size],
+        priceRange: {
+          minPriceBdt: row.minPriceBdt,
+          maxPriceBdt: row.maxPriceBdt,
+        },
+      })),
+      ...[...combosByProduct].map(([productId, combo]) => {
+        const facets = getAvailableComboFacetValues({
+          selectionMode: combo.selectionMode,
+          itemCount: combo.itemCount,
+          components: [...combo.components.values()],
+        });
+        return {
+          productId,
+          colors: facets.colors,
+          sizes: facets.sizes,
+          priceRange: facets.hasAvailableSet
+            ? {
+                minPriceBdt: combo.priceBdt,
+                maxPriceBdt: combo.priceBdt,
+              }
+            : null,
+        };
+      }),
+    ];
 
     const categoriesById = new Map(
       categoryOptions.categories.map((category) => [category.id, category]),
@@ -1169,18 +1282,21 @@ export class CatalogService {
     };
     let priceRange: CatalogPriceRange | null = null;
     for (const row of allVariantValues) {
-      const range = {
-        minPriceBdt: row.minPriceBdt,
-        maxPriceBdt: row.maxPriceBdt,
-      };
-      priceRange = mergePriceRanges(priceRange, range);
+      if (row.priceRange) {
+        priceRange = mergePriceRanges(priceRange, row.priceRange);
+      }
       for (const categoryId of membershipByProduct.get(row.productId) ?? []) {
         const category = categoriesById.get(categoryId);
         if (!category) continue;
         const values = categoryFacets(category.slug);
-        values.priceRange = mergePriceRanges(values.priceRange, range);
-        values.colors.add(row.color);
-        values.sizes.add(row.size);
+        if (row.priceRange) {
+          values.priceRange = mergePriceRanges(
+            values.priceRange,
+            row.priceRange,
+          );
+        }
+        for (const color of row.colors) values.colors.add(color);
+        for (const size of row.sizes) values.sizes.add(size);
       }
     }
 
@@ -1211,9 +1327,11 @@ export class CatalogService {
         })),
       audiences: audienceFacets(audienceCounts),
       productTypes: productTypeFacets(productTypeCounts),
-      colors: uniqueFilterValues(allVariantValues.map(({ color }) => color)),
+      colors: uniqueFilterValues(
+        allVariantValues.flatMap(({ colors }) => colors),
+      ),
       sizes: sortSizeValues(
-        uniqueFilterValues(allVariantValues.map(({ size }) => size)),
+        uniqueFilterValues(allVariantValues.flatMap(({ sizes }) => sizes)),
       ),
       priceRange,
     };
@@ -1277,18 +1395,19 @@ export class CatalogService {
     }
     let scopedPriceRange: CatalogPriceRange | null = null;
     for (const row of scopedVariants) {
-      scopedPriceRange = mergePriceRanges(scopedPriceRange, {
-        minPriceBdt: row.minPriceBdt,
-        maxPriceBdt: row.maxPriceBdt,
-      });
+      if (row.priceRange) {
+        scopedPriceRange = mergePriceRanges(scopedPriceRange, row.priceRange);
+      }
     }
     return {
       ...options,
       audiences: audienceFacets(scopedAudienceCounts),
       productTypes: productTypeFacets(scopedTypeCounts),
-      colors: uniqueFilterValues(scopedVariants.map(({ color }) => color)),
+      colors: uniqueFilterValues(
+        scopedVariants.flatMap(({ colors }) => colors),
+      ),
       sizes: sortSizeValues(
-        uniqueFilterValues(scopedVariants.map(({ size }) => size)),
+        uniqueFilterValues(scopedVariants.flatMap(({ sizes }) => sizes)),
       ),
       priceRange: scopedPriceRange,
     };

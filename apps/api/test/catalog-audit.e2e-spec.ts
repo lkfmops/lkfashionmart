@@ -28,6 +28,7 @@ import {
   catalogProductVariant,
 } from "../src/catalog/catalog-schema.js";
 import { getPublishedFilterOptionsCacheKey } from "../src/catalog/published-filter-cache.js";
+import { inventoryStockBalance } from "../src/inventory/inventory-schema.js";
 import { readyCatalogImageValues } from "./catalog-test-media.js";
 
 type Account = { id: string; email: string; cookie: string };
@@ -1198,6 +1199,27 @@ describe("catalog and security audit", () => {
       .set("If-Match", productEtag(variantFilterProbe.body.id, 1))
       .send({ isPublished: true, reason: "Publish variant filter fixture" })
       .expect(200);
+
+    // Facets are stock-aware: give every published fixture variant stock
+    // so its size/colour/price legitimately appears in filter options.
+    const stockedVariants = await database.db
+      .select({ id: catalogProductVariant.id })
+      .from(catalogProductVariant)
+      .where(
+        inArray(catalogProductVariant.productId, [
+          created.body.id as string,
+          cityShirt.body.id as string,
+          variantFilterProbe.body.id as string,
+        ]),
+      );
+    await database.db.insert(inventoryStockBalance).values(
+      stockedVariants.map(({ id }) => ({
+        variantId: id,
+        quantityOnHand: 5,
+        quantityReserved: 0,
+      })),
+    );
+    await getRedisClient().del(getPublishedFilterOptionsCacheKey());
 
     const literalPercentSearch = await request(app.getHttpServer())
       .get("/api/v1/catalog/products")
@@ -2457,6 +2479,194 @@ describe("catalog and security audit", () => {
             virtualCategory!.id,
           ]),
         );
+      await getRedisClient().del(getPublishedFilterOptionsCacheKey());
+    }
+  });
+  it("offers only complete-set combo sizes and in-stock single facets", async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const [category] = await database.db
+      .insert(catalogCategory)
+      .values({ name: "Stock Facets", slug: `stock-facets-${suffix}` })
+      .returning();
+    const seed = async (input: {
+      slug: string;
+      name: string;
+      productType: "single" | "combo";
+      isPublished: boolean;
+      categoryId: string | null;
+    }) => {
+      const [product] = await database.db
+        .insert(catalogProduct)
+        .values({
+          ...input,
+          audience: "unisex",
+          description: `${input.name} description`,
+        })
+        .returning();
+      productIdsToClean.add(product!.id);
+      if (input.isPublished) {
+        await database.db
+          .insert(catalogProductMedia)
+          .values(readyCatalogImageValues(product!.id, staff.id));
+      }
+      return product!;
+    };
+    // Navy-like fixed combo: only XL has a complete set. M is missing on
+    // one component and XXL is sold out on the other.
+    const jacket = await seed({
+      slug: `stock-facet-jacket-${suffix}`,
+      name: "Stock Facet Jacket",
+      productType: "single",
+      isPublished: false,
+      categoryId: null,
+    });
+    const sweatshirt = await seed({
+      slug: `stock-facet-sweatshirt-${suffix}`,
+      name: "Stock Facet Sweatshirt",
+      productType: "single",
+      isPublished: false,
+      categoryId: null,
+    });
+    const combo = await seed({
+      slug: `stock-facet-combo-${suffix}`,
+      name: "Stock Facet Navy Combo",
+      productType: "combo",
+      isPublished: true,
+      categoryId: category!.id,
+    });
+    const soldOutSingle = await seed({
+      slug: `stock-facet-single-${suffix}`,
+      name: "Stock Facet Sold Out Single",
+      productType: "single",
+      isPublished: true,
+      categoryId: category!.id,
+    });
+    const variants = await database.db
+      .insert(catalogProductVariant)
+      .values([
+        {
+          productId: jacket.id,
+          sku: `SF-J-M-${suffix}`,
+          color: "Navy",
+          sizeLabel: "M",
+          priceBdt: 1400,
+        },
+        {
+          productId: jacket.id,
+          sku: `SF-J-XL-${suffix}`,
+          color: "Navy",
+          sizeLabel: "XL",
+          priceBdt: 1400,
+        },
+        {
+          productId: jacket.id,
+          sku: `SF-J-XXL-${suffix}`,
+          color: "Navy",
+          sizeLabel: "XXL",
+          priceBdt: 1400,
+        },
+        {
+          productId: sweatshirt.id,
+          sku: `SF-S-M-${suffix}`,
+          color: "Navy",
+          sizeLabel: "M",
+          priceBdt: 900,
+        },
+        {
+          productId: sweatshirt.id,
+          sku: `SF-S-XL-${suffix}`,
+          color: "Navy",
+          sizeLabel: "XL",
+          priceBdt: 900,
+        },
+        {
+          productId: sweatshirt.id,
+          sku: `SF-S-XXL-${suffix}`,
+          color: "Navy",
+          sizeLabel: "XXL",
+          priceBdt: 900,
+        },
+        {
+          productId: soldOutSingle.id,
+          sku: `SF-T-XXL-${suffix}`,
+          color: "Teal",
+          sizeLabel: "XXL",
+          priceBdt: 9999,
+        },
+      ])
+      .returning({
+        id: catalogProductVariant.id,
+        sku: catalogProductVariant.sku,
+      });
+    const stockBySku: Record<string, number> = {
+      [`SF-J-M-${suffix}`]: 5,
+      [`SF-J-XL-${suffix}`]: 1,
+      [`SF-J-XXL-${suffix}`]: 0,
+      [`SF-S-M-${suffix}`]: 0,
+      [`SF-S-XL-${suffix}`]: 2,
+      [`SF-S-XXL-${suffix}`]: 5,
+      [`SF-T-XXL-${suffix}`]: 0,
+    };
+    await database.db.insert(inventoryStockBalance).values(
+      variants.map(({ id, sku }) => ({
+        variantId: id,
+        quantityOnHand: stockBySku[sku] ?? 0,
+        quantityReserved: 0,
+      })),
+    );
+    await database.db.insert(catalogCombo).values({
+      productId: combo.id,
+      selectionMode: "fixed_combo",
+      itemCount: 2,
+      priceBdt: 1680,
+    });
+    await database.db.insert(catalogComboComponent).values([
+      {
+        comboProductId: combo.id,
+        productId: jacket.id,
+        fixedColor: "Navy",
+        sortOrder: 0,
+      },
+      {
+        comboProductId: combo.id,
+        productId: sweatshirt.id,
+        fixedColor: "Navy",
+        sortOrder: 1,
+      },
+    ]);
+    await getRedisClient().del(getPublishedFilterOptionsCacheKey());
+    try {
+      const response = await request(app.getHttpServer())
+        .get(`/api/v1/catalog/products?category=${category!.slug}`)
+        .expect(200);
+      expect(response.body.filters.sizes).toEqual(["XL"]);
+      expect(response.body.filters.colors).toEqual(["Navy"]);
+      expect(response.body.filters.priceRange).toEqual({
+        minPriceBdt: 1680,
+        maxPriceBdt: 1680,
+      });
+    } finally {
+      await database.db
+        .delete(catalogProductMedia)
+        .where(
+          inArray(catalogProductMedia.productId, [combo.id, soldOutSingle.id]),
+        );
+      await database.db
+        .delete(catalogProduct)
+        .where(
+          inArray(catalogProduct.id, [
+            combo.id,
+            soldOutSingle.id,
+            jacket.id,
+            sweatshirt.id,
+          ]),
+        );
+      for (const id of [combo.id, soldOutSingle.id, jacket.id, sweatshirt.id]) {
+        productIdsToClean.delete(id);
+      }
+      await database.db
+        .delete(catalogCategory)
+        .where(eq(catalogCategory.id, category!.id));
       await getRedisClient().del(getPublishedFilterOptionsCacheKey());
     }
   });

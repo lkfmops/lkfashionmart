@@ -169,6 +169,121 @@ export const CatalogComboSchema = z.strictObject({
 export type CatalogCombo = z.infer<typeof CatalogComboSchema>;
 
 /**
+ * Sizes and colours a shopper can actually buy as a complete combo set.
+ * A fixed combo size needs every component's fixed-colour variant at that
+ * size, counting repeated pieces against the same variant's stock. A
+ * mix-colours-one-size size needs at least `itemCount` units available at
+ * that size. A mix-sizes set needs `itemCount` units in total, and then
+ * lists every in-stock size. Colours and the combo price only count when
+ * a complete set is available; mix-colours colours must be in stock at a
+ * qualifying size. Facets and PDP metadata share this one rule so a
+ * sold-out size is never advertised as buyable.
+ */
+export function getAvailableComboFacetValues(
+  combo: Pick<CatalogCombo, "selectionMode" | "itemCount" | "components">,
+): { hasAvailableSet: boolean; sizes: string[]; colors: string[] } {
+  if (combo.selectionMode === "fixed_combo") {
+    const candidateSizes = uniqueOptions(
+      combo.components.flatMap((component) =>
+        component.variants
+          .filter((variant) =>
+            sameOption(variant.color, component.fixedColor ?? ""),
+          )
+          .map(({ sizeLabel }) => sizeLabel),
+      ),
+    );
+    const sizes = candidateSizes.filter((size) => {
+      const demandByVariant = new Map<
+        string,
+        { demand: number; availableQuantity: number }
+      >();
+      for (const component of combo.components) {
+        const variant = component.variants.find(
+          (candidate) =>
+            sameOption(candidate.sizeLabel, size) &&
+            sameOption(candidate.color, component.fixedColor ?? ""),
+        );
+        if (!variant) return false;
+        const current = demandByVariant.get(variant.variantId);
+        demandByVariant.set(variant.variantId, {
+          demand: (current?.demand ?? 0) + 1,
+          availableQuantity: variant.availableQuantity,
+        });
+      }
+      return [...demandByVariant.values()].every(
+        ({ demand, availableQuantity }) => demand <= availableQuantity,
+      );
+    });
+    const hasAvailableSet = sizes.length > 0;
+    return {
+      hasAvailableSet,
+      sizes,
+      colors: hasAvailableSet
+        ? uniqueOptions(
+            combo.components.flatMap(({ fixedColor }) =>
+              fixedColor ? [fixedColor] : [],
+            ),
+          )
+        : [],
+    };
+  }
+
+  // The same variant can appear under more than one component row; its
+  // stock must only be counted once towards a complete set.
+  const variantsById = new Map(
+    combo.components.flatMap((component) =>
+      component.variants.map((variant) => [variant.variantId, variant]),
+    ),
+  );
+  const availableVariants = [...variantsById.values()].filter(
+    ({ availableQuantity }) => availableQuantity > 0,
+  );
+  if (combo.selectionMode === "mix_colors_one_size") {
+    const availableBySize = new Map<string, number>();
+    for (const variant of availableVariants) {
+      const size = variant.sizeLabel.trim().toLocaleLowerCase("en-US");
+      availableBySize.set(
+        size,
+        (availableBySize.get(size) ?? 0) + variant.availableQuantity,
+      );
+    }
+    const sizes = uniqueOptions(
+      availableVariants.map(({ sizeLabel }) => sizeLabel),
+    ).filter(
+      (size) =>
+        (availableBySize.get(size.trim().toLocaleLowerCase("en-US")) ?? 0) >=
+        combo.itemCount,
+    );
+    return {
+      hasAvailableSet: sizes.length > 0,
+      sizes,
+      colors: uniqueOptions(
+        availableVariants
+          .filter((variant) =>
+            sizes.some((size) => sameOption(variant.sizeLabel, size)),
+          )
+          .map(({ color }) => color),
+      ),
+    };
+  }
+
+  const hasAvailableSet =
+    availableVariants.reduce(
+      (total, { availableQuantity }) => total + availableQuantity,
+      0,
+    ) >= combo.itemCount;
+  return {
+    hasAvailableSet,
+    sizes: hasAvailableSet
+      ? uniqueOptions(availableVariants.map(({ sizeLabel }) => sizeLabel))
+      : [],
+    colors: hasAvailableSet
+      ? uniqueOptions(availableVariants.map(({ color }) => color))
+      : [],
+  };
+}
+
+/**
  * Returns the combo's configured regular price, or the lowest regular price of
  * a complete selectable set when no combo-level price is configured. A full
  * selection uses the exact selected source variants.

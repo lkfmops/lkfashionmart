@@ -10,6 +10,7 @@ import type {
 import {
   API_V1_BASE_PATH,
   CatalogMediaDerivativesSchema,
+  getAvailableComboFacetValues,
   MAX_CART_QUANTITY_PER_VARIANT,
   MAX_CATALOG_PRODUCT_MEDIA,
 } from "@lkfashionmart/contracts";
@@ -314,73 +315,7 @@ export async function loadComponentThumbnails(
 }
 
 export function comboHasAvailableSet(combo: CatalogCombo): boolean {
-  if (combo.selectionMode === "fixed_combo") {
-    const sharedSizes = new Set(
-      combo.components[0]?.variants
-        .filter(
-          (variant) =>
-            variant.availableQuantity > 0 &&
-            normalize(variant.color) ===
-              normalize(combo.components[0]!.fixedColor!),
-        )
-        .map(({ sizeLabel }) => normalize(sizeLabel)) ?? [],
-    );
-    return [...sharedSizes].some((size) =>
-      hasAvailableFixedSetAtSize(combo, size),
-    );
-  }
-  if (combo.selectionMode === "mix_sizes_and_colors") {
-    return (
-      combo.components.reduce(
-        (total, component) =>
-          total +
-          component.variants.reduce(
-            (sum, variant) => sum + variant.availableQuantity,
-            0,
-          ),
-        0,
-      ) >= combo.itemCount
-    );
-  }
-  const availableBySize = new Map<string, number>();
-  for (const component of combo.components) {
-    for (const variant of component.variants) {
-      const size = normalize(variant.sizeLabel);
-      availableBySize.set(
-        size,
-        (availableBySize.get(size) ?? 0) + variant.availableQuantity,
-      );
-    }
-  }
-  return [...availableBySize.values()].some(
-    (quantity) => quantity >= combo.itemCount,
-  );
-}
-
-function hasAvailableFixedSetAtSize(
-  combo: CatalogCombo,
-  normalizedSize: string,
-): boolean {
-  const demandByVariant = new Map<
-    string,
-    { demand: number; availableQuantity: number }
-  >();
-  for (const component of combo.components) {
-    const variant = component.variants.find(
-      (candidate) =>
-        normalize(candidate.sizeLabel) === normalizedSize &&
-        normalize(candidate.color) === normalize(component.fixedColor ?? ""),
-    );
-    if (!variant) return false;
-    const current = demandByVariant.get(variant.variantId);
-    demandByVariant.set(variant.variantId, {
-      demand: (current?.demand ?? 0) + 1,
-      availableQuantity: variant.availableQuantity,
-    });
-  }
-  return [...demandByVariant.values()].every(
-    ({ demand, availableQuantity }) => demand <= availableQuantity,
-  );
+  return getAvailableComboFacetValues(combo).hasAvailableSet;
 }
 
 export function limitComboAvailabilityForStorefront(
