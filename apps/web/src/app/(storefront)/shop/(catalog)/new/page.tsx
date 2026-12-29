@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { PublishedProductListing } from "@/app/(storefront)/_components/published-product-listing";
 import {
   catalogCanonical,
+  catalogPageNumber,
   type CatalogPageSearchParams,
 } from "@/features/catalog/catalog-queries";
 import { newArrivalsSeo } from "@/features/storefront/brand-info";
@@ -17,7 +18,13 @@ export async function generateMetadata({
     searchParams,
   ]);
   const canonical = catalogCanonical("/shop/new", query);
-  const { title, description, keywords } = newArrivalsSeo(settings.siteName);
+  const seo = newArrivalsSeo(settings.siteName);
+  const page = catalogPageNumber("/shop/new", query);
+  const title = page ? `${seo.title} | Page ${page}` : seo.title;
+  const description = page
+    ? `${seo.description} Page ${page}.`
+    : seo.description;
+  const keywords = seo.keywords;
 
   return {
     title: { absolute: title },

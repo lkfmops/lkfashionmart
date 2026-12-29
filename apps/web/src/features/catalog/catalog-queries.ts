@@ -167,6 +167,16 @@ export function catalogCanonical(
   return offset ? `${pathname}?offset=${offset}` : pathname;
 }
 
+/** Human page number for canonical paginated listings; null on page 1. */
+export function catalogPageNumber(
+  pathname: string,
+  searchParams: CatalogPageSearchParams,
+): number | null {
+  if (!catalogCanonical(pathname, searchParams)) return null;
+  const offset = parsePublishedCatalogPageQuery(searchParams)?.offset ?? 0;
+  return offset > 0 ? offset / DEFAULT_PUBLIC_CATALOG_PAGE_SIZE + 1 : null;
+}
+
 export function parseCatalogSizeGuidePageQuery(
   searchParams: CatalogPageSearchParams,
 ): CatalogSizeGuideListQuery {
