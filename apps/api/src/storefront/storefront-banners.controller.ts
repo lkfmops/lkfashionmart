@@ -42,6 +42,7 @@ import {
 } from "@lkfashionmart/contracts";
 import { z } from "zod";
 import { CookieMutationGuard } from "../platform/authorization/cookie-mutation.guard.js";
+import { StorefrontReadThrottle } from "../platform/redis/storefront-read-throttle.js";
 import {
   StorefrontAssetManageGuard,
   StorefrontAssetUploadLifecycleInterceptor,
@@ -74,6 +75,7 @@ export class StorefrontBannersController {
 
   @Get("banner-assets/:assetId/:sha256.webp")
   @AllowAnonymous()
+  @StorefrontReadThrottle()
   async getBannerAsset(
     @Param("assetId", { schema: BannerAssetIdSchema }) assetId: string,
     @Param("sha256", { schema: BannerAssetSha256Schema }) sha256: string,

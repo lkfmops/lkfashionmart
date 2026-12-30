@@ -52,6 +52,7 @@ import {
   type CatalogProductUpdateInput,
 } from "@lkfashionmart/contracts/product-details";
 import { CookieMutationGuard } from "../platform/authorization/cookie-mutation.guard.js";
+import { StorefrontReadThrottle } from "../platform/redis/storefront-read-throttle.js";
 import { CatalogService } from "./catalog.service.js";
 import {
   catalogEditEtag,
@@ -223,6 +224,7 @@ export class CatalogController {
 
   @Get()
   @AllowAnonymous()
+  @StorefrontReadThrottle()
   listPublished(
     @Query({ schema: CatalogPublishedProductListQuerySchema })
     query: CatalogPublishedProductListQuery,
@@ -232,6 +234,7 @@ export class CatalogController {
 
   @Get("filters")
   @AllowAnonymous()
+  @StorefrontReadThrottle()
   @Header("Cache-Control", "no-store")
   getPublishedFilters() {
     return this.catalog.getPublishedProductFilterOptions();
@@ -250,6 +253,7 @@ export class CatalogController {
 
   @Get(":slug")
   @AllowAnonymous()
+  @StorefrontReadThrottle()
   findPublished(
     @Param("slug", { schema: CatalogProductSlugSchema }) slug: string,
   ) {

@@ -7,6 +7,7 @@ import type {
   StorefrontBrandAsset,
 } from "@lkfashionmart/contracts";
 import { getApiInternalUrl } from "@/lib/api-internal-url.mjs";
+import { getClientIpHeaders } from "@/lib/client-ip-headers";
 
 const MAX_BRAND_ASSET_BYTES = 5 * 1024 * 1024;
 
@@ -25,13 +26,17 @@ async function readConfiguredAsset(
 ): Promise<string | null> {
   if (!asset) return null;
 
+  const requestHeaders = await getClientIpHeaders();
   try {
     const assetUrl = new URL(asset.src, getApiInternalUrl());
     const contentType = "image/png";
     if (asset.contentType !== "image/png") {
       assetUrl.searchParams.set("format", "png");
     }
-    const response = await fetch(assetUrl, { cache: "no-store" });
+    const response = await fetch(assetUrl, {
+      cache: "no-store",
+      headers: requestHeaders,
+    });
     if (!response.ok || response.headers.get("content-type") !== contentType) {
       return null;
     }

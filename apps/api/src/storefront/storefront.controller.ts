@@ -43,6 +43,7 @@ import {
   StorefrontAssetManageGuard,
   StorefrontAssetUploadLifecycleInterceptor,
 } from "./storefront-asset-upload.guard.js";
+import { StorefrontReadThrottle } from "../platform/redis/storefront-read-throttle.js";
 import { StorefrontSettingsService } from "./storefront.service.js";
 
 const BrandAssetIdSchema = z.uuid();
@@ -60,6 +61,7 @@ export class StorefrontController {
 
   @Get("settings")
   @AllowAnonymous()
+  @StorefrontReadThrottle()
   @Header("Cache-Control", "no-store")
   getPublicSettings() {
     return this.settings.getPublicSettings();
@@ -67,6 +69,7 @@ export class StorefrontController {
 
   @Get("assets/:assetId/:sha256.:extension")
   @AllowAnonymous()
+  @StorefrontReadThrottle()
   async getBrandAsset(
     @Param("assetId", { schema: BrandAssetIdSchema }) assetId: string,
     @Param("sha256", { schema: BrandAssetSha256Schema }) sha256: string,

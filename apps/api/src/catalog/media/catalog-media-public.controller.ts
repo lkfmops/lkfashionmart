@@ -15,6 +15,7 @@ import {
 } from "@lkfashionmart/contracts";
 import type { Response } from "express";
 import sharp from "sharp";
+import { StorefrontReadThrottle } from "../../platform/redis/storefront-read-throttle.js";
 import { CatalogMediaService } from "./catalog-media.service.js";
 
 const JPEG_QUALITY = 85;
@@ -26,6 +27,7 @@ export class CatalogMediaPublicController {
 
   @Get(":mediaId/:rendition/:sha256.webp")
   @AllowAnonymous()
+  @StorefrontReadThrottle()
   async getPublishedImage(
     @Param("mediaId", { schema: CatalogProductIdSchema }) mediaId: string,
     @Param("rendition", { schema: CatalogMediaRenditionSchema })

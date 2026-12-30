@@ -43,6 +43,7 @@ import {
   type CatalogCategorySlugSuggestionQuery,
 } from "@lkfashionmart/contracts";
 import { CookieMutationGuard } from "../platform/authorization/cookie-mutation.guard.js";
+import { StorefrontReadThrottle } from "../platform/redis/storefront-read-throttle.js";
 import { CategoryService } from "./category.service.js";
 import {
   catalogEditEtag,
@@ -68,6 +69,7 @@ export class CategoryController {
 
   @Get(":categoryId/image/:sha256.webp")
   @AllowAnonymous()
+  @StorefrontReadThrottle()
   async getCategoryImage(
     @Param("categoryId", { schema: CatalogCategoryIdSchema })
     categoryId: string,

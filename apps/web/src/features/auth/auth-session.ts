@@ -4,6 +4,7 @@ import { cache } from "react";
 import { headers } from "next/headers";
 import type { authClient } from "@/features/auth/auth-client";
 import { getApiInternalUrl } from "@/lib/api-internal-url.mjs";
+import { getClientIpHeaders } from "@/lib/client-ip-headers";
 import {
   API_V1_BASE_PATH,
   EffectiveAccessSchema,
@@ -23,18 +24,9 @@ export function hasAdminAccess(access: EffectiveAccess): boolean {
 
 export type InitialSession = typeof authClient.$Infer.Session | null;
 
-// Production Nginx overwrites X-Real-IP with the connecting client's address,
-// and the API reads it for Better Auth and API rate limits. Server-side calls
-// must pass it on, or every visitor's SSR request shares one rate-limit bucket.
-const CLIENT_IP_HEADER = "x-real-ip";
-
 async function getSessionRequestHeaders(): Promise<HeadersInit | null> {
-  const incoming = await headers();
-  const cookie = incoming.get("cookie");
-  if (!cookie) return null;
-
-  const clientIp = incoming.get(CLIENT_IP_HEADER);
-  return clientIp ? { cookie, [CLIENT_IP_HEADER]: clientIp } : { cookie };
+  const cookie = (await headers()).get("cookie");
+  return cookie ? { cookie, ...(await getClientIpHeaders()) } : null;
 }
 
 export async function getInitialSession(): Promise<InitialSession> {
