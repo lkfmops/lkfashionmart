@@ -573,9 +573,14 @@ function toOptions(
       left.id.localeCompare(right.id),
   );
   const byId = new Map(orderedRows.map((category) => [category.id, category]));
+  // Leaf means "products can be assigned here": only a manual child
+  // makes a category a group. Virtual combo collections scoped under
+  // a category do not, matching requireActiveLeafCategory.
   const hasChildren = new Set(
     hierarchyRows.flatMap((category) =>
-      category.parentId ? [category.parentId] : [],
+      category.parentId && category.membershipRule === "manual"
+        ? [category.parentId]
+        : [],
     ),
   );
   const children = new Map<string | null, CategoryRow[]>();

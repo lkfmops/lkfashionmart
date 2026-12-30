@@ -1,6 +1,6 @@
 import { BadRequestException, NotFoundException } from "@nestjs/common";
 import type { CatalogCategoryReference } from "@lkfashionmart/contracts";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { getDrizzleDatabase } from "../platform/database/database-client.js";
 import type { AuditTransaction } from "../platform/audit/audit.types.js";
 import { catalogCategory } from "./catalog-schema.js";
@@ -30,10 +30,19 @@ export async function requireActiveLeafCategory(
   categoryId: string,
 ) {
   const category = await requireActiveCategory(transaction, categoryId);
+  // Only a manual child turns a category into a group. A virtual
+  // combo collection scoped under it (Kids Combos under Kids) collects
+  // products automatically and must not stop the parent being the
+  // primary category of the products it scopes.
   const [child] = await transaction
     .select({ id: catalogCategory.id })
     .from(catalogCategory)
-    .where(eq(catalogCategory.parentId, category.id))
+    .where(
+      and(
+        eq(catalogCategory.parentId, category.id),
+        eq(catalogCategory.membershipRule, "manual"),
+      ),
+    )
     .limit(1);
   if (child) {
     throw new BadRequestException("Products must use a leaf category.");
