@@ -67,6 +67,7 @@ import { PathaoTokenService } from "../src/delivery/pathao/pathao-token.service.
 import { getRedisClient } from "../src/platform/redis/redis-client.js";
 import { QuoteService } from "../src/quote/quote.service.js";
 import { quoteSnapshot } from "../src/quote/quote-schema.js";
+import { reviewRequest } from "../src/reviews/reviews-schema.js";
 import {
   decryptOrderAddressSnapshot,
   encryptOrderAddressSnapshot,
@@ -5851,6 +5852,61 @@ describe("COD Orders and checkout", () => {
       .expect(201);
     return managedOrder(orderId);
   }
+
+  it("checks only the requested Order for a review when a customer tracks it", async () => {
+    const tracked = await createGuestOrder();
+    const optedOut = await createGuestOrder();
+    const untouched = await createGuestOrder();
+    const { reference } = await deliverOrder(tracked.id);
+    await deliverOrder(optedOut.id);
+    await deliverOrder(untouched.id);
+    const lookup = async () => {
+      const response = await request(app.getHttpServer())
+        .post(`${API_V1_BASE_PATH}/reviews/tracking/lookup`)
+        .set("Origin", origin)
+        .send({ reference, phone: "01712345678" })
+        .expect(200);
+      return response.body.reviewPath as string | null;
+    };
+    const requestedOrderIds = async () => {
+      const rows = await database.db
+        .select({ orderId: reviewRequest.orderId })
+        .from(reviewRequest);
+      return rows.map((row) => row.orderId).toSorted();
+    };
+    const before = await requestedOrderIds();
+
+    // The review opens some days after delivery, and only this Order is read.
+    expect(await lookup()).toBeNull();
+    expect(await requestedOrderIds()).toEqual(
+      [...before, tracked.id].toSorted(),
+    );
+    await database.db
+      .update(reviewRequest)
+      .set({ dueAt: sql`clock_timestamp() - interval '1 minute'` })
+      .where(eq(reviewRequest.orderId, tracked.id));
+    expect(await lookup()).toMatch(/^\/reviews\/order\//);
+
+    // Staff actions on one Order leave the others alone as well.
+    await request(app.getHttpServer())
+      .post(
+        `${API_V1_BASE_PATH}/reviews/manage/requests/${optedOut.id}/opt-out`,
+      )
+      .set("Origin", origin)
+      .set("Cookie", staff.cookie)
+      .expect(204);
+    expect(await requestedOrderIds()).toEqual(
+      [...before, tracked.id, optedOut.id].toSorted(),
+    );
+
+    // The staff queue still picks up every delivered Order by itself.
+    await request(app.getHttpServer())
+      .get(`${API_V1_BASE_PATH}/reviews/manage/requests`)
+      .query({ state: "due" })
+      .set("Cookie", staff.cookie)
+      .expect(200);
+    expect(await requestedOrderIds()).toContain(untouched.id);
+  });
 
   it("refunds a delivered Order and never more than the customer paid", async () => {
     const fixture = await createGuestOrder(2);
