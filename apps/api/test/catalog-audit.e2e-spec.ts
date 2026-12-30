@@ -49,6 +49,7 @@ describe("catalog and security audit", () => {
   let staff: Account;
   let customer: Account;
   const productIdsToClean = new Set<string>();
+  const categoryIdsToClean: string[] = [];
 
   async function createAccount(name: string): Promise<Account> {
     const email = `${name}@catalog-e2e.example`;
@@ -109,6 +110,15 @@ describe("catalog and security audit", () => {
         .where(inArray(catalogProduct.id, [...productIdsToClean]));
       productIdsToClean.clear();
     }
+    // Children were created after their parents, so delete in reverse
+    // to respect the self-referencing parent foreign key. Later tests
+    // in this file assume they start from an empty category table.
+    for (const categoryId of [...categoryIdsToClean].reverse()) {
+      await database.db
+        .delete(catalogCategory)
+        .where(eq(catalogCategory.id, categoryId));
+    }
+    categoryIdsToClean.length = 0;
   });
 
   it("replays product creation safely and rejects a reused command with changed input", async () => {
@@ -157,6 +167,7 @@ describe("catalog and security audit", () => {
         .set("Origin", origin)
         .send({ name, slug, reason: "Leaf rule regression check" })
         .expect(201);
+      categoryIdsToClean.push(response.body.id as string);
       return response.body.id as string;
     };
     // A category that was a leaf when its product was published, then
@@ -177,11 +188,15 @@ describe("catalog and security audit", () => {
       })
       .returning();
     productIdsToClean.add(legacyProduct!.id);
-    await database.db.insert(catalogCategory).values({
-      name: "Legacy child",
-      slug: `legacy-child-${suffix}`,
-      parentId: legacyCategoryId,
-    });
+    const [legacyChild] = await database.db
+      .insert(catalogCategory)
+      .values({
+        name: "Legacy child",
+        slug: `legacy-child-${suffix}`,
+        parentId: legacyCategoryId,
+      })
+      .returning({ id: catalogCategory.id });
+    categoryIdsToClean.push(legacyChild!.id);
 
     // Status-only unpublish with the unchanged category (the admin
     // form always sends it) must not be trapped by the leaf rule.
@@ -218,12 +233,16 @@ describe("catalog and security audit", () => {
       "Kids regression",
       `kids-regression-${suffix}`,
     );
-    await database.db.insert(catalogCategory).values({
-      name: "Kids regression combos",
-      slug: `kids-regression-combos-${suffix}`,
-      parentId: kidsCategoryId,
-      membershipRule: "combo_products",
-    });
+    const [kidsCombos] = await database.db
+      .insert(catalogCategory)
+      .values({
+        name: "Kids regression combos",
+        slug: `kids-regression-combos-${suffix}`,
+        parentId: kidsCategoryId,
+        membershipRule: "combo_products",
+      })
+      .returning({ id: catalogCategory.id });
+    categoryIdsToClean.push(kidsCombos!.id);
     const options = await request(app.getHttpServer())
       .get("/api/v1/catalog/categories")
       .expect(200);
