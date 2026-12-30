@@ -26,11 +26,13 @@ import {
 import { StandardSchemaValidationPipe } from "@nestjs/common";
 import {
   OrderIdSchema,
+  PathaoBookingReleaseInputSchema,
   PathaoCustomerTrackingLookupInputSchema,
   PathaoManagementBookingSummariesQuerySchema,
   PathaoManagementIssuesQuerySchema,
   PathaoManualReconciliationInputSchema,
   PathaoWebhookResolutionInputSchema,
+  type PathaoBookingReleaseInput,
   type PathaoManagementBookingSummariesQuery,
   type PathaoCustomerTrackingLookupInput,
   type PathaoManagementIssuesQuery,
@@ -83,6 +85,22 @@ export class PathaoManagementController {
     @Param("orderId", { schema: OrderIdSchema }) orderId: string,
   ) {
     return this.pathao.resetBooking(orderId, session.user.id);
+  }
+
+  @Post("orders/:orderId/release")
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(CookieMutationGuard)
+  releaseBooking(
+    @Session() session: UserSession,
+    @Param("orderId", { schema: OrderIdSchema }) orderId: string,
+    @Body({ schema: PathaoBookingReleaseInputSchema })
+    input: PathaoBookingReleaseInput,
+  ) {
+    return this.pathao.releaseUnresolvedBooking(
+      orderId,
+      session.user.id,
+      input,
+    );
   }
 
   @Get("issues")

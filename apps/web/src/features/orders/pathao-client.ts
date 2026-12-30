@@ -5,6 +5,7 @@ import {
   API_V1_BASE_PATH,
   ApiErrorResponseSchema,
   PathaoBookingManagementSchema,
+  PathaoBookingReleaseInputSchema,
   PathaoBookingSchema,
   PathaoCustomerTrackingSchema,
   PathaoCustomerTrackingLookupInputSchema,
@@ -12,6 +13,7 @@ import {
   PathaoManualReconciliationInputSchema,
   PathaoWebhookResolutionInputSchema,
   PathaoWebhookResolutionResultSchema,
+  type PathaoBookingReleaseInput,
   type PathaoManualReconciliationInput,
   type PathaoCustomerTrackingLookupInput,
   type PathaoWebhookResolutionInput,
@@ -57,6 +59,24 @@ export async function resetPathaoBooking(orderId: string) {
     },
   );
   return read(response, PathaoBookingSchema);
+}
+
+export async function releasePathaoBooking(
+  orderId: string,
+  input: PathaoBookingReleaseInput,
+) {
+  const validated = PathaoBookingReleaseInputSchema.parse(input);
+  const response = await fetch(
+    `${API_V1_BASE_PATH}/delivery/pathao/manage/orders/${encodeURIComponent(orderId)}/release`,
+    {
+      method: "POST",
+      cache: "no-store",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(validated),
+    },
+  );
+  return read(response, PathaoBookingManagementSchema);
 }
 
 export async function resolvePathaoWebhookIssue(

@@ -132,6 +132,13 @@ After staff confirms an order, one click in LK Fashion Mart's order panel submit
 
 For an uncertain booking, staff must verify the consignment in the Pathao Merchant Panel and provide its consignment ID, a reason, and the verification confirmation. LK Fashion Mart reuses package/store details saved with a booking; if no booking row exists, it derives quantity from the Order, uses the active default store, and applies the same 0.5 kg minimum. Staff do not re-enter those derived values.
 
+**When a booking fails:**
+
+- Pathao answers HTTP `400`, `401`, `403`, `404` or `422`: the booking was refused and no parcel exists. LK Fashion Mart closes the booking, frees the Order, and shows staff Pathao's message with the names of the refused fields. Staff can correct the Order, book again, use another courier, or cancel.
+- Any other failure (timeout, lost connection, `408`, `409`, `429`, `5xx`, unreadable reply) may hide a real parcel, so the Order stays locked. Staff search the Merchant Panel for the Order reference. If a parcel exists, they reconcile it. If not, they use **Release this order** with a reason; the reason is kept in the audit log. A booking that is confirmed or still being sent cannot be released.
+
+Pathao's supplied documentation does not list its error codes, so this split is LK Fashion Mart's own rule (`isBookingRefusal` in `pathao.service.ts`).
+
 The Create Order table specifies `item_weight` as a float and `amount_to_collect` as an integer. Its cURL example quotes `item_weight` as text. LK Fashion Mart follows the field table: integer IDs, enum codes, quantity, and collection amount are JSON numbers; weight is a JSON number; documented text fields are JSON strings. The adapter rejects numeric strings where Pathao documents a numeric response field.
 
 ## Price calculation

@@ -370,8 +370,9 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Extract only the provider error code/message from an error body, bounded
- * and sanitized for logs: no payloads, credentials, or recipient data.
+ * Extract only the provider error code/message and the names of refused fields
+ * from an error body, bounded and sanitized for logs and staff: no payloads,
+ * credentials, or recipient data.
  */
 async function readProviderErrorDetail(
   response: Response,
@@ -392,7 +393,18 @@ async function readProviderErrorDetail(
       )
       .map((value) => sanitizeProviderDetail(String(value)))
       .filter((value) => value !== "");
-    return parts.length > 0 ? parts.join(": ").slice(0, 200) : null;
+    const fields = isObject(parsed.errors)
+      ? Object.keys(parsed.errors)
+          .filter((field) => /^[a-z][a-z_]{0,39}$/.test(field))
+          .slice(0, 5)
+      : [];
+    const detail = [
+      parts.join(": ").slice(0, 200),
+      fields.length > 0 ? `(${fields.join(", ")})` : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+    return detail || null;
   } catch {
     return null;
   }

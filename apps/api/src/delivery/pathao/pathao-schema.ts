@@ -153,7 +153,8 @@ export const pathaoBooking = deliverySchema.table(
     ),
     check(
       "pathao_booking_result_check",
-      sql`(${table.status} in ('booked', 'cancelled') and ${table.consignmentId} is not null) or (${table.status} not in ('booked', 'cancelled') and ${table.consignmentId} is null)`,
+      // A cancelled booking has no consignment when Pathao never made a parcel.
+      sql`${table.status} = 'cancelled' or ((${table.status} = 'booked') = (${table.consignmentId} is not null))`,
     ),
     check(
       "pathao_booking_delivery_fee_check",

@@ -771,6 +771,13 @@
       "when": 1798454230481,
       "tag": "0109_review_collection",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1798614256462,
+      "tag": "0110_pathao_booking_without_parcel",
+      "breakpoints": true
     }
   ]
 }

@@ -20,6 +20,7 @@ import {
   PATHAO_MINIMUM_ITEM_WEIGHT_KG,
   type PathaoBooking,
   type PathaoBookingManagement,
+  type PathaoBookingReleaseInput,
   type PathaoCustomerTracking,
   type PathaoCustomerTrackingLookup,
   type PathaoDeliveryType,
@@ -99,6 +100,14 @@ const PATHAO_PARCEL_ITEM_TYPE = 2;
 // Claims recovered after a worker lease expires count as processing attempts.
 // This is an LK Fashion Mart retry policy; Pathao does not publish a retry guarantee.
 const MAX_WEBHOOK_ATTEMPTS = 8;
+// Answers that mean Pathao turned the booking down before making a parcel.
+// Any other failure (timeout, 408, 409, 429, 5xx, unreadable reply) may hide a
+// real parcel, so it stays uncertain until staff check the Merchant Panel.
+const BOOKING_REFUSAL_HTTP_STATUSES = new Set([400, 401, 403, 404, 422]);
+const UNRESOLVED_BOOKING_STATUSES = [
+  "outcome_unknown",
+  "reconciliation_required",
+] as const satisfies readonly PathaoBookingClaimStatus[];
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -196,6 +205,9 @@ export class PathaoService {
       const replay = this.assertReplay(existing, commandId);
       await this.ensureBookingClaim(existing);
       return replay;
+    }
+    if (existing?.commandId === commandId && existing.consignmentId === null) {
+      throw bookingRefused(null);
     }
     const config = requiredPathaoConfiguration();
     const deliveryType = PATHAO_NORMAL_DELIVERY_TYPE;
@@ -352,6 +364,12 @@ export class PathaoService {
       );
       return toBooking(updated);
     } catch (error) {
+      if (
+        isBookingRefusal(error) &&
+        (await this.closeRefusedBooking(created.id, staffId, error))
+      ) {
+        throw bookingRefused(error.providerDetail ?? error.code);
+      }
       await this.markUnknown(created.id, staffId, error);
       return this.getBookingById(created.id);
     }
@@ -399,6 +417,71 @@ export class PathaoService {
       }
       return toBooking(result.booking);
     });
+  }
+
+  /**
+   * Frees an Order whose booking never got a clear answer, once staff have
+   * checked that Pathao holds no parcel for it. A parcel that does exist must
+   * be reconciled instead.
+   */
+  async releaseUnresolvedBooking(
+    orderId: string,
+    staffId: string,
+    input: PathaoBookingReleaseInput,
+  ): Promise<PathaoBookingManagement> {
+    await this.expireInterruptedBookings();
+    const claimStatus = await this.orders.getPathaoBookingClaimStatus(orderId);
+    await this.database.db.transaction(async (transaction) => {
+      const [booking] = await transaction
+        .select()
+        .from(pathaoBooking)
+        .where(
+          and(
+            eq(pathaoBooking.orderId, orderId),
+            ne(pathaoBooking.status, "cancelled"),
+          ),
+        )
+        .for("update")
+        .limit(1);
+      // Already released, or never booked: there is nothing to free.
+      if (!booking && !claimStatus) return;
+      const releasable =
+        !booking ||
+        UNRESOLVED_BOOKING_STATUSES.some((status) => status === booking.status);
+      if (
+        !releasable ||
+        !(await this.orders.releasePathaoBookingClaimWithinTransaction(
+          transaction,
+          orderId,
+          UNRESOLVED_BOOKING_STATUSES,
+        ))
+      ) {
+        throw new ConflictException(
+          "This Pathao booking is confirmed or still being sent, so it can't be released. Refresh and check it again.",
+          { errorCode: "PATHAO_BOOKING_NOT_RELEASABLE" },
+        );
+      }
+      if (booking) {
+        await this.closeBookingWithoutParcel(
+          transaction,
+          booking.id,
+          booking.lastErrorCode,
+        );
+      }
+      await this.appendAudit(transaction, {
+        actorId: staffId,
+        eventType: "commerce.pathao_booking_released",
+        orderId,
+        reason: input.reason,
+        metadata: {
+          bookingId: booking?.id ?? null,
+          previousStatus: booking?.status ?? claimStatus,
+          errorCode: booking?.lastErrorCode ?? null,
+          noParcelVerifiedInPathaoPanel: input.verifiedNoParcelInPathaoPanel,
+        },
+      });
+    });
+    return this.getManagementDetails(orderId);
   }
 
   async syncManagementBookingStatus(orderId: string): Promise<PathaoBooking> {
@@ -2234,6 +2317,71 @@ export class PathaoService {
       );
   }
 
+  /**
+   * Closes a booking Pathao refused and frees its Order in one step. Returns
+   * false when the booking is no longer waiting for this answer.
+   */
+  private async closeRefusedBooking(
+    bookingId: string,
+    staffId: string,
+    refusal: PathaoRequestError,
+  ): Promise<boolean> {
+    return this.database.db.transaction(async (transaction) => {
+      const [booking] = await transaction
+        .select()
+        .from(pathaoBooking)
+        .where(eq(pathaoBooking.id, bookingId))
+        .for("update")
+        .limit(1);
+      if (booking?.status !== "submitting") return false;
+      const released =
+        await this.orders.releasePathaoBookingClaimWithinTransaction(
+          transaction,
+          booking.orderId,
+          ["submitting"],
+        );
+      if (!released) return false;
+      await this.closeBookingWithoutParcel(
+        transaction,
+        booking.id,
+        refusal.code,
+      );
+      await this.appendAudit(transaction, {
+        actorId: staffId,
+        eventType: "commerce.pathao_booking_refused",
+        orderId: booking.orderId,
+        reason:
+          "Pathao refused the booking and made no parcel; the Order was freed.",
+        metadata: {
+          bookingId: booking.id,
+          commandId: booking.commandId,
+          errorCode: refusal.code,
+        },
+      });
+      return true;
+    });
+  }
+
+  private async closeBookingWithoutParcel(
+    transaction: AuditTransaction,
+    bookingId: string,
+    lastErrorCode: string | null,
+  ): Promise<void> {
+    const closed = await transaction
+      .update(pathaoBooking)
+      .set({
+        status: "cancelled",
+        trackingProgress: "cancelled",
+        lastErrorCode,
+        updatedAt: sql`clock_timestamp()`,
+      })
+      .where(eq(pathaoBooking.id, bookingId))
+      .returning({ id: pathaoBooking.id });
+    if (closed.length === 0) {
+      throw new Error("Pathao booking disappeared while it was being closed.");
+    }
+  }
+
   private async markUnknown(
     bookingId: string,
     staffId: string,
@@ -2326,6 +2474,7 @@ export class PathaoService {
       await this.orders.releasePathaoBookingClaimWithinTransaction(
         transaction,
         booking.orderId,
+        ["booked"],
       );
     if (!released) {
       return { booking: null, blockedReason: "after_dispatch" };
@@ -2650,6 +2799,22 @@ function isUniqueViolation(error: unknown): boolean {
   if (typeof error !== "object" || error === null) return false;
   if ("code" in error && error.code === "23505") return true;
   return "cause" in error && isUniqueViolation(error.cause);
+}
+
+export function isBookingRefusal(error: unknown): error is PathaoRequestError {
+  return (
+    error instanceof PathaoRequestError &&
+    error.httpStatus !== null &&
+    BOOKING_REFUSAL_HTTP_STATUSES.has(error.httpStatus)
+  );
+}
+
+function bookingRefused(detail: string | null): UnprocessableEntityException {
+  return new UnprocessableEntityException(
+    "Pathao made no parcel for this booking. Correct the order if needed, then book again." +
+      (detail ? ` Pathao's answer: ${detail}` : ""),
+    { errorCode: "PATHAO_BOOKING_REFUSED" },
+  );
 }
 
 function isBookingClaimStatus(

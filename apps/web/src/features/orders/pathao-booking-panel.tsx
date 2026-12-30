@@ -16,6 +16,7 @@ import {
   getPathaoBooking,
   PathaoClientError,
   reconcilePathaoBooking,
+  releasePathaoBooking,
   resetPathaoBooking,
   syncPathaoBookingStatus,
   submitPathaoBooking,
@@ -46,6 +47,8 @@ export function PathaoBookingPanel({
   const [consignmentId, setConsignmentId] = useState("");
   const [reconciliationReason, setReconciliationReason] = useState("");
   const [verifiedInPanel, setVerifiedInPanel] = useState(false);
+  const [releaseReason, setReleaseReason] = useState("");
+  const [verifiedNoParcel, setVerifiedNoParcel] = useState(false);
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -73,13 +76,15 @@ export function PathaoBookingPanel({
     history.length > 0 ||
     details?.claimStatus,
   );
-  const canReconcile = [
-    "submitting",
-    "outcome_unknown",
-    "reconciliation_required",
-  ].some(
+  const sending =
+    booking?.status === "submitting" || details?.claimStatus === "submitting";
+  const unresolved = ["outcome_unknown", "reconciliation_required"].some(
     (status) => booking?.status === status || details?.claimStatus === status,
   );
+  // An Order renumbered since keeps its earlier reference in Pathao.
+  const pathaoReference = booking?.merchantOrderId ?? order.reference;
+  const canReconcile = sending || unresolved;
+  const canRelease = unresolved && !sending;
 
   function applyDetails(booking: PathaoBookingManagement) {
     setDetails(booking);
@@ -146,6 +151,10 @@ export function PathaoBookingPanel({
       }));
       onFulfillmentUpdated?.();
     } catch (reason) {
+      // A refused request is closed for good; the next attempt is a new one.
+      if (reason instanceof PathaoClientError && reason.status === 422) {
+        command.current = null;
+      }
       const message =
         reason instanceof PathaoClientError || reason instanceof Error
           ? reason.message
@@ -192,6 +201,32 @@ export function PathaoBookingPanel({
         reason instanceof PathaoClientError || reason instanceof Error
           ? reason.message
           : "The Pathao consignment could not be reconciled. Refresh and review the provider record.";
+      if (await refresh()) setError(message);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function releaseBooking() {
+    if (!verifiedNoParcel) return;
+    setPending(true);
+    setError(null);
+    try {
+      applyDetails(
+        await releasePathaoBooking(order.id, {
+          reason: releaseReason,
+          verifiedNoParcelInPathaoPanel: true,
+        }),
+      );
+      command.current = null;
+      onFulfillmentUpdated?.();
+      setReleaseReason("");
+      setVerifiedNoParcel(false);
+    } catch (reason) {
+      const message =
+        reason instanceof Error
+          ? reason.message
+          : "The order could not be released.";
       if (await refresh()) setError(message);
     } finally {
       setPending(false);
@@ -291,8 +326,8 @@ export function PathaoBookingPanel({
           )}
           {booking.status === "outcome_unknown" && (
             <p className="text-destructive">
-              Booking outcome is uncertain. Do not book again; verify the
-              merchant reference in Pathao.
+              Booking outcome is uncertain. Search for {pathaoReference} in the
+              Pathao Merchant Panel, then reconcile or release it below.
             </p>
           )}
           {booking.status === "reconciliation_required" && (
@@ -459,6 +494,51 @@ export function PathaoBookingPanel({
               onClick={() => void reconcile()}
             >
               {pending ? "Verifying consignment…" : "Verify and reconcile"}
+            </Button>
+          </div>
+        </details>
+      )}
+
+      {eligible && canRelease && (
+        <details className="rounded-xl border border-border p-4">
+          <summary className="cursor-pointer font-medium">
+            No parcel in Pathao? Release this order
+          </summary>
+          <p className="mt-3 text-sm text-muted-foreground">
+            Search the Pathao Merchant Panel for {pathaoReference} first. If a
+            parcel exists, reconcile it instead: releasing the order lets staff
+            book it again, which would send two parcels.
+          </p>
+          <div className="mt-4 grid gap-4">
+            <label className="grid gap-2 text-sm font-medium">
+              Release reason
+              <textarea
+                className="min-h-24 rounded-md border border-input bg-background px-3 py-2"
+                maxLength={500}
+                value={releaseReason}
+                onChange={(event) => setReleaseReason(event.target.value)}
+              />
+              <span className="font-normal text-muted-foreground">
+                Do not include customer personal information.
+              </span>
+            </label>
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                checked={verifiedNoParcel}
+                type="checkbox"
+                onChange={(event) => setVerifiedNoParcel(event.target.checked)}
+              />
+              I searched the Pathao Merchant Panel and it has no active parcel
+              for this order.
+            </label>
+            <Button
+              disabled={
+                pending || releaseReason.trim().length < 3 || !verifiedNoParcel
+              }
+              variant="outline"
+              onClick={() => void releaseBooking()}
+            >
+              {pending ? "Releasing…" : "Release order"}
             </Button>
           </div>
         </details>

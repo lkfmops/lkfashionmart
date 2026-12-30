@@ -75,6 +75,30 @@ describe("PathaoApiClient response handling", () => {
     });
   });
 
+  it("names the refused fields without repeating customer data", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            message: "Please fix the given errors",
+            errors: {
+              recipient_phone: ["+8801712345678 is invalid"],
+              "House 12, Dhanmondi": ["not a field name"],
+            },
+          }),
+          { status: 422 },
+        ),
+      ),
+    );
+
+    await expect(
+      new PathaoApiClient().issueToken(config, { type: "password" }),
+    ).rejects.toMatchObject({
+      providerDetail: "Please fix the given errors (recipient_phone)",
+    });
+  });
+
   it("tolerates an oversized error body", async () => {
     vi.stubGlobal(
       "fetch",
