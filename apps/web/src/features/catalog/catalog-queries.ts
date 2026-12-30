@@ -13,6 +13,7 @@ import {
   catalogProductCacheTag,
 } from "@/lib/public-data-cache";
 import { getApiInternalUrl } from "@/lib/api-internal-url.mjs";
+import { getClientIpHeaders } from "@/lib/client-ip-headers";
 import {
   API_V1_BASE_PATH,
   DEFAULT_PUBLIC_CATALOG_PAGE_SIZE,
@@ -304,10 +305,11 @@ export async function getStorefrontCategoryBySlug(
 async function resolveCategorySlugRedirect(
   slug: string,
 ): Promise<string | null> {
+  const requestHeaders = await getClientIpHeaders();
   try {
     const response = await fetch(
       `${apiBaseUrl()}${API_V1_BASE_PATH}/catalog/categories/redirect/${encodeURIComponent(slug)}`,
-      { cache: "no-store" },
+      { cache: "no-store", headers: requestHeaders },
     );
     if (!response.ok) return null;
     const result: unknown = await response.json();

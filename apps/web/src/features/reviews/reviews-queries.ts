@@ -16,6 +16,7 @@ import {
   type ReviewTokenContext,
 } from "@lkfashionmart/contracts";
 import { getApiInternalUrl } from "@/lib/api-internal-url.mjs";
+import { getClientIpHeaders } from "@/lib/client-ip-headers";
 import {
   PUBLIC_DATA_REVALIDATE_SECONDS,
   productReviewsCacheTag,
@@ -89,10 +90,11 @@ export const getProductReviews = cache(
 export async function getReviewTokenContext(
   token: string,
 ): Promise<ReviewTokenContext | null> {
+  const requestHeaders = await getClientIpHeaders();
   try {
     const response = await fetch(
       `${getApiInternalUrl()}${API_V1_BASE_PATH}/reviews/token/${encodeURIComponent(token)}`,
-      { cache: "no-store" },
+      { cache: "no-store", headers: requestHeaders },
     );
     if (!response.ok) return null;
     const result = ReviewTokenContextSchema.safeParse(await response.json());
@@ -139,10 +141,11 @@ export async function getManagedReviews(
 export async function getReviewOrderContext(
   token: string,
 ): Promise<ReviewOrderContext | null> {
+  const requestHeaders = await getClientIpHeaders();
   try {
     const response = await fetch(
       `${getApiInternalUrl()}${API_V1_BASE_PATH}/reviews/order-token/${encodeURIComponent(token)}`,
-      { cache: "no-store" },
+      { cache: "no-store", headers: requestHeaders },
     );
     if (!response.ok) return null;
     const result = ReviewOrderContextSchema.safeParse(await response.json());

@@ -42,6 +42,7 @@ import {
   type ReviewTrackingLookupInput,
 } from "@lkfashionmart/contracts";
 import { CookieMutationGuard } from "../platform/authorization/cookie-mutation.guard.js";
+import { StorefrontReadThrottle } from "../platform/redis/storefront-read-throttle.js";
 import { ReviewsPolicy } from "./reviews.policy.js";
 import { ReviewsService } from "./reviews.service.js";
 
@@ -52,6 +53,7 @@ export class ReviewsPublicController {
 
   @Get("products/:slug")
   @AllowAnonymous()
+  @StorefrontReadThrottle()
   getProductReviews(@Param("slug") slug: string) {
     return this.reviews.getProductReviews(slug);
   }
