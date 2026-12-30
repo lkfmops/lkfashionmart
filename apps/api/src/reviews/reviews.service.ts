@@ -627,8 +627,14 @@ export class ReviewsService {
   /**
    * Every eligible delivered order enters the queue automatically.
    * Staff never choose who is asked; they only send from the queue.
+   *
+   * Checking an order takes several queries, so work on a single order must
+   * pass its id. Only the staff queue needs them all.
    */
-  async syncReviewRequests(now = new Date()): Promise<void> {
+  async syncReviewRequests({
+    orderId,
+    now = new Date(),
+  }: { orderId?: string; now?: Date } = {}): Promise<void> {
     const settings = await this.getSettings();
     if (!settings.enabled) return;
     const orders = await this.database.db
@@ -639,10 +645,13 @@ export class ReviewsService {
       })
       .from(customerOrder)
       .where(
-        inArray(customerOrder.fulfillmentStatus, [
-          "delivered",
-          "partially_delivered",
-        ]),
+        and(
+          orderId ? eq(customerOrder.id, orderId) : undefined,
+          inArray(customerOrder.fulfillmentStatus, [
+            "delivered",
+            "partially_delivered",
+          ]),
+        ),
       );
     for (const order of orders) {
       const subjects = await this.eligibleSubjectsForOrder(order.id);
@@ -681,7 +690,7 @@ export class ReviewsService {
     query: ReviewRequestQueueQuery,
     now = new Date(),
   ): Promise<ReviewRequestQueue> {
-    await this.syncReviewRequests(now);
+    await this.syncReviewRequests({ now });
     const settings = await this.getSettings();
     const rows = await this.database.db
       .select({
@@ -756,7 +765,7 @@ export class ReviewsService {
     if (!UUID_PATTERN.test(orderId)) {
       throw new BadRequestException("Order id is invalid.");
     }
-    await this.syncReviewRequests();
+    await this.syncReviewRequests({ orderId });
     const now = new Date();
     await this.database.db.transaction(async (tx) => {
       const [existing] = await tx
@@ -800,7 +809,7 @@ export class ReviewsService {
     if (!UUID_PATTERN.test(orderId)) {
       throw new BadRequestException("Order id is invalid.");
     }
-    await this.syncReviewRequests();
+    await this.syncReviewRequests({ orderId });
     const now = new Date();
     await this.database.db.transaction(async (tx) => {
       const updated = await tx
@@ -880,7 +889,7 @@ export class ReviewsService {
       reference,
       phone,
     );
-    await this.syncReviewRequests();
+    await this.syncReviewRequests({ orderId });
     const settings = await this.getSettings();
     if (!settings.enabled) return { reviewPath: null };
     const [request] = await this.database.db
