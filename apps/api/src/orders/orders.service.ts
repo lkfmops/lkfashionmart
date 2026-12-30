@@ -151,6 +151,7 @@ import {
 } from "./checkout-drafts.service.js";
 import type {
   PathaoBookingClaimIdentity,
+  PathaoBookingClaimStatus,
   PathaoBookingClaimUpdate,
   PathaoDispatchRecord,
   PathaoOrderReference,
@@ -3518,6 +3519,7 @@ export class OrdersService implements OrdersPathaoPort {
   async releasePathaoBookingClaimWithinTransaction(
     transaction: AuditTransaction,
     orderId: string,
+    statuses: readonly PathaoBookingClaimStatus[],
   ): Promise<boolean> {
     const [order] = await transaction
       .select({
@@ -3545,16 +3547,12 @@ export class OrdersService implements OrdersPathaoPort {
       .for("update")
       .limit(1);
     if (!claim) return true;
-    if (claim.status !== "booked") return false;
+    if (!statuses.includes(claim.status)) return false;
 
+    // The row lock above keeps the checked state until this delete.
     const [released] = await transaction
       .delete(orderPathaoBookingClaim)
-      .where(
-        and(
-          eq(orderPathaoBookingClaim.orderId, orderId),
-          eq(orderPathaoBookingClaim.status, "booked"),
-        ),
-      )
+      .where(eq(orderPathaoBookingClaim.orderId, orderId))
       .returning({ orderId: orderPathaoBookingClaim.orderId });
     return Boolean(released);
   }

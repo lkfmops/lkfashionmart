@@ -1,0 +1,2 @@
+ALTER TABLE "delivery"."pathao_booking" DROP CONSTRAINT "pathao_booking_result_check";--> statement-breakpoint
+ALTER TABLE "delivery"."pathao_booking" ADD CONSTRAINT "pathao_booking_result_check" CHECK ("delivery"."pathao_booking"."status" = 'cancelled' or (("delivery"."pathao_booking"."status" = 'booked') = ("delivery"."pathao_booking"."consignment_id" is not null)));

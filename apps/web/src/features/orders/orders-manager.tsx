@@ -432,7 +432,8 @@ function CourierStatus({
       />
     );
   }
-  if (summary?.status === "cancelled") {
+  // Without a consignment, Pathao never made a parcel: it is simply not booked.
+  if (summary?.status === "cancelled" && summary.consignmentId) {
     return <ShipmentStatusBadge label="Cancelled" status="cancelled" />;
   }
   if (summary?.status === "booked") {

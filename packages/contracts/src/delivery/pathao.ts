@@ -179,6 +179,15 @@ export type PathaoManualReconciliationInput = z.infer<
   typeof PathaoManualReconciliationInputSchema
 >;
 
+/** Staff confirm that Pathao holds no parcel for an unresolved booking. */
+export const PathaoBookingReleaseInputSchema = z.strictObject({
+  reason: z.string().trim().min(3).max(500),
+  verifiedNoParcelInPathaoPanel: z.literal(true),
+});
+export type PathaoBookingReleaseInput = z.infer<
+  typeof PathaoBookingReleaseInputSchema
+>;
+
 export const PathaoManagementIssueSchema = z.strictObject({
   id: z.uuid(),
   orderId: z.uuid().nullable(),

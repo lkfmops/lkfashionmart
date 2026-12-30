@@ -87,9 +87,11 @@ export interface OrdersPathaoPort {
     transaction: AuditTransaction,
     claims: readonly PathaoBookingClaimIdentity[],
   ): Promise<void>;
+  /** Removes the claim only while it is in one of the given states. */
   releasePathaoBookingClaimWithinTransaction(
     transaction: AuditTransaction,
     orderId: string,
+    statuses: readonly PathaoBookingClaimStatus[],
   ): Promise<boolean>;
   recordPathaoDispatchWithinTransaction(
     transaction: AuditTransaction,

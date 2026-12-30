@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { PathaoOrderBookingSnapshot } from "../../orders/orders-pathao.port.js";
+import { PathaoRequestError } from "./pathao-api.client.js";
 import {
   isBeforePickup,
+  isBookingRefusal,
   isPathaoDispatchProgress,
   pathaoEventFromStatus,
   progressFromEvent,
@@ -77,6 +79,25 @@ describe("Pathao tracking status mapping", () => {
   it("maps Pickup_On_Hold to the existing on-hold shipment state", () => {
     expect(pathaoEventFromStatus("Pickup_On_Hold")).toBe("order.on-hold");
     expect(progressFromStatus("Pickup_On_Hold")).toBe("on_hold");
+  });
+});
+
+describe("Pathao booking refusals", () => {
+  const failure = (httpStatus: number | null) =>
+    new PathaoRequestError("PATHAO_TEST", httpStatus);
+
+  it("treats only a clear refusal as proof that no parcel exists", () => {
+    for (const status of [400, 401, 403, 404, 422]) {
+      expect(isBookingRefusal(failure(status)), String(status)).toBe(true);
+    }
+  });
+
+  it("keeps every answer that might hide a parcel uncertain", () => {
+    // null: timeout or lost connection; 200: accepted, but unreadable reply.
+    for (const status of [null, 200, 302, 408, 409, 425, 429, 500, 502, 504]) {
+      expect(isBookingRefusal(failure(status)), String(status)).toBe(false);
+    }
+    expect(isBookingRefusal(new Error("database unavailable"))).toBe(false);
   });
 });
 

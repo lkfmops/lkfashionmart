@@ -1025,6 +1025,185 @@ test("order sheet takes a part advance, then the full payment, and removes a mis
   await expect(sheet.getByText("−৳500 advance")).toBeVisible();
 });
 
+/** Opens the confirmed Order's sheet with a stateful Pathao mock. */
+async function openPathaoPanel(
+  page: Page,
+  details: Record<string, unknown>,
+  respond: (action: string, route: Route) => Promise<void>,
+) {
+  const { order } = await openOrderItemsEditor(page);
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  Object.assign(order, {
+    status: "confirmed",
+    fulfillmentStatus: "awaiting_dispatch",
+  });
+  await page.route(
+    `**/api/v1/delivery/pathao/manage/orders/${order.id}`,
+    (route) => route.fulfill({ status: 200, json: details }),
+  );
+  await page.route(
+    `**/api/v1/delivery/pathao/manage/orders/${order.id}/*`,
+    (route) =>
+      respond(
+        new URL(route.request().url()).pathname.split("/").at(-1)!,
+        route,
+      ),
+  );
+  await page
+    .getByRole("table", { name: "Orders" })
+    .getByRole("button", { name: "ORD-026-00001", exact: true })
+    .click();
+  return {
+    panel: page.getByRole("region", { name: "Pathao courier booking" }),
+    orderId: order.id,
+  };
+}
+
+function pathaoBooking(overrides: Record<string, unknown>) {
+  const timestamp = "2026-10-10T04:00:00.000Z";
+  return {
+    orderId: sheetOrderId,
+    environment: "live",
+    source: "api",
+    storeId: 101,
+    deliveryType: 48,
+    parcelQuantity: 1,
+    parcelWeightKg: 0.5,
+    merchantOrderId: "ORD-026-00001",
+    status: "outcome_unknown",
+    consignmentId: null,
+    deliveryFeeBdt: null,
+    lastErrorCode: null,
+    reconciliationReason: null,
+    reconciledAt: null,
+    trackingProgress: "booked",
+    createdAt: timestamp,
+    updatedAt: timestamp,
+    ...overrides,
+  };
+}
+
+test("order sheet explains a refused Pathao booking and books again", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await signInAsStaff(context, baseURL);
+  const details: Record<string, unknown> = {
+    booking: null,
+    claimStatus: null,
+    observations: [],
+    history: [],
+  };
+  const commandIds: string[] = [];
+  const { panel } = await openPathaoPanel(
+    page,
+    details,
+    async (action, route) => {
+      expect(action).toBe("book");
+      commandIds.push(route.request().headers()["idempotency-key"] ?? "");
+      if (commandIds.length === 1) {
+        const refused = pathaoBooking({
+          status: "cancelled",
+          trackingProgress: "cancelled",
+          lastErrorCode: "PATHAO_HTTP_422",
+        });
+        Object.assign(details, { booking: refused, history: [refused] });
+        await route.fulfill({
+          status: 422,
+          json: {
+            statusCode: 422,
+            errorCode: "PATHAO_BOOKING_REFUSED",
+            message: "Pathao refused this booking, so no parcel was created.",
+          },
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 201,
+        json: pathaoBooking({
+          status: "booked",
+          consignmentId: "PATHAO-TEST-RETRY-01",
+        }),
+      });
+    },
+  );
+
+  const book = panel.getByRole("button", { name: "Book order in Pathao" });
+  await book.click();
+  await expect(panel.getByRole("alert")).toContainText(
+    "Pathao refused this booking",
+  );
+  await expect(panel).toContainText("No consignment");
+  await book.click();
+  await expect(panel).toContainText("PATHAO-TEST-RETRY-01");
+  // The refused request is closed for good, so the next one is a new request.
+  expect(commandIds).toHaveLength(2);
+  expect(commandIds[0]).toBeTruthy();
+  expect(commandIds[1]).not.toBe(commandIds[0]);
+});
+
+test("order sheet releases a Pathao booking that has no parcel", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await signInAsStaff(context, baseURL);
+  const details: Record<string, unknown> = {
+    booking: pathaoBooking({ lastErrorCode: "PATHAO_NETWORK_UNAVAILABLE" }),
+    claimStatus: "outcome_unknown",
+    observations: [],
+    history: [],
+  };
+  const releases: unknown[] = [];
+  const { panel } = await openPathaoPanel(
+    page,
+    details,
+    async (action, route) => {
+      expect(action).toBe("release");
+      releases.push(route.request().postDataJSON());
+      const closed = pathaoBooking({
+        status: "cancelled",
+        trackingProgress: "cancelled",
+        lastErrorCode: "PATHAO_NETWORK_UNAVAILABLE",
+      });
+      Object.assign(details, {
+        booking: closed,
+        claimStatus: null,
+        history: [closed],
+      });
+      await route.fulfill({ status: 200, json: details });
+    },
+  );
+
+  await expect(
+    panel.getByRole("button", { name: "Book order in Pathao" }),
+  ).toHaveCount(0);
+  await panel.getByText("No parcel in Pathao? Release this order").click();
+  const release = panel.getByRole("button", { name: "Release order" });
+  await expect(release).toBeDisabled();
+  await panel
+    .getByLabel("Release reason")
+    .fill("No parcel under ORD-026-00001");
+  await expect(release).toBeDisabled();
+  await panel
+    .getByLabel(
+      "I searched the Pathao Merchant Panel and it has no active parcel for this order.",
+    )
+    .check();
+  await release.click();
+  await expect(
+    panel.getByRole("button", { name: "Book order in Pathao" }),
+  ).toBeVisible();
+  expect(releases).toEqual([
+    {
+      reason: "No parcel under ORD-026-00001",
+      verifiedNoParcelInPathaoPanel: true,
+    },
+  ]);
+});
+
 test("order sheet records a confirmation attempt with its next attempt", async ({
   page,
   context,

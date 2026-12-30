@@ -15,6 +15,7 @@ import {
   type CreateOrderInput,
   type Order,
   type OrderAddress,
+  type PathaoBookingManagement,
 } from "@lkfashionmart/contracts";
 import { auth } from "../src/auth/auth.js";
 import { AppModule } from "../src/app.module.js";
@@ -574,6 +575,7 @@ describe("COD Orders and checkout", () => {
     const state = {
       infoStatus: "pending",
       infoUnavailable: false,
+      createOrderError: null as { status: number; body: unknown } | null,
       tokenGrants: [] as string[],
     };
     const consignmentPrefix =
@@ -654,6 +656,12 @@ describe("COD Orders and checkout", () => {
         }
         if (url.pathname.endsWith("/orders") && method === "POST") {
           if (options.createOrderFails) throw new TypeError("injected timeout");
+          if (state.createOrderError) {
+            return new Response(JSON.stringify(state.createOrderError.body), {
+              status: state.createOrderError.status,
+              headers: { "Content-Type": "application/json" },
+            });
+          }
           options.createOrderStarted?.();
           await options.waitBeforeCreateOrderResponse;
           return new Response(
@@ -8146,6 +8154,232 @@ describe("COD Orders and checkout", () => {
           event.eventType === "commerce.pathao_booking_manually_reconciled",
       ),
     ).toHaveLength(1);
+  });
+
+  function bookPathao(orderId: string, commandId: string = randomUUID()) {
+    return request(app.getHttpServer())
+      .post(`${API_V1_BASE_PATH}/delivery/pathao/manage/orders/${orderId}/book`)
+      .set("Origin", origin)
+      .set("Cookie", staff.cookie)
+      .set("Idempotency-Key", commandId)
+      .send();
+  }
+
+  function releasePathao(orderId: string, input: object, cookie?: string) {
+    return request(app.getHttpServer())
+      .post(
+        `${API_V1_BASE_PATH}/delivery/pathao/manage/orders/${orderId}/release`,
+      )
+      .set("Origin", origin)
+      .set("Cookie", cookie ?? staff.cookie)
+      .send(input);
+  }
+
+  async function pathaoDetails(orderId: string) {
+    const response = await request(app.getHttpServer())
+      .get(`${API_V1_BASE_PATH}/delivery/pathao/manage/orders/${orderId}`)
+      .set("Cookie", staff.cookie)
+      .expect(200);
+    return response.body as PathaoBookingManagement;
+  }
+
+  async function auditCount(orderId: string, eventType: string) {
+    const events = await database.db
+      .select()
+      .from(auditEvent)
+      .where(eq(auditEvent.subjectId, orderId));
+    return events.filter((event) => event.eventType === eventType).length;
+  }
+
+  it("frees the Order when Pathao refuses the booking, so staff can correct it and book again", async () => {
+    const fixture = await createGuestOrder(2);
+    await confirmOrder(fixture.id);
+    const provider = mockPathaoApi();
+    provider.state.createOrderError = {
+      status: 422,
+      body: {
+        code: 422,
+        message: "Please fix the given errors",
+        errors: { recipient_address: ["01712345678 is not an address"] },
+      },
+    };
+    const createRequests = () =>
+      provider.requests.filter(
+        ({ url, method }) =>
+          url.endsWith("/aladdin/api/v1/orders") && method === "POST",
+      ).length;
+
+    const commandId = randomUUID();
+    const refused = await bookPathao(fixture.id, commandId).expect(422);
+    expect(refused.body.errorCode).toBe("PATHAO_BOOKING_REFUSED");
+    expect(refused.body.message).toContain(
+      "Please fix the given errors (recipient_address)",
+    );
+    expect(JSON.stringify(refused.body)).not.toContain("01712345678");
+
+    const details = await pathaoDetails(fixture.id);
+    expect(details.claimStatus).toBeNull();
+    expect(details.booking).toMatchObject({
+      status: "cancelled",
+      trackingProgress: "cancelled",
+      consignmentId: null,
+      lastErrorCode: "PATHAO_HTTP_422",
+    });
+    expect(details.history).toHaveLength(1);
+    expect(
+      await auditCount(fixture.id, "commerce.pathao_booking_refused"),
+    ).toBe(1);
+    // Losing the booking must not give away the customer's stock.
+    expect((await stockFor(fixture.variantId)).quantityReserved).toBe(1);
+
+    // Repeating the same request never sends the refused booking again.
+    const replay = await bookPathao(fixture.id, commandId).expect(422);
+    expect(replay.body.errorCode).toBe("PATHAO_BOOKING_REFUSED");
+    expect(createRequests()).toBe(1);
+    expect((await pathaoDetails(fixture.id)).claimStatus).toBeNull();
+
+    // The customer has no parcel to track yet.
+    const tracking = await request(app.getHttpServer())
+      .get(`${API_V1_BASE_PATH}/orders/${fixture.id}/tracking`)
+      .set("Cookie", fixture.cookie)
+      .expect(200);
+    expect(tracking.body).toEqual({ booking: null, observations: [] });
+
+    expect((await managedOrder(fixture.id)).canEditAddress).toBe(true);
+
+    provider.state.createOrderError = null;
+    const booked = await bookPathao(fixture.id).expect(201);
+    expect(booked.body.status).toBe("booked");
+    expect(createRequests()).toBe(2);
+    const rebooked = await pathaoDetails(fixture.id);
+    expect(rebooked.claimStatus).toBe("booked");
+    expect(rebooked.history).toHaveLength(1);
+  });
+
+  it("keeps the Order locked when Pathao's answer does not rule out a parcel", async () => {
+    const provider = mockPathaoApi();
+    for (const status of [408, 409, 429, 500, 503]) {
+      const fixture = await createGuestOrder(1);
+      await confirmOrder(fixture.id);
+      provider.state.createOrderError = {
+        status,
+        body: { message: "temporary failure" },
+      };
+      const uncertain = await bookPathao(fixture.id).expect(201);
+      expect(uncertain.body, String(status)).toMatchObject({
+        status: "outcome_unknown",
+        lastErrorCode: `PATHAO_HTTP_${status}`,
+      });
+      expect((await pathaoDetails(fixture.id)).claimStatus).toBe(
+        "outcome_unknown",
+      );
+    }
+  });
+
+  it("lets staff release an unresolved booking once Pathao has no parcel for it", async () => {
+    const fixture = await createGuestOrder(2);
+    await confirmOrder(fixture.id);
+    const provider = mockPathaoApi({ createOrderFails: true });
+    const uncertain = await bookPathao(fixture.id).expect(201);
+    expect(uncertain.body.status).toBe("outcome_unknown");
+
+    // A failed reconciliation moves the claim on but settles nothing.
+    provider.state.infoUnavailable = true;
+    await request(app.getHttpServer())
+      .post(
+        `${API_V1_BASE_PATH}/delivery/pathao/manage/orders/${fixture.id}/reconcile`,
+      )
+      .set("Origin", origin)
+      .set("Cookie", staff.cookie)
+      .set("Idempotency-Key", randomUUID())
+      .send({
+        consignmentId: "PATHAO-TEST-MISSING-01",
+        reason: "Tried the consignment from the Merchant Panel",
+        verifiedInPathaoPanel: true,
+      })
+      .expect(503);
+    expect((await pathaoDetails(fixture.id)).claimStatus).toBe(
+      "reconciliation_required",
+    );
+
+    const cancelOrder = () =>
+      request(app.getHttpServer())
+        .patch(`${API_V1_BASE_PATH}/orders/manage/${fixture.id}/status`)
+        .set("Origin", origin)
+        .set("Cookie", staff.cookie)
+        .send({
+          status: "cancelled",
+          reasonCode: "C2",
+          reason: "Customer changed their mind",
+        });
+    await cancelOrder().expect(409);
+
+    const reason = "Searched the Merchant Panel; no parcel for this Order";
+    const unverified = await releasePathao(fixture.id, { reason });
+    expect(unverified.status).toBeGreaterThanOrEqual(400);
+    expect(unverified.status).toBeLessThan(500);
+    const input = { reason, verifiedNoParcelInPathaoPanel: true };
+    await releasePathao(fixture.id, input, fixture.cookie).expect(401);
+    expect((await pathaoDetails(fixture.id)).claimStatus).toBe(
+      "reconciliation_required",
+    );
+
+    const released = await releasePathao(fixture.id, input).expect(200);
+    expect(released.body).toMatchObject({
+      claimStatus: null,
+      booking: {
+        status: "cancelled",
+        consignmentId: null,
+        lastErrorCode: "PATHAO_NETWORK_UNAVAILABLE",
+      },
+    });
+    // Pressing it again changes nothing and records nothing new.
+    await releasePathao(fixture.id, input).expect(200);
+    expect(
+      await auditCount(fixture.id, "commerce.pathao_booking_released"),
+    ).toBe(1);
+
+    expect((await stockFor(fixture.variantId)).quantityReserved).toBe(1);
+    await cancelOrder().expect(200);
+    expect(await stockFor(fixture.variantId)).toMatchObject({
+      quantityOnHand: 2,
+      quantityReserved: 0,
+    });
+  });
+
+  it("never releases a booking that is still being sent or has a consignment", async () => {
+    const input = {
+      reason: "Searched the Merchant Panel; no parcel for this Order",
+      verifiedNoParcelInPathaoPanel: true,
+    };
+    const fixture = await createGuestOrder(1);
+    await confirmOrder(fixture.id);
+    let markSent!: () => void;
+    const sent = new Promise<void>((resolve) => {
+      markSent = resolve;
+    });
+    let answer!: () => void;
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    mockPathaoApi({
+      createOrderStarted: () => markSent(),
+      waitBeforeCreateOrderResponse: answered,
+    });
+    // SuperTest sends the request once it is chained.
+    const booking = bookPathao(fixture.id).then((response) => response);
+    await sent;
+    const early = await releasePathao(fixture.id, input);
+    answer();
+    expect((await booking).body.status).toBe("booked");
+    expect(early.status).toBe(409);
+    expect(early.body.errorCode).toBe("PATHAO_BOOKING_NOT_RELEASABLE");
+
+    const late = await releasePathao(fixture.id, input).expect(409);
+    expect(late.body.errorCode).toBe("PATHAO_BOOKING_NOT_RELEASABLE");
+    const details = await pathaoDetails(fixture.id);
+    expect(details.claimStatus).toBe("booked");
+    expect(details.booking?.consignmentId).toEqual(expect.any(String));
   });
 
   it("reconciles a verified manually created consignment without matching webhook references automatically", async () => {
