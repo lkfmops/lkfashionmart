@@ -17,7 +17,8 @@
 # digest in release.env, so what runs is exactly what CI built.
 # Test-only switches: DEPLOY_API_IMAGE, DEPLOY_WEB_IMAGE, ALLOW_NON_ROOT=1,
 # SKIP_PUBLIC_CHECK=1, NGINX_SITE_FILE, NGINX_ENABLED_FILE,
-# NGINX_UPSTREAM_FILE, NGINX_BIN, DRAIN_SECONDS.
+# NGINX_UPSTREAM_FILE, NGINX_BIN, DRAIN_SECONDS. MIN_FREE_MB changes how much
+# free disk space a release needs before it starts.
 set -euo pipefail
 
 OPS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -32,6 +33,7 @@ nginx_enabled="${NGINX_ENABLED_FILE:-/etc/nginx/sites-enabled/lkfashionmart}"
 nginx_upstream="${NGINX_UPSTREAM_FILE:-/etc/nginx/conf.d/lkfashionmart-upstream.conf}"
 nginx_bin="${NGINX_BIN:-nginx}"
 drain_seconds="${DRAIN_SECONDS:-10}"
+min_free_mb="${MIN_FREE_MB:-3072}"   # two new images, their unpacked copies and a backup
 
 dc() { docker compose --project-directory "$OPS" --env-file "$release_env" -f "$OPS/compose.yaml" "$@"; }
 step() { current_step="$1"; echo "==> $1"; }
@@ -309,6 +311,33 @@ detect_active_slot
 if [[ -n "$active_slot" ]]; then target_slot="$(other_slot "$active_slot")"; else target_slot="blue"; fi
 echo "Active slot: ${active_slot:-none}; deploying to: $target_slot"
 
+# Every release brings two large images, and kept ones once filled the disk.
+# Leaves what release.env pins (the live slot and the rollback slot) and, as
+# there is no -f, any image a container still uses. Only touches this app's
+# images, and never fails a release. Local test images are not from the
+# registry and could not be pulled again, so a test run removes nothing.
+clear_old_images() {
+  [[ -z "${DEPLOY_API_IMAGE:-}${DEPLOY_WEB_IMAGE:-}" && -f "$release_env" ]] || return 0
+  local keep=" " pin id name
+  for pin in $(sed -n 's/^[A-Z_]*IMAGE[A-Z_]*=//p' "$release_env" | sort -u); do
+    id="$(docker image inspect --format '{{.Id}}' "$pin" 2>/dev/null)" || continue
+    keep+="$id "
+  done
+  [[ "$keep" != " " ]] || return 0
+  for name in api web; do
+    for id in $(docker image ls -q --no-trunc "$REGISTRY/lkfashionmart-$name" | sort -u); do
+      [[ "$keep" != *" $id "* ]] || continue
+      # One line each: the first run may take minutes, and a silent connection can drop.
+      if docker image rm "$id" >/dev/null 2>&1; then echo "Removed old $name image ${id:0:19}"; fi
+    done
+  done
+}
+
+free_mb() { # least free space on the disks that hold images, the database and backups
+  df -Pk /var/lib/docker /var/lib/containerd "$SITE_DIR" 2>/dev/null \
+    | awk 'NR > 1 && (min == "" || $4 < min) { min = $4 } END { print int(min / 1024) }' || true
+}
+
 resolve_image() { # <service> -> registry reference pinned by digest
   local ref="$REGISTRY/lkfashionmart-$1:$commit" revision digest
   # Checked by hand: `set -e` does not apply inside $(...).
@@ -319,6 +348,17 @@ resolve_image() { # <service> -> registry reference pinned by digest
   [[ -n "$digest" ]] || die "could not read the digest of $ref."
   printf '%s' "$digest"
 }
+
+# A full disk also stops the database, so make room and check before pulling.
+step "Making room for the new images"
+echo "Free disk space: $(free_mb) MB"
+clear_old_images
+free="$(free_mb)"
+echo "Free disk space after clearing old images: $free MB"
+if (( free < min_free_mb )); then
+  { docker system df; du -sh "$SITE_DIR/backups"; } 2>/dev/null || true
+  die "not enough free disk space: $free MB, and a release needs $min_free_mb MB."
+fi
 
 step "Pulling images for $commit"
 if [[ -n "$registry_token" ]]; then
@@ -403,6 +443,7 @@ fi
 finish_activation
 
 step "Cleaning up old images"
+clear_old_images
 docker image prune -af --filter "until=720h" >/dev/null || true
 
 echo "Release $commit is live on the $target_slot slot."
