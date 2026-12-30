@@ -32,6 +32,7 @@ jobs:
       - run: pnpm run typecheck
       - run: pnpm run lint
       - run: pnpm run test
+      - run: bash infrastructure/docker/deploy-test.sh # failed deploys roll back
   api:
     runs-on: ubuntu-24.04
     services:
