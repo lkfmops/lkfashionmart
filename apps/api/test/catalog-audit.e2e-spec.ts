@@ -49,6 +49,7 @@ describe("catalog and security audit", () => {
   let staff: Account;
   let customer: Account;
   const productIdsToClean = new Set<string>();
+  const categoryIdsToClean: string[] = [];
 
   async function createAccount(name: string): Promise<Account> {
     const email = `${name}@catalog-e2e.example`;
@@ -109,6 +110,15 @@ describe("catalog and security audit", () => {
         .where(inArray(catalogProduct.id, [...productIdsToClean]));
       productIdsToClean.clear();
     }
+    // Children were created after their parents, so delete in reverse
+    // to respect the self-referencing parent foreign key. Later tests
+    // in this file assume they start from an empty category table.
+    for (const categoryId of [...categoryIdsToClean].reverse()) {
+      await database.db
+        .delete(catalogCategory)
+        .where(eq(catalogCategory.id, categoryId));
+    }
+    categoryIdsToClean.length = 0;
   });
 
   it("replays product creation safely and rejects a reused command with changed input", async () => {
@@ -146,6 +156,127 @@ describe("catalog and security audit", () => {
       .from(catalogProduct)
       .where(eq(catalogProduct.createCommandId, commandId));
     expect(commands).toEqual([{ id: created.body.id }]);
+  });
+
+  it("unpublishes a legacy non-leaf product but still guards publish and category change", async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const createCategory = async (name: string, slug: string) => {
+      const response = await request(app.getHttpServer())
+        .post("/api/v1/catalog/categories")
+        .set("Cookie", admin.cookie)
+        .set("Origin", origin)
+        .send({ name, slug, reason: "Leaf rule regression check" })
+        .expect(201);
+      categoryIdsToClean.push(response.body.id as string);
+      return response.body.id as string;
+    };
+    // A category that was a leaf when its product was published, then
+    // gained a manual child (as a migration can do), is now a group.
+    const legacyCategoryId = await createCategory(
+      "Legacy group",
+      `legacy-group-${suffix}`,
+    );
+    const [legacyProduct] = await database.db
+      .insert(catalogProduct)
+      .values({
+        slug: `legacy-non-leaf-${suffix}`,
+        name: "Legacy non-leaf product",
+        audience: "kids",
+        categoryId: legacyCategoryId,
+        description: "Published before its category became a group.",
+        isPublished: true,
+      })
+      .returning();
+    productIdsToClean.add(legacyProduct!.id);
+    const [legacyChild] = await database.db
+      .insert(catalogCategory)
+      .values({
+        name: "Legacy child",
+        slug: `legacy-child-${suffix}`,
+        parentId: legacyCategoryId,
+      })
+      .returning({ id: catalogCategory.id });
+    categoryIdsToClean.push(legacyChild!.id);
+
+    // Status-only unpublish with the unchanged category (the admin
+    // form always sends it) must not be trapped by the leaf rule.
+    const unpublished = await request(app.getHttpServer())
+      .patch(`/api/v1/catalog/products/${legacyProduct!.id}`)
+      .set("Cookie", staff.cookie)
+      .set("Origin", origin)
+      .set("If-Match", productEtag(legacyProduct!.id, 1))
+      .send({
+        categoryId: legacyCategoryId,
+        isPublished: false,
+        reason: "Turn off for now",
+      })
+      .expect(200);
+    expect(unpublished.body.isPublished).toBe(false);
+    expect(unpublished.body.category.id).toBe(legacyCategoryId);
+
+    // Republishing into the group category is still rejected.
+    await request(app.getHttpServer())
+      .patch(`/api/v1/catalog/products/${legacyProduct!.id}`)
+      .set("Cookie", staff.cookie)
+      .set("Origin", origin)
+      .set("If-Match", productEtag(legacyProduct!.id, 2))
+      .send({
+        categoryId: legacyCategoryId,
+        isPublished: true,
+        reason: "Republish check",
+      })
+      .expect(400);
+
+    // A virtual combo collection under a category does not make it a
+    // group: it stays assignable and its products stay editable.
+    const kidsCategoryId = await createCategory(
+      "Kids regression",
+      `kids-regression-${suffix}`,
+    );
+    const [kidsCombos] = await database.db
+      .insert(catalogCategory)
+      .values({
+        name: "Kids regression combos",
+        slug: `kids-regression-combos-${suffix}`,
+        parentId: kidsCategoryId,
+        membershipRule: "combo_products",
+      })
+      .returning({ id: catalogCategory.id });
+    categoryIdsToClean.push(kidsCombos!.id);
+    const options = await request(app.getHttpServer())
+      .get("/api/v1/catalog/categories")
+      .expect(200);
+    expect(
+      options.body.categories.find(
+        ({ id }: { id: string }) => id === kidsCategoryId,
+      ),
+    ).toMatchObject({ isLeaf: true });
+    const kidsProduct = await request(app.getHttpServer())
+      .post("/api/v1/catalog/products")
+      .set("Cookie", staff.cookie)
+      .set("Origin", origin)
+      .send({
+        slug: `kids-regression-product-${suffix}`,
+        name: "Kids regression product",
+        audience: "kids",
+        categoryId: kidsCategoryId,
+        reason: "Virtual child keeps parent assignable",
+      })
+      .expect(201);
+    productIdsToClean.add(kidsProduct.body.id as string);
+
+    // Moving a product into a manual group category is still rejected,
+    // and the virtual collection itself cannot be a primary category.
+    await request(app.getHttpServer())
+      .patch(`/api/v1/catalog/products/${kidsProduct.body.id}`)
+      .set("Cookie", staff.cookie)
+      .set("Origin", origin)
+      .set("If-Match", productEtag(kidsProduct.body.id, 1))
+      .send({
+        categoryId: legacyCategoryId,
+        reason: "Category change into a group",
+      })
+      .expect(400);
   });
 
   it("reconciles a SKU swap in one product without changing variant identity", async () => {

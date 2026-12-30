@@ -1855,7 +1855,15 @@ export class CatalogService {
       }
 
       try {
-        if (nextValues.categoryId) {
+        // The leaf rule governs assigning a category and publishing.
+        // It must not trap an existing product whose category later
+        // became a group: unpublishing (or editing a draft) without a
+        // category change stays possible, while a category change or
+        // a publish still has to land on a leaf category.
+        const categoryChanged =
+          input.categoryId !== undefined &&
+          input.categoryId !== current.categoryId;
+        if (nextValues.categoryId && (categoryChanged || nextIsPublished)) {
           await requireActiveLeafCategory(transaction, nextValues.categoryId);
         }
         if (current.productType === "combo" && input.variants?.length) {
