@@ -67,9 +67,12 @@ and no container is privileged.
    health checks, switches the Nginx upstream to it with a graceful reload
    (old slot kept as backup upstream), checks the public health endpoint, and
    only then drains and stops the old slot.
-4. If any step before the old slot is stopped fails, Nginx is switched back
-   (or never switched), the new slot is stopped, and the previous release
-   keeps serving with no downtime. `deploy.sh rollback` switches back to the
+4. If any step before the old slot is stopped fails, or the deploy job is
+   cancelled or loses its connection, Nginx is switched back (or never
+   switched), the new slot is stopped, and the previous release keeps serving
+   with no downtime. The job's log ends with what is serving, and
+   `infrastructure/docker/deploy-test.sh` checks these cases on every pull
+   request. `deploy.sh rollback` switches back to the
    stopped slot's pinned images. Migrations are not reversed, so schema
    changes must stay backward compatible (add first, remove later).
 

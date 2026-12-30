@@ -11,12 +11,14 @@
 # it on the other loopback port (blue 3100, green 3101). Nginx is switched
 # with a graceful reload only after the new slot passes its health checks,
 # and the old slot is stopped only after the public site checks out, so a
-# failed release never takes the site down. Images are pinned by digest in
-# release.env, so what runs is exactly what CI built.
+# failed release never takes the site down. However a release fails (an error,
+# a failed check, a cancelled or disconnected deploy job), on_exit puts back
+# what this run changed; deploy-test.sh covers each case. Images are pinned by
+# digest in release.env, so what runs is exactly what CI built.
 # Test-only switches: DEPLOY_API_IMAGE, DEPLOY_WEB_IMAGE, ALLOW_NON_ROOT=1,
 # SKIP_PUBLIC_CHECK=1, NGINX_SITE_FILE, NGINX_ENABLED_FILE,
 # NGINX_UPSTREAM_FILE, NGINX_BIN, DRAIN_SECONDS.
-set -Eeuo pipefail
+set -euo pipefail
 
 OPS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SITE_DIR="${SITE_DIR:-/srv/sites/lkfashionmart}"
@@ -36,6 +38,8 @@ step() { current_step="$1"; echo "==> $1"; }
 die() { echo "Error: $*" >&2; exit 1; }
 
 [[ "${ALLOW_NON_ROOT:-}" == 1 || "$(id -u)" == 0 ]] || die "run as root (sudo)."
+config="${2:-}"   # holds secrets, so it is deleted however this script ends
+trap '[[ -z "$config" ]] || rm -f "$config"' EXIT
 mkdir -p "$SITE_DIR"
 exec 9>"$SITE_DIR/.deploy.lock"
 flock -n 9 || die "another deployment is running."
@@ -44,8 +48,8 @@ current_step="starting"
 active_slot=""        # slot serving traffic now: blue, green, or empty (first release)
 target_slot=""        # slot being started
 legacy=false          # live containers predate slots (services api/web on 3100)
-nginx_touched=false   # Nginx files were modified by this run
-nginx_switched=false  # Nginx was reloaded onto the target slot
+pins_saved=false      # release.env was saved to release.env.previous by this run
+nginx_touched=false   # Nginx files were modified (and maybe reloaded) by this run
 app_stopped=false     # live app was stopped for the one-time protection step
 committed=false       # new slot is live and verified; never roll back past here
 
@@ -137,10 +141,9 @@ switch_nginx() { # new_port old_port
     || die "Nginx site does not use the managed upstream; not switching."
   "$nginx_bin" -t
   "$nginx_bin" -s reload
-  nginx_switched=true
 }
 
-restore_nginx_files() {
+restore_nginx() { # fails when Nginx could not be reloaded
   [[ -f "$SITE_DIR/nginx-backup/site.previous" ]] \
     && cp -f "$SITE_DIR/nginx-backup/site.previous" "$nginx_site" || true
   if [[ -f "$SITE_DIR/nginx-backup/upstream.previous" ]]; then
@@ -148,7 +151,7 @@ restore_nginx_files() {
   else
     rm -f "$nginx_upstream" || true
   fi
-  "$nginx_bin" -t >/dev/null 2>&1 && "$nginx_bin" -s reload >/dev/null 2>&1 || true
+  "$nginx_bin" -t >/dev/null 2>&1 && "$nginx_bin" -s reload >/dev/null 2>&1
 }
 
 stop_slot() { dc stop "web-$1" "api-$1" >/dev/null 2>&1 || true; }
@@ -191,44 +194,67 @@ start_slot() { # slot; waits for both health checks
   return 1
 }
 
-on_error() {
+# Diagnostics for the release log: what is running and what the new slot said.
+show_diagnostics() {
+  dc ps -a >&2 2>/dev/null
+  [[ -z "$target_slot" ]] || dc logs --tail 50 "api-$target_slot" "web-$target_slot" >&2 2>/dev/null
+}
+
+# Runs however the script ends. An ERR trap is not enough: bash skips it for
+# `exit`, so every `die` would leave a failed release live. Only undoes what
+# this run did, and visitors go back to the old slot before anything slow.
+on_exit() {
   local status=$?
+  trap - EXIT
+  trap '' HUP INT TERM PIPE   # nothing may interrupt the way back
+  set +e
+  [[ -z "$config" ]] || rm -f "$config"
+  [[ "$status" != 0 ]] || exit 0
+
   echo >&2; echo "Deployment FAILED during: $current_step" >&2
-  # Diagnostics for the release log: what is running and what the new slot said.
-  dc ps -a >&2 2>/dev/null || true
-  if [[ -n "$target_slot" ]]; then
-    dc logs --tail 50 "api-$target_slot" "web-$target_slot" >&2 2>/dev/null || true
-  fi
   if [[ "$committed" == true ]]; then
+    show_diagnostics
     echo "The new slot is already live and verified; leaving it serving." >&2
     exit "$status"
   fi
-  if [[ "$nginx_switched" == true && -n "$active_slot" ]]; then
-    echo "Switching Nginx back to the $active_slot slot..." >&2
-    write_upstream "$(slot_port "$active_slot")" "$(slot_port "$target_slot")" || true
-    "$nginx_bin" -t >/dev/null 2>&1 && "$nginx_bin" -s reload >/dev/null 2>&1 || true
-    write_active_slot "$active_slot" || true
-  elif [[ "$nginx_touched" == true ]]; then
-    restore_nginx_files
-  fi
-  [[ -n "$target_slot" ]] && stop_slot "$target_slot"
   # Restore the pinned images from before this attempt, so the idle slot
   # remains a trustworthy rollback target.
-  [[ -f "$previous_env" ]] && cp -f "$previous_env" "$release_env" || true
+  [[ "$pins_saved" == false ]] || cp -f "$previous_env" "$release_env"
   if [[ "$app_stopped" == true && -n "$active_slot" ]]; then
     echo "Restarting the $active_slot slot..." >&2
     if [[ "$legacy" == true ]]; then
       local ids; ids="$(legacy_ids api) $(legacy_ids web)"
       # shellcheck disable=SC2086
-      [[ -n "${ids// /}" ]] && docker start $ids >/dev/null 2>&1 || true
+      [[ -z "${ids// /}" ]] || docker start $ids >/dev/null 2>&1
     else
-      start_slot "$active_slot" || true
+      start_slot "$active_slot"
     fi
   fi
-  echo "The previous release is still serving; no downtime was caused." >&2
+  if [[ "$nginx_touched" == true ]]; then
+    echo "Switching Nginx back..." >&2
+    restore_nginx || echo "WARNING: Nginx did not reload; run: nginx -t && nginx -s reload" >&2
+    if [[ -n "$active_slot" && "$legacy" == false ]]; then
+      write_active_slot "$active_slot"
+    else
+      rm -f "$active_slot_file"
+    fi
+    sleep "$drain_seconds"   # let requests on the new slot finish
+  fi
+  show_diagnostics
+  [[ -z "$target_slot" ]] || stop_slot "$target_slot"
+
+  if [[ -z "$active_slot" ]]; then
+    echo "No earlier release was serving." >&2
+  elif url_contains "http://127.0.0.1:$(slot_port "$active_slot")/api/health/ready" '"status":"ok"' 10; then
+    echo "The previous release is still serving ($active_slot slot)." >&2
+  else
+    echo "WARNING: the previous release ($active_slot slot) is not answering; check the site now." >&2
+  fi
   exit "$status"
 }
-trap on_error ERR
+trap on_exit EXIT
+# A cancelled job or a dropped connection ends here too.
+trap 'exit 1' HUP INT TERM PIPE
 
 # Switch traffic to a slot that is already pinned in release.env, then stop
 # the slot that was serving. Shared by deploy and rollback.
@@ -263,14 +289,12 @@ if [[ "${1:-}" == rollback ]]; then
   step "Rolling back to the $target_slot slot"
   activate_slot "$target_slot"
   finish_activation
-  trap - ERR
   echo "Rolled back to the $target_slot slot. Migrations are not reversed."
   exit 0
 fi
 
 commit="${1:-}"
 [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || die "usage: deploy.sh <full 40-character commit sha> [config] | rollback"
-config="${2:-}"
 registry_user=""; registry_token=""; domain=""
 if [[ -n "$config" ]]; then
   step "Writing configuration from the GitHub environment"
@@ -287,7 +311,8 @@ echo "Active slot: ${active_slot:-none}; deploying to: $target_slot"
 
 resolve_image() { # <service> -> registry reference pinned by digest
   local ref="$REGISTRY/lkfashionmart-$1:$commit" revision digest
-  docker pull -q "$ref" >/dev/null
+  # Checked by hand: `set -e` does not apply inside $(...).
+  docker pull -q "$ref" >/dev/null || die "could not pull $ref."
   revision="$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$ref")"
   [[ "$revision" == "$commit" ]] || die "$ref does not belong to commit $commit."
   digest="$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$ref" | grep "^$REGISTRY/lkfashionmart-$1@sha256:" | head -n1)"
@@ -314,7 +339,12 @@ elif [[ -n "$active_slot" ]]; then
 fi
 [[ -n "$old_api" ]] || old_api="$api_image"
 [[ -n "$old_web" ]] || old_web="$web_image"
-[[ -f "$release_env" ]] && cp -f "$release_env" "$previous_env" || rm -f "$previous_env"
+if [[ -f "$release_env" ]]; then
+  cp -f "$release_env" "$previous_env"
+  pins_saved=true
+else
+  rm -f "$previous_env"
+fi
 if [[ "$target_slot" == blue ]]; then
   write_release_env "$api_image" "$web_image" "$api_image" "$web_image" "$old_api" "$old_web"
 else
@@ -375,5 +405,4 @@ finish_activation
 step "Cleaning up old images"
 docker image prune -af --filter "until=720h" >/dev/null || true
 
-trap - ERR
 echo "Release $commit is live on the $target_slot slot."

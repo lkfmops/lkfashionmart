@@ -343,6 +343,9 @@ API_INTERNAL_URL=http://127.0.0.1:3191 pnpm --filter @lkfashionmart/web test:e2e
 
 # test the container images end to end (build them first; see the Dockerfile header)
 infrastructure/docker/smoke-test.sh <api-image> <web-image>
+
+# break a deploy at each stage and check that the old release keeps serving (no Docker needed)
+bash infrastructure/docker/deploy-test.sh
 ```
 
 ### Code style
