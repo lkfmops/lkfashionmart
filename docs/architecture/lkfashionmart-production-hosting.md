@@ -58,7 +58,9 @@ and no container is privileged.
 2. The deploy job connects as `lkfashionmart-deploy` and sends the environment's
    settings. The entry point checks out that commit (only commits on `main`) and
    runs its `deploy.sh`, which writes the env files.
-3. The script pulls both images, checks they belong to that commit, records their
+3. The script removes this app's old images, keeping those of the live and the
+   rollback slot, and stops if less than 3 GB of disk space is free
+   (`MIN_FREE_MB`). It pulls both images, checks they belong to that commit, records their
    digests against the idle slot, starts PostgreSQL and Redis, takes a database
    backup, runs the one-time order-address protection step if needed (stopping
    the application only then), applies Drizzle migrations as the owning role,
