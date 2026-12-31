@@ -522,6 +522,19 @@ test("staff manages reusable size guides and apparel products safely", async ({
   await inStockSwitch.click();
   await expect(page).not.toHaveURL(/inStockOnly=true/);
   await expect(inStockSwitch).toHaveAttribute("aria-checked", "false");
+  await expect(
+    page.getByRole("link", { name: "Remove In stock only filter" }),
+  ).toHaveCount(0);
+  // Regression: toggling off must not crash the page (React removeChild
+  // error from removing its hidden input), and a second on/off cycle works.
+  await expect(page.getByText("Something went wrong")).toHaveCount(0);
+  await inStockSwitch.click();
+  await expect(page).toHaveURL(/inStockOnly=true/);
+  await expect(inStockSwitch).toHaveAttribute("aria-checked", "true");
+  await inStockSwitch.click();
+  await expect(page).not.toHaveURL(/inStockOnly=true/);
+  await expect(inStockSwitch).toHaveAttribute("aria-checked", "false");
+  await expect(page.getByText("Something went wrong")).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/shop/categories/t-shirts?search=LK+Fashion+Mart+E2E");
   await page.getByRole("button", { name: /Filters/ }).click();
