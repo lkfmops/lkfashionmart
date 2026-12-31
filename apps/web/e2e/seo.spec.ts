@@ -34,12 +34,12 @@ test("homepage carries keyword metadata and Organization/LocalBusiness schema", 
   await page.goto("/");
 
   await expect(page).toHaveTitle(
-    "LK Fashion Mart | Clothing Online in Bangladesh with Cash on Delivery",
+    "LK Fashion Mart | Kids & Ladies Clothing in Bangladesh | Cash on Delivery",
   );
   const description = await page
     .locator('meta[name="description"]')
     .getAttribute("content");
-  expect(description).toContain("clothing online in Bangladesh");
+  expect(description).toContain("kids clothing");
   expect(description).toContain("cash on delivery");
 
   // Large image previews for Google Images / Discover.
@@ -73,7 +73,7 @@ test("shop and category pages carry Bangladesh cash-on-delivery metadata", async
 }) => {
   await page.goto("/shop");
   await expect(page).toHaveTitle(
-    "Shop Clothing Online in Bangladesh | Cash on Delivery | LK Fashion Mart",
+    "Shop All Clothing in Bangladesh | Kids Sets, Combos & More | LK Fashion Mart",
   );
 
   await page.goto("/shop/categories/t-shirts");
@@ -150,12 +150,12 @@ test("sitemap lists the shop, about, contact and delivery pages", async ({
   // Category entries carry no lastmod (no accurate date exists);
   // product entries keep theirs.
   const categoryBlock = body.match(
-    /<url><loc>[^<]*\/shop\/categories\/[^<]*<\/loc>[\s\S]*?<\/url>/,
+    /<url>\s*<loc>[^<]*\/shop\/categories\/[^<]*<\/loc>[\s\S]*?<\/url>/,
   )?.[0];
   expect(categoryBlock).toBeTruthy();
   expect(categoryBlock).not.toContain("<lastmod>");
   const productBlock = body.match(
-    /<url><loc>[^<]*\/shop\/products\/[^<]*<\/loc>[\s\S]*?<\/url>/,
+    /<url>\s*<loc>[^<]*\/shop\/products\/[^<]*<\/loc>[\s\S]*?<\/url>/,
   )?.[0];
   expect(productBlock).toContain("<lastmod>");
   // Product entries carry image sitemap entries for Google Images.
@@ -258,7 +258,7 @@ test("product schema carries brand, seller, return window and BD shipping", asyn
     );
     expect(offer.itemCondition).toBe("https://schema.org/NewCondition");
     // One conservative countrywide shipping entry from the admin tariff
-    // fixture: highest zone fee, widest confirmed transit window. Exact
+    // fixture: highest zone fee with that zone's transit window. Exact
     // per-zone fees remain visible on the PDP and /delivery page.
     expect(offer.shippingDetails).toHaveLength(1);
     expect(offer.shippingDetails[0].shippingRate).toEqual({
@@ -271,7 +271,7 @@ test("product schema carries brand, seller, return window and BD shipping", asyn
       addressCountry: "BD",
     });
     expect(offer.shippingDetails[0].deliveryTime.transitTime).toMatchObject({
-      minValue: 1,
+      minValue: 2,
       maxValue: 3,
       unitCode: "DAY",
     });
@@ -437,9 +437,12 @@ test("product pages render with one supported Open Graph type", async ({
   await expect(page.getByText("Something went wrong")).toHaveCount(0);
   await expect(page).toHaveTitle(/Grid Tee/);
   await expect(page.locator('meta[name="description"]')).toHaveCount(1);
+  // product:* via metadata `other` renders as name=, not property=, so
+  // it is ineffective for crawlers and must not be emitted.
   await expect(page.locator('meta[name="product:price:amount"]')).toHaveCount(
-    1,
+    0,
   );
+  await expect(page.locator('meta[property="og:image"]')).toHaveCount(1);
   // Next throws on unsupported og:type "product"; exactly one valid
   // property tag must survive with the rest of the metadata.
   const productOgType = page.locator('meta[property="og:type"]');

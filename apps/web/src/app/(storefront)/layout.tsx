@@ -7,7 +7,6 @@ import { SmoothScroll } from "./_components/smooth-scroll";
 import { CartProvider } from "@/features/cart/cart-provider";
 import { StorefrontPageViews } from "@/features/analytics/storefront-page-views";
 import { storefrontJsonLd } from "@/features/storefront/brand-info";
-import { getStorefrontShareImage } from "@/features/storefront/storefront-metadata";
 import { getPublicStorefrontSettings } from "@/features/storefront/storefront-settings";
 import { AnnouncementBar } from "@/features/storefront/announcement-bar";
 import { isAnnouncementVisible } from "@/features/storefront/announcement-visibility";
@@ -31,7 +30,11 @@ export default async function StorefrontLayout({
   const organizationJsonLd = storefrontJsonLd({
     origin,
     settings,
-    logoUrl: new URL(getStorefrontShareImage(settings).url, origin).toString(),
+    // Organization logo must be the true logo, never the share/social image.
+    logoUrl: new URL(
+      settings.logo?.src ?? "/lkfashionmart-logo.svg",
+      origin,
+    ).toString(),
   });
 
   return (

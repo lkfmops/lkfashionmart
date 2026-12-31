@@ -144,7 +144,7 @@ export async function generateMetadata({
     : defaults.image;
   const parsedQuery = parsePublishedCatalogPageQuery(query);
   const listing =
-    canonical && parsedQuery && result.kind === "found"
+    parsedQuery && result.kind === "found"
       ? await getPublishedProducts({
           ...parsedQuery,
           category: parsedSlug.data,
@@ -156,10 +156,26 @@ export async function generateMetadata({
     result.kind === "found" &&
     result.inStockProductCount > 0 &&
     (listing?.products.length ?? 0) > 0;
+  // A filtered view with zero matches must not claim the whole
+  // category's price range in its title/description.
+  const hasFilters = Object.entries(query).some(
+    ([key, value]) =>
+      !["offset", "limit", "sort"].includes(key) &&
+      value !== undefined &&
+      value !== "" &&
+      !(Array.isArray(value) && value.length === 0),
+  );
 
+  const zeroResult = hasFilters && (listing?.products.length ?? 0) === 0;
+  const finalTitle = zeroResult
+    ? `${category?.name ?? slug.replaceAll("-", " ")} | ${defaults.settings.siteName}`
+    : title;
+  const finalDescription = zeroResult
+    ? `No matching products in ${category?.name ?? "this category"} right now at ${defaults.settings.siteName}. Browse the full category for available items with cash on delivery in Bangladesh.`
+    : description;
   return {
-    title: { absolute: title },
-    description,
+    title: { absolute: finalTitle },
+    description: finalDescription,
     keywords,
     ...(indexed
       ? { alternates: { canonical } }
@@ -167,15 +183,15 @@ export async function generateMetadata({
     openGraph: {
       type: "website",
       siteName: defaults.settings.siteName,
-      title,
-      description,
+      title: finalTitle,
+      description: finalDescription,
       url: canonical ?? pathname,
       images: [image],
     },
     twitter: {
       card: "summary_large_image",
-      title,
-      description,
+      title: finalTitle,
+      description: finalDescription,
       images: [image],
     },
   };
@@ -317,7 +333,10 @@ export default async function StorefrontCategoryPage({
           </p>
           <div className="mt-6 space-y-5">
             {faqs.map(({ question, answer }) => (
-              <div key={question}>
+              <div
+                key={question}
+                lang={/[\u0980-\u09FF]/.test(question) ? "bn" : undefined}
+              >
                 <h3 className="text-sm font-medium">{question}</h3>
                 <p className="mt-1 text-sm leading-6 text-muted-foreground">
                   {answer}
