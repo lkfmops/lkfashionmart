@@ -6,26 +6,35 @@ import {
   LegalSection,
 } from "@/features/legal/legal-page";
 import { getPublicStorefrontSettings } from "@/features/storefront/storefront-settings";
+import { getStorefrontMetadataDefaults } from "@/features/storefront/storefront-metadata";
 
-export const metadata: Metadata = {
-  title: "Cookie Policy",
-  description:
-    "The cookies and similar technologies used on the LK Fashion Mart website.",
-  alternates: { canonical: "/cookie-policy" },
-  openGraph: {
-    type: "website",
+export async function generateMetadata(): Promise<Metadata> {
+  const { settings, image } = await getStorefrontMetadataDefaults();
+  const description =
+    "The cookies and similar technologies used on the {store} website.".replace(
+      "{store}",
+      settings.siteName,
+    );
+  return {
     title: "Cookie Policy",
-    description:
-      "The cookies and similar technologies used on the LK Fashion Mart website.",
-    url: "/cookie-policy",
-  },
-  twitter: {
-    card: "summary",
-    title: "Cookie Policy",
-    description:
-      "The cookies and similar technologies used on the LK Fashion Mart website.",
-  },
-};
+    description,
+    alternates: { canonical: "/cookie-policy" },
+    openGraph: {
+      type: "website",
+      siteName: settings.siteName,
+      title: "Cookie Policy",
+      description,
+      url: "/cookie-policy",
+      images: [image],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: "Cookie Policy",
+      description,
+      images: [image],
+    },
+  };
+}
 
 const essentialCookies = [
   {

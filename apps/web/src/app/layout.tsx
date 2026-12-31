@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { connection } from "next/server";
 import { Bricolage_Grotesque, Geist_Mono } from "next/font/google";
 import "./globals.css";
@@ -18,6 +18,11 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
   preload: false,
 });
+
+export async function generateViewport(): Promise<Viewport> {
+  const { settings } = await getStorefrontMetadataDefaults();
+  return { themeColor: settings.backgroundColor };
+}
 
 export async function generateMetadata(): Promise<Metadata> {
   const { settings, title, description, keywords, image } =

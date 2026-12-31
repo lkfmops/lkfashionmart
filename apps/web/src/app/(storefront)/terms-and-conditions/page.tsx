@@ -6,26 +6,35 @@ import {
   LegalSection,
 } from "@/features/legal/legal-page";
 import { getPublicStorefrontSettings } from "@/features/storefront/storefront-settings";
+import { getStorefrontMetadataDefaults } from "@/features/storefront/storefront-metadata";
 
-export const metadata: Metadata = {
-  title: "Terms & Conditions",
-  description:
-    "The terms that apply when you use the LK Fashion Mart website and place an order.",
-  alternates: { canonical: "/terms-and-conditions" },
-  openGraph: {
-    type: "website",
+export async function generateMetadata(): Promise<Metadata> {
+  const { settings, image } = await getStorefrontMetadataDefaults();
+  const description =
+    "The terms that apply when you use the {store} website and place an order.".replace(
+      "{store}",
+      settings.siteName,
+    );
+  return {
     title: "Terms & Conditions",
-    description:
-      "The terms that apply when you use the LK Fashion Mart website and place an order.",
-    url: "/terms-and-conditions",
-  },
-  twitter: {
-    card: "summary",
-    title: "Terms & Conditions",
-    description:
-      "The terms that apply when you use the LK Fashion Mart website and place an order.",
-  },
-};
+    description,
+    alternates: { canonical: "/terms-and-conditions" },
+    openGraph: {
+      type: "website",
+      siteName: settings.siteName,
+      title: "Terms & Conditions",
+      description,
+      url: "/terms-and-conditions",
+      images: [image],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: "Terms & Conditions",
+      description,
+      images: [image],
+    },
+  };
+}
 
 export default async function TermsAndConditionsPage() {
   const settings = await getPublicStorefrontSettings();

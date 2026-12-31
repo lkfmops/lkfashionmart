@@ -69,13 +69,22 @@ export async function generateMetadata({
   const product = result.product;
   // Live selling price only (combo price, else lowest variant price);
   // compare-at prices are never used in metadata.
-  const variantPrices = product.variants.map(
-    (variant) => variant.price.amountBdt,
-  );
+  // Metadata price must be buyable: lowest in-stock variant price when
+  // any variant is in stock, so a sold-out cheap variant never anchors
+  // the snippet. Fully sold out keeps the product price (availability
+  // in schema/OG still says out of stock).
+  const inStockVariantPrices = product.variants
+    .filter((variant) => variant.inStock)
+    .map((variant) => variant.price.amountBdt);
+  const variantPrices =
+    inStockVariantPrices.length > 0
+      ? inStockVariantPrices
+      : product.variants.map((variant) => variant.price.amountBdt);
   const priceBdt =
     product.combo?.price.amountBdt ??
+    (variantPrices.length > 0 ? Math.min(...variantPrices) : null) ??
     product.price?.amountBdt ??
-    (variantPrices.length > 0 ? Math.min(...variantPrices) : null);
+    null;
   // Colours/sizes from live variants; combos carry them on components.
   // Metadata sizes follow the same complete-set rule as shop facets, so
   // a size without a buyable set (or a sold-out single size) is never
@@ -86,9 +95,13 @@ export async function generateMetadata({
       ? comboComponents.flatMap((component) =>
           component.fixedColor
             ? [component.fixedColor]
-            : component.variants.map((variant) => variant.color),
+            : component.variants
+                .filter((variant) => variant.inStock)
+                .map((variant) => variant.color),
         )
-      : product.variants.map((variant) => variant.color);
+      : product.variants
+          .filter((variant) => variant.inStock)
+          .map((variant) => variant.color);
   const sizes = product.combo
     ? getAvailableComboFacetValues(product.combo).sizes
     : product.variants
@@ -109,25 +122,19 @@ export async function generateMetadata({
     brandShortName: defaults.settings.brandShortName,
   });
   const { title, description, keywords } = seo;
-  // Every gallery image, not just the lead, so image search and social
-  // crawlers can discover the full set from the product page itself.
-  const productImages = [
-    ...new Map(
-      result.product.images.map((image) => [image.detail.src, image]),
-    ).values(),
-  ];
-  const images =
-    productImages.length > 0
-      ? [
-          ...productImages.map((image) => ({
-            url: image.detail.src,
-            width: image.detail.width,
-            height: image.detail.height,
-            alt: image.altText,
-          })),
-          ...(defaults.settings.socialImage ? [defaults.image] : []),
-        ]
-      : [defaults.image];
+  // Lead product image only: appending the whole gallery plus the
+  // social image dilutes the preferred share/search image.
+  const leadImage = result.product.images[0];
+  const images = leadImage
+    ? [
+        {
+          url: leadImage.detail.src,
+          width: leadImage.detail.width,
+          height: leadImage.detail.height,
+          alt: leadImage.altText,
+        },
+      ]
+    : [defaults.image];
   const canonical = `/shop/products/${result.product.slug}`;
 
   return {
@@ -146,17 +153,6 @@ export async function generateMetadata({
       // product identity/price remain in JSON-LD and catalogue feeds.
       type: "website",
       images,
-    },
-    other: {
-      ...(priceBdt !== null
-        ? {
-            "product:price:amount": String(priceBdt),
-            "product:price:currency": "BDT",
-            "product:availability": product.inStock
-              ? "in stock"
-              : "out of stock",
-          }
-        : {}),
     },
     twitter: {
       card: "summary_large_image",

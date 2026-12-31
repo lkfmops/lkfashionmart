@@ -7,26 +7,35 @@ import {
 } from "@/features/legal/legal-page";
 import { RETURN_REQUEST_WINDOW_DAYS } from "@/features/legal/store-policy";
 import { getPublicStorefrontSettings } from "@/features/storefront/storefront-settings";
+import { getStorefrontMetadataDefaults } from "@/features/storefront/storefront-metadata";
 
-export const metadata: Metadata = {
-  title: "Refund Policy",
-  description:
-    "How returns, exchanges, refunds and cancellations work at LK Fashion Mart.",
-  alternates: { canonical: "/refund-policy" },
-  openGraph: {
-    type: "website",
+export async function generateMetadata(): Promise<Metadata> {
+  const { settings, image } = await getStorefrontMetadataDefaults();
+  const description =
+    "How returns, exchanges, refunds and cancellations work at {store}.".replace(
+      "{store}",
+      settings.siteName,
+    );
+  return {
     title: "Refund Policy",
-    description:
-      "How returns, exchanges, refunds and cancellations work at LK Fashion Mart.",
-    url: "/refund-policy",
-  },
-  twitter: {
-    card: "summary",
-    title: "Refund Policy",
-    description:
-      "How returns, exchanges, refunds and cancellations work at LK Fashion Mart.",
-  },
-};
+    description,
+    alternates: { canonical: "/refund-policy" },
+    openGraph: {
+      type: "website",
+      siteName: settings.siteName,
+      title: "Refund Policy",
+      description,
+      url: "/refund-policy",
+      images: [image],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: "Refund Policy",
+      description,
+      images: [image],
+    },
+  };
+}
 
 export default async function RefundPolicyPage() {
   const settings = await getPublicStorefrontSettings();

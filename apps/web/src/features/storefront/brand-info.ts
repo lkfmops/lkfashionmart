@@ -2,6 +2,7 @@ import type {
   PublicDeliveryTariff,
   PublicStorefrontSettings,
 } from "@lkfashionmart/contracts";
+import { RETURN_REQUEST_WINDOW_DAYS } from "@/features/legal/store-policy";
 
 /**
  * Brand-profile helpers. Every brand fact (name, short name, tagline,
@@ -100,17 +101,22 @@ export function defaultSeo(
 ) {
   const { siteName } = settings;
   return {
+    // Brand-first, kids & ladies centric positioning (owner decision
+    // 2026-12-31). Admin seoTitle/seoDescription still win when set, so
+    // the live homepage title is admin-controlled; this fallback only
+    // applies when those fields are cleared.
     title:
       settings.seoTitle ??
-      `${siteName} | Clothing Online in Bangladesh with Cash on Delivery`,
+      `${siteName} | Kids & Ladies Clothing in Bangladesh | Cash on Delivery`,
     description:
       settings.seoDescription ??
-      `Shop clothing online in Bangladesh at ${siteName} with cash on delivery${settings.businessAddress ? `. Showroom: ${settings.businessAddress}` : ""}.`,
+      `Shop kids clothing and family fashion online in Bangladesh at ${siteName} with cash on delivery${settings.businessAddress ? `. Showroom: ${settings.businessAddress}` : ""}.`,
     keywords: [
       siteName,
       ...(settings.brandShortName ? [settings.brandShortName] : []),
+      "kids clothing Bangladesh",
+      "baby girls set Bangladesh",
       "clothing online Bangladesh",
-      "buy clothes online Bangladesh",
       "cash on delivery Bangladesh",
     ],
   };
@@ -118,8 +124,8 @@ export function defaultSeo(
 
 export function shopSeo(siteName: string) {
   return {
-    title: `Shop Clothing Online in Bangladesh | Cash on Delivery | ${siteName}`,
-    description: `Browse clothing at ${siteName} and order online in Bangladesh with cash on delivery: jackets, sweatshirts, T-shirts, trousers, combos and kids sets.`,
+    title: `Shop All Clothing in Bangladesh | Kids Sets, Combos & More | ${siteName}`,
+    description: `Browse all clothing at ${siteName} and order online in Bangladesh with cash on delivery: kids sets and combos first, plus jackets, sweatshirts, T-shirts and trousers.`,
     keywords: [
       "shop clothing online Bangladesh",
       "buy clothes online Bangladesh",
@@ -605,8 +611,7 @@ export function categoryFaqs(
     },
     {
       question: "Can I return or exchange an item?",
-      answer:
-        "Contact us within 3 days of receiving your parcel to request a return or exchange. Items must be unused and unwashed, with their original tags and packaging. You can choose a refund or an exchange, subject to the size, colour or item you want being in stock.",
+      answer: `Contact us within ${RETURN_REQUEST_WINDOW_DAYS} days of receiving your parcel to request a return or exchange. Items must be unused and unwashed, with their original tags and packaging. You can choose a refund or an exchange, subject to the size, colour or item you want being in stock.`,
     },
   );
   if (profile.businessAddress || phone) {
@@ -649,7 +654,7 @@ export function merchantReturnPolicyJsonLd(origin: string) {
     applicableCountry: "BD",
     returnPolicyCountry: "BD",
     returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
-    merchantReturnDays: 3,
+    merchantReturnDays: RETURN_REQUEST_WINDOW_DAYS,
     itemCondition: "https://schema.org/NewCondition",
     returnMethod: "https://schema.org/ReturnByMail",
     returnFees: "https://schema.org/ReturnFeesCustomerResponsibility",
@@ -700,29 +705,32 @@ export function deliveryEstimateLabel(estimate: {
  */
 export function shippingDetailsJsonLd(tariff: PublicDeliveryTariff) {
   if (tariff.zones.length === 0) return undefined;
-  const estimates = tariff.zones
-    .map((zone) => zone.estimate)
-    .filter((estimate) => estimate !== null);
+  // Conservative countrywide entry: the highest-fee zone, with that same
+  // zone's transit estimate, so fee and window always describe one real
+  // tariff row instead of a pairing no zone offers.
+  const zone = tariff.zones.reduce((highest, entry) =>
+    entry.feeBdt > highest.feeBdt ? entry : highest,
+  );
   return [
     {
       "@type": "OfferShippingDetails",
       shippingRate: {
         "@type": "MonetaryAmount",
-        value: Math.max(...tariff.zones.map((zone) => zone.feeBdt)),
+        value: zone.feeBdt,
         currency: "BDT",
       },
       shippingDestination: {
         "@type": "DefinedRegion",
         addressCountry: "BD",
       },
-      ...(estimates.length > 0
+      ...(zone.estimate
         ? {
             deliveryTime: {
               "@type": "ShippingDeliveryTime",
               transitTime: {
                 "@type": "QuantitativeValue",
-                minValue: Math.min(...estimates.map((e) => e.minDays)),
-                maxValue: Math.max(...estimates.map((e) => e.maxDays)),
+                minValue: zone.estimate.minDays,
+                maxValue: zone.estimate.maxDays,
                 unitCode: "DAY",
               },
             },

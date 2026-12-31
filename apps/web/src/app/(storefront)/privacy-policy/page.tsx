@@ -6,26 +6,35 @@ import {
   LegalSection,
 } from "@/features/legal/legal-page";
 import { getPublicStorefrontSettings } from "@/features/storefront/storefront-settings";
+import { getStorefrontMetadataDefaults } from "@/features/storefront/storefront-metadata";
 
-export const metadata: Metadata = {
-  title: "Privacy Policy",
-  description:
-    "How LK Fashion Mart collects, uses, shares and protects your information.",
-  alternates: { canonical: "/privacy-policy" },
-  openGraph: {
-    type: "website",
+export async function generateMetadata(): Promise<Metadata> {
+  const { settings, image } = await getStorefrontMetadataDefaults();
+  const description =
+    "How {store} collects, uses, shares and protects your information.".replace(
+      "{store}",
+      settings.siteName,
+    );
+  return {
     title: "Privacy Policy",
-    description:
-      "How LK Fashion Mart collects, uses, shares and protects your information.",
-    url: "/privacy-policy",
-  },
-  twitter: {
-    card: "summary",
-    title: "Privacy Policy",
-    description:
-      "How LK Fashion Mart collects, uses, shares and protects your information.",
-  },
-};
+    description,
+    alternates: { canonical: "/privacy-policy" },
+    openGraph: {
+      type: "website",
+      siteName: settings.siteName,
+      title: "Privacy Policy",
+      description,
+      url: "/privacy-policy",
+      images: [image],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: "Privacy Policy",
+      description,
+      images: [image],
+    },
+  };
+}
 
 export default async function PrivacyPolicyPage() {
   const settings = await getPublicStorefrontSettings();

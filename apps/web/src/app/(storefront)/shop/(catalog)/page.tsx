@@ -33,10 +33,18 @@ export async function generateMetadata({
   const indexed = canonical !== null && (listing?.products.length ?? 0) > 0;
   const seo = shopSeo(settings.siteName);
   const page = catalogPageNumber("/shop", query);
-  const title = page ? `${seo.title} | Page ${page}` : seo.title;
-  const description = page
-    ? `${seo.description} Page ${page}.`
-    : seo.description;
+  const searchTerm =
+    typeof query.search === "string" ? query.search.trim() : "";
+  const title = searchTerm
+    ? `Search results for "${searchTerm}" | ${settings.siteName}`
+    : page
+      ? `${seo.title} | Page ${page}`
+      : seo.title;
+  const description = searchTerm
+    ? `Search results for "${searchTerm}" at ${settings.siteName}, with cash on delivery in Bangladesh.`
+    : page
+      ? `${seo.description} Page ${page}.`
+      : seo.description;
   const keywords = seo.keywords;
 
   return {
