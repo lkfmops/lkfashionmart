@@ -1098,6 +1098,7 @@ export class CatalogService {
           size: catalogProductVariant.sizeLabel,
           minPriceBdt: sql<number>`min(${catalogProductVariant.priceBdt})`,
           maxPriceBdt: sql<number>`max(${catalogProductVariant.priceBdt})`,
+          inStock: sql<boolean>`bool_or(coalesce(${inventoryStockBalance.quantityOnHand}, 0) > coalesce(${inventoryStockBalance.quantityReserved}, 0))`,
         })
         .from(catalogProductVariant)
         .innerJoin(
@@ -1114,8 +1115,6 @@ export class CatalogService {
             eq(catalogProduct.productType, "single"),
             eq(catalogProductVariant.isActive, true),
             isNotNull(catalogProductVariant.priceBdt),
-            // Facets only offer sizes/colours/prices a shopper can buy.
-            sql`coalesce(${inventoryStockBalance.quantityOnHand}, 0) > coalesce(${inventoryStockBalance.quantityReserved}, 0)`,
           ),
         )
         .groupBy(
@@ -1172,8 +1171,13 @@ export class CatalogService {
     // offering every component size/colour that merely exists.
     type FacetValues = {
       productId: string;
+      // Offered values are buyable only; count values mirror what the
+      // size/colour filter returns, including a sold-out match, so the
+      // count beside a value equals selecting that value alone.
       colors: string[];
       sizes: string[];
+      countColors: string[];
+      countSizes: string[];
       priceRange: CatalogPriceRange | null;
     };
     const combosByProduct = new Map<
@@ -1237,12 +1241,16 @@ export class CatalogService {
     const allVariantValues: FacetValues[] = [
       ...variantValues.map((row) => ({
         productId: row.productId,
-        colors: [row.color],
-        sizes: [row.size],
-        priceRange: {
-          minPriceBdt: row.minPriceBdt,
-          maxPriceBdt: row.maxPriceBdt,
-        },
+        colors: row.inStock ? [row.color] : [],
+        sizes: row.inStock ? [row.size] : [],
+        countColors: [row.color],
+        countSizes: [row.size],
+        priceRange: row.inStock
+          ? {
+              minPriceBdt: row.minPriceBdt,
+              maxPriceBdt: row.maxPriceBdt,
+            }
+          : null,
       })),
       ...[...combosByProduct].map(([productId, combo]) => {
         const facets = getAvailableComboFacetValues({
@@ -1250,10 +1258,21 @@ export class CatalogService {
           itemCount: combo.itemCount,
           components: [...combo.components.values()],
         });
+        const countVariants = [...combo.components.values()].flatMap(
+          (component) =>
+            component.variants.filter(
+              (variant) =>
+                !component.fixedColor ||
+                variant.color.trim().toLowerCase() ===
+                  component.fixedColor.trim().toLowerCase(),
+            ),
+        );
         return {
           productId,
           colors: facets.colors,
           sizes: facets.sizes,
+          countColors: countVariants.map(({ color }) => color),
+          countSizes: countVariants.map(({ sizeLabel }) => sizeLabel),
           priceRange: facets.hasAvailableSet
             ? {
                 minPriceBdt: combo.priceBdt,
@@ -1379,19 +1398,19 @@ export class CatalogService {
             row.priceRange,
           );
         }
-        for (const color of row.colors) {
-          values.colors.add(color);
+        for (const color of row.colors) values.colors.add(color);
+        for (const color of row.countColors) {
           addProductToFacet(values.colorProducts, color, row.productId);
         }
-        for (const size of row.sizes) {
-          values.sizes.add(size);
+        for (const size of row.sizes) values.sizes.add(size);
+        for (const size of row.countSizes) {
           addProductToFacet(values.sizeProducts, size, row.productId);
         }
       }
     }
 
     const inStockProductIds = new Set<string>([
-      ...variantValues.map(({ productId }) => productId),
+      ...variantValues.flatMap((row) => (row.inStock ? [row.productId] : [])),
       ...[...combosByProduct].flatMap(([productId, combo]) =>
         getAvailableComboFacetValues({
           selectionMode: combo.selectionMode,
@@ -1458,9 +1477,12 @@ export class CatalogService {
             productTypes: productTypeFacets(values.productTypes),
             colors: uniqueFilterValues([...values.colors]),
             sizes: sortSizeValues(uniqueFilterValues([...values.sizes])),
-            colorFacets: facetsFromProductMap(values.colorProducts),
+            colorFacets: facetsFromProductMap(
+              values.colorProducts,
+              values.colors,
+            ),
             sizeFacets: sortSizeFacets(
-              facetsFromProductMap(values.sizeProducts),
+              facetsFromProductMap(values.sizeProducts, values.sizes),
             ),
             availability: {
               publishedProductCount:
@@ -2158,9 +2180,12 @@ function addProductToFacet(
 
 function facetsFromProductMap(
   facets: Map<string, { display: string; products: Set<string> }>,
+  offeredValues?: Iterable<string>,
 ) {
   return uniqueFilterValues(
-    [...facets.values()].map(({ display }) => display),
+    offeredValues
+      ? [...offeredValues]
+      : [...facets.values()].map(({ display }) => display),
   ).flatMap((value) => {
     const productCount = facets.get(normalize(value))?.products.size ?? 0;
     return productCount > 0 ? [{ value, productCount }] : [];
@@ -2168,16 +2193,26 @@ function facetsFromProductMap(
 }
 
 function countedFacets(
-  rows: { productId: string; colors: string[]; sizes: string[] }[],
+  rows: {
+    productId: string;
+    colors: string[];
+    sizes: string[];
+    countColors: string[];
+    countSizes: string[];
+  }[],
   key: "colors" | "sizes",
 ) {
   const facets = new Map<string, { display: string; products: Set<string> }>();
+  const countKey = key === "colors" ? "countColors" : "countSizes";
   for (const row of rows) {
-    for (const value of row[key]) {
+    for (const value of row[countKey]) {
       addProductToFacet(facets, value, row.productId);
     }
   }
-  return facetsFromProductMap(facets);
+  return facetsFromProductMap(
+    facets,
+    rows.flatMap((row) => row[key]),
+  );
 }
 
 function sortSizeFacets<T extends { value: string }>(facets: T[]): T[] {

@@ -1597,6 +1597,20 @@ describe("catalog and security audit", () => {
         filterOptions.body.totalCount,
       );
     }
+    // Every offered size/colour count is the result total for selecting
+    // that value alone, including sold-out matches.
+    for (const [param, facets] of [
+      ["size", filterOptions.body.filters.sizeFacets],
+      ["color", filterOptions.body.filters.colorFacets],
+    ] as const) {
+      for (const facet of facets) {
+        const selected = await request(app.getHttpServer())
+          .get("/api/v1/catalog/products")
+          .query({ [param]: facet.value, limit: 1 })
+          .expect(200);
+        expect(selected.body.totalCount).toBe(facet.productCount);
+      }
+    }
     const inStockPage = await request(app.getHttpServer())
       .get("/api/v1/catalog/products?inStockOnly=true")
       .expect(200);
@@ -2804,9 +2818,9 @@ describe("catalog and security audit", () => {
         },
         {
           productId: soldOutSingle.id,
-          sku: `SF-T-XXL-${suffix}`,
-          color: "Teal",
-          sizeLabel: "XXL",
+          sku: `SF-T-XL-${suffix}`,
+          color: "Navy",
+          sizeLabel: "XL",
           priceBdt: 9999,
         },
       ])
@@ -2857,6 +2871,25 @@ describe("catalog and security audit", () => {
         .expect(200);
       expect(response.body.filters.sizes).toEqual(["XL"]);
       expect(response.body.filters.colors).toEqual(["Navy"]);
+      // XL/Navy are offered from the buyable combo, but their counts
+      // include the sold-out single because selecting either returns it.
+      expect(response.body.filters.sizeFacets).toEqual([
+        { value: "XL", productCount: 2 },
+      ]);
+      expect(response.body.filters.colorFacets).toEqual([
+        { value: "Navy", productCount: 2 },
+      ]);
+      for (const param of ["size", "color"] as const) {
+        const selected = await request(app.getHttpServer())
+          .get("/api/v1/catalog/products")
+          .query({
+            category: category!.slug,
+            [param]: param === "size" ? "XL" : "Navy",
+            limit: 1,
+          })
+          .expect(200);
+        expect(selected.body.totalCount).toBe(2);
+      }
       expect(response.body.filters.priceRange).toEqual({
         minPriceBdt: 1680,
         maxPriceBdt: 1680,

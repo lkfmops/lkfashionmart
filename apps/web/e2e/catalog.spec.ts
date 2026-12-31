@@ -502,10 +502,26 @@ test("staff manages reusable size guides and apparel products safely", async ({
   await expect(
     page.getByRole("link", { name: "LK Fashion Mart E2E Tee", exact: true }),
   ).toBeVisible();
+  await expect(
+    page.getByText("1 product shown", { exact: true }),
+  ).toBeAttached();
   await page.getByRole("link", { name: "Clear filters" }).click();
   await expect(page).toHaveURL(
     /\/shop\/categories\/t-shirts\?search=LK\+Fashion\+Mart\+E2E/,
   );
+  // One click applies availability immediately: URL, chip and switch agree.
+  const inStockSwitch = productFilters.getByRole("switch", {
+    name: /In stock only/,
+  });
+  await inStockSwitch.click();
+  await expect(page).toHaveURL(/inStockOnly=true/);
+  await expect(
+    page.getByRole("link", { name: "Remove In stock only filter" }),
+  ).toBeVisible();
+  await expect(inStockSwitch).toHaveAttribute("aria-checked", "true");
+  await inStockSwitch.click();
+  await expect(page).not.toHaveURL(/inStockOnly=true/);
+  await expect(inStockSwitch).toHaveAttribute("aria-checked", "false");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/shop/categories/t-shirts?search=LK+Fashion+Mart+E2E");
   await page.getByRole("button", { name: /Filters/ }).click();

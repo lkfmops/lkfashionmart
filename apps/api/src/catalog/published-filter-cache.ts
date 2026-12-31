@@ -24,7 +24,7 @@ export type PublishedFilterOptionsCache = z.infer<
 function cacheKey(): string {
   const prefix =
     process.env.CATALOG_CACHE_KEY_PREFIX ?? "lkfashionmart:catalog:";
-  return `${prefix}published-product-filters:v5`;
+  return `${prefix}published-product-filters:v6`;
 }
 
 export async function readPublishedFilterOptionsCache(): Promise<
