@@ -11,10 +11,14 @@ import {
 } from "@/features/catalog/product-card";
 
 /** The homepage rows of products, in the order they appear. */
+// Kids & ladies centric positioning (owner decision 2026-12-31):
+// kids first, ladies second; men's/unisex shelves stay, secondary.
+// Shelves with no in-stock products hide themselves, so an empty
+// ladies catalog never renders an empty claim.
 export const homepageAudiences: [CatalogAudience, string][] = [
   ["kids", "Kids"],
-  ["men", "Men"],
   ["women", "Women"],
+  ["men", "Men"],
   ["unisex", "Unisex"],
 ];
 
