@@ -403,6 +403,13 @@ export const MAX_STOREFRONT_ASSET_UPLOAD_BYTES = 5 * 1024 * 1024;
 export const MAX_STOREFRONT_ASSET_DERIVATIVE_BYTES = 3 * 1024 * 1024;
 export const MAX_STOREFRONT_BANNER_WIDTH = 2560;
 export const MAX_STOREFRONT_BANNER_HEIGHT = 1080;
+// Responsive hero renditions are generated once at upload (and backfilled
+// into storage on first request for older assets), then served directly.
+// The Next image optimiser is not used for banners: a cold optimiser
+// variant per width/format delayed the LCP image by seconds in lab tests.
+export const STOREFRONT_BANNER_VARIANT_WIDTHS = [
+  640, 828, 1080, 1440, 1920,
+] as const;
 export const MAX_STOREFRONT_BANNER_NAME_LENGTH = 100;
 export const MAX_STOREFRONT_BANNER_ALT_TEXT_LENGTH = 250;
 export const MAX_STOREFRONT_BANNER_HREF_LENGTH = 2048;

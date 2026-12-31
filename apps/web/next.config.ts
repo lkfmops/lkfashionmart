@@ -53,10 +53,6 @@ const nextConfig: NextConfig = {
         pathname: `${API_V1_BASE_PATH}/catalog/media/*/*/*.webp`,
         search: "",
       },
-      {
-        pathname: `${API_V1_BASE_PATH}/storefront/banner-assets/*/*.webp`,
-        search: "",
-      },
     ],
     maximumResponseBody: MAX_CATALOG_MEDIA_DERIVATIVE_BYTES,
     // Optimised sources are content-addressed (the SHA-256 is in the
