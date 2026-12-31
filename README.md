@@ -179,7 +179,7 @@ Business contact details are deliberately not stored in this repository.
 | Setting                     | Value                                               | How it is set                                                                                                                                                    |
 | --------------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Store name                  | `LK Fashion Mart`                                   | Built in                                                                                                                                                         |
-| Brand colour                | `#7b2220`                                           | Built in (the default)                                                                                                                                           |
+| Brand colour                | `#9472b4`                                           | Built in (the default)                                                                                                                                           |
 | Logo, app icon, share image | The LK emblem in `apps/web/public/lkfashionmart-*`  | In the repository                                                                                                                                                |
 | Support email and phone     | Kept outside the repository                         | Enter at `/admin/settings/storefront`. The phone must be in international format, for example `+8801XXXXXXXXX`; a local number such as `01XXXXXXXXX` is rejected |
 | Address, social links       | Optional                                            | Same page                                                                                                                                                        |
@@ -497,13 +497,13 @@ dc run --rm migrate bootstrap-admin <user-id> --reason "Initial owner setup"
 
 ### Everyday operations
 
-| Task                                  | How                                                                                                                                          |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Release                               | Push to `main`                                                                                                                               |
-| Change a setting (R2, Pathao, GTM, …) | Update it in the GitHub environment, then **Actions → Release → Run workflow**                                                               |
-| Roll back                             | Re-run the **deploy** job of an earlier successful Release run, or on the server `bash $OPS/deploy.sh rollback` (database changes are not undone) |
-| Status                                | `dc ps` (shortcuts from step 6)                                                                                                              |
-| Logs                                  | `dc logs -f --tail 100 api-blue` (or `web-blue`, `api-green`, `web-green`, `postgres`, `redis`; `cat /srv/sites/lkfashionmart/active-slot` shows the live slot)                                                                                  |
+| Task                                  | How                                                                                                                                                                                                                              |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Release                               | Push to `main`                                                                                                                                                                                                                   |
+| Change a setting (R2, Pathao, GTM, …) | Update it in the GitHub environment, then **Actions → Release → Run workflow**                                                                                                                                                   |
+| Roll back                             | Re-run the **deploy** job of an earlier successful Release run, or on the server `bash $OPS/deploy.sh rollback` (database changes are not undone)                                                                                |
+| Status                                | `dc ps` (shortcuts from step 6)                                                                                                                                                                                                  |
+| Logs                                  | `dc logs -f --tail 100 api-blue` (or `web-blue`, `api-green`, `web-green`, `postgres`, `redis`; `cat /srv/sites/lkfashionmart/active-slot` shows the live slot)                                                                  |
 | Backups                               | Every 6 hours and before each release, verified and checksummed in `/srv/sites/lkfashionmart/backups`, kept 14 days; offsite copy, freshness and uptime alerts per [backups & monitoring](docs/operations/backups-monitoring.md) |
 
 #### Restoring a backup

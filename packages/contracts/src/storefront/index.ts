@@ -8,7 +8,7 @@ import {
 
 export const STOREFRONT_SETTINGS_ID = "default" as const;
 export const DEFAULT_STOREFRONT_BACKGROUND_COLOR = "#ffffff";
-export const DEFAULT_STOREFRONT_BRAND_COLOR = "#7b2220";
+export const DEFAULT_STOREFRONT_BRAND_COLOR = "#9472b4";
 const StoreNameSchema = z.string().trim().min(1).max(80);
 const StorefrontHexColorSchema = z
   .string()
@@ -16,7 +16,7 @@ const StorefrontHexColorSchema = z
 const AnnouncementTextSchema = z.string().trim().min(1).max(160).nullable();
 export const STOREFRONT_ANNOUNCEMENT_THEMES = [
   "black",
-  "burgundy",
+  "purple",
   "white",
 ] as const;
 export const StorefrontAnnouncementThemeSchema = z.enum(

@@ -575,13 +575,13 @@ export function StorefrontSettingsManager({
                           autoComplete="off"
                           maxLength={9}
                           pattern="#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?"
-                          placeholder="#7b2220"
+                          placeholder="#9472b4"
                           required
                           spellCheck={false}
                           {...register("brandColor")}
                         />
                         <FieldDescription>
-                          Hex value such as #7b2220.
+                          Hex value such as #9472b4.
                         </FieldDescription>
                       </Field>
                       <Field>
@@ -832,8 +832,8 @@ export function StorefrontSettingsManager({
                                   <SelectItem value="black">
                                     Black / white
                                   </SelectItem>
-                                  <SelectItem value="burgundy">
-                                    Burgundy / white
+                                  <SelectItem value="purple">
+                                    Purple / black
                                   </SelectItem>
                                   <SelectItem value="white">
                                     White / black

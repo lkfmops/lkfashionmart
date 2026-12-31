@@ -197,7 +197,7 @@ describe("storefront settings", () => {
     await database.db.delete(storefrontBannerAsset);
     await database.db.update(storefrontConfiguration).set({
       siteName: "LK Fashion Mart",
-      brandColor: "#7b2220",
+      brandColor: "#9472b4",
       backgroundColor: "#fafafafa",
       seoTitle: null,
       seoDescription: null,
@@ -249,7 +249,7 @@ describe("storefront settings", () => {
       brandShortName: null,
       brandTagline: null,
       openingHours: [],
-      brandColor: "#7b2220",
+      brandColor: "#9472b4",
       backgroundColor: "#fafafafa",
       seoTitle: null,
       seoDescription: null,
@@ -289,7 +289,7 @@ describe("storefront settings", () => {
         .expect(403);
       await update(actor, {
         siteName: "Unauthorized store",
-        brandColor: "#7b2220",
+        brandColor: "#9472b4",
         backgroundColor: "#fafafafa",
         seoTitle: null,
         seoDescription: null,
@@ -326,7 +326,7 @@ describe("storefront settings", () => {
       brandShortName: null,
       brandTagline: null,
       openingHours: [],
-      brandColor: "#7b2220",
+      brandColor: "#9472b4",
       backgroundColor: "#fafafafa",
       seoTitle: null,
       seoDescription: null,
@@ -560,7 +560,7 @@ describe("storefront settings", () => {
     const initialHomepageCategoryIds = [category!.id, secondCategory!.id];
     const settingsUpdate = {
       siteName: "LK Fashion Mart",
-      brandColor: "#7b2220",
+      brandColor: "#9472b4",
       backgroundColor: "#fafafafa",
       seoTitle: null,
       seoDescription: null,
@@ -660,7 +660,7 @@ describe("storefront settings", () => {
       .set("Cookie", admin.cookie)
       .send({
         siteName: "Origin blocked",
-        brandColor: "#7b2220",
+        brandColor: "#9472b4",
         backgroundColor: "#fafafafa",
         seoTitle: null,
         seoDescription: null,
@@ -690,7 +690,7 @@ describe("storefront settings", () => {
     );
     await update(admin, {
       siteName: "Must roll back",
-      brandColor: "#7b2220",
+      brandColor: "#9472b4",
       backgroundColor: "#fafafafa",
       seoTitle: null,
       seoDescription: null,
@@ -718,7 +718,7 @@ describe("storefront settings", () => {
     expect(stored).toMatchObject({
       id: "default",
       siteName: "LK Fashion Mart",
-      brandColor: "#7b2220",
+      brandColor: "#9472b4",
       backgroundColor: "#fafafafa",
       version: 1,
       updatedBy: null,

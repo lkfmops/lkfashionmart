@@ -94,7 +94,7 @@ const publicStorefrontSettings = {
       closes: "21:00",
     },
   ],
-  brandColor: "#7b2220",
+  brandColor: "#9472b4",
   backgroundColor: "#ffffff",
   seoTitle: null,
   seoDescription: null,

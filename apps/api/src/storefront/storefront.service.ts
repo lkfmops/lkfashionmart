@@ -456,7 +456,7 @@ export class StorefrontSettingsService {
       announcementCtaLabel: configuration.announcementCtaLabel,
       announcementCtaUrl: configuration.announcementCtaUrl,
       announcementTheme: configuration.announcementTheme as
-        "black" | "burgundy" | "white",
+        "black" | "purple" | "white",
       announcementMode: configuration.announcementMode as "static" | "marquee",
       announcementStartsAt:
         configuration.announcementStartsAt?.toISOString() ?? null,
