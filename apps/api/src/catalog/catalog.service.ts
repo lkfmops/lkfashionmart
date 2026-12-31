@@ -1343,8 +1343,8 @@ export class CatalogService {
         productTypes: Map<"single" | "combo", number>;
         colors: Set<string>;
         sizes: Set<string>;
-        colorProducts: Map<string, Set<string>>;
-        sizeProducts: Map<string, Set<string>>;
+        colorProducts: Map<string, { display: string; products: Set<string> }>;
+        sizeProducts: Map<string, { display: string; products: Set<string> }>;
         priceRange: CatalogPriceRange | null;
       }
     >();
@@ -2142,21 +2142,27 @@ function productTypeFacets(
 }
 
 function addProductToFacet(
-  facets: Map<string, Set<string>>,
+  facets: Map<string, { display: string; products: Set<string> }>,
   value: string,
   productId: string,
 ) {
   const key = normalize(value);
   if (!key) return;
-  const products = facets.get(key) ?? new Set<string>();
-  products.add(productId);
-  facets.set(key, products);
+  const entry = facets.get(key) ?? {
+    display: value.trim(),
+    products: new Set<string>(),
+  };
+  entry.products.add(productId);
+  facets.set(key, entry);
 }
 
-function facetsFromProductMap(facets: Map<string, Set<string>>) {
-  const displayValues = uniqueFilterValues([...facets.keys()]);
-  return displayValues.flatMap((value) => {
-    const productCount = facets.get(normalize(value))?.size ?? 0;
+function facetsFromProductMap(
+  facets: Map<string, { display: string; products: Set<string> }>,
+) {
+  return uniqueFilterValues(
+    [...facets.values()].map(({ display }) => display),
+  ).flatMap((value) => {
+    const productCount = facets.get(normalize(value))?.products.size ?? 0;
     return productCount > 0 ? [{ value, productCount }] : [];
   });
 }
@@ -2165,7 +2171,7 @@ function countedFacets(
   rows: { productId: string; colors: string[]; sizes: string[] }[],
   key: "colors" | "sizes",
 ) {
-  const facets = new Map<string, Set<string>>();
+  const facets = new Map<string, { display: string; products: Set<string> }>();
   for (const row of rows) {
     for (const value of row[key]) {
       addProductToFacet(facets, value, row.productId);
