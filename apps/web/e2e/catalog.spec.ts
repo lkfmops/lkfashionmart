@@ -535,6 +535,15 @@ test("staff manages reusable size guides and apparel products safely", async ({
   await expect(page).not.toHaveURL(/inStockOnly=true/);
   await expect(inStockSwitch).toHaveAttribute("aria-checked", "false");
   await expect(page.getByText("Something went wrong")).toHaveCount(0);
+  // True empty state: zero matches shows no unrelated products.
+  await page.goto("/shop/categories/t-shirts?search=NoSuchProductXYZ");
+  await expect(page.getByText("0 products match your filters")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "No matching products" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "LK Fashion Mart E2E Tee", exact: true }),
+  ).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/shop/categories/t-shirts?search=LK+Fashion+Mart+E2E");
   await page.getByRole("button", { name: /Filters/ }).click();
