@@ -2083,6 +2083,15 @@ const server = createServer(async (request, response) => {
           purchasableVariants.map(({ sizeLabel }) => sizeLabel),
         ),
       ),
+      colorFacets: countedValueFacets(
+        publishedProducts,
+        (variant) => variant.color,
+      ),
+      sizeFacets: countedValueFacets(
+        publishedProducts,
+        (variant) => variant.sizeLabel,
+      ),
+      availability: availabilityFacet(publishedProducts),
       priceRange: getPublishedPriceRange(publishedProducts),
     });
     return;
@@ -2973,6 +2982,17 @@ function sendPublishedProductPage(response, source, url) {
     if (query.type && (product.productType ?? "single") !== query.type) {
       return false;
     }
+    if (
+      query.inStockOnly &&
+      !product.variants.some(
+        (variant) =>
+          variant.isActive &&
+          variant.price !== null &&
+          variant.inStock !== false,
+      )
+    ) {
+      return false;
+    }
     const colors = (query.color ?? []).map(normalize);
     const sizes = (query.size ?? []).map(normalize);
     if (
@@ -3114,9 +3134,64 @@ function sendPublishedProductPage(response, source, url) {
               ),
             ),
           ),
+          colorFacets: countedValueFacets(
+            facetSource,
+            (variant) => variant.color,
+          ),
+          sizeFacets: countedValueFacets(
+            facetSource,
+            (variant) => variant.sizeLabel,
+          ),
+          availability: availabilityFacet(facetSource),
           priceRange: getPublishedPriceRange(facetSource),
         },
+    totalCount: ordered.length,
   });
+}
+
+function countedValueFacets(products, pick) {
+  const counts = new Map();
+  for (const product of products) {
+    const values = new Set(
+      product.variants
+        .filter(
+          (variant) =>
+            variant.isActive &&
+            variant.price !== null &&
+            variant.inStock !== false,
+        )
+        .map(pick)
+        .map(normalize),
+    );
+    for (const value of values) {
+      const display = product.variants.find(
+        (variant) => normalize(pick(variant)) === value,
+      );
+      const entry = counts.get(value) ?? {
+        value: pick(display),
+        productCount: 0,
+      };
+      entry.productCount += 1;
+      counts.set(value, entry);
+    }
+  }
+  return [...counts.values()].sort((a, b) =>
+    a.value.localeCompare(b.value, "en", { sensitivity: "base" }),
+  );
+}
+
+function availabilityFacet(products) {
+  return {
+    publishedProductCount: products.length,
+    inStockProductCount: products.filter((product) =>
+      product.variants.some(
+        (variant) =>
+          variant.isActive &&
+          variant.price !== null &&
+          variant.inStock !== false,
+      ),
+    ).length,
+  };
 }
 
 function matchesPublishedVariant(variant, query) {

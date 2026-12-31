@@ -58,3 +58,38 @@ describe("CatalogProductFilterOptionsSchema productTypes", () => {
     expect(options.productTypes).toHaveLength(2);
   });
 });
+
+describe("inStockOnly and counted facets", () => {
+  it("parses only explicit true values", () => {
+    expect(
+      CatalogPublishedProductListQuerySchema.parse({ inStockOnly: "true" })
+        .inStockOnly,
+    ).toBe(true);
+    expect(
+      CatalogPublishedProductListQuerySchema.parse({ inStockOnly: "1" })
+        .inStockOnly,
+    ).toBe(true);
+    expect(
+      CatalogPublishedProductListQuerySchema.parse({ inStockOnly: "false" })
+        .inStockOnly,
+    ).toBeUndefined();
+    expect(
+      CatalogPublishedProductListQuerySchema.parse({}).inStockOnly,
+    ).toBeUndefined();
+  });
+
+  it("defaults counted facets for older cached payloads", () => {
+    const options = CatalogProductFilterOptionsSchema.parse({
+      categories: [],
+      colors: ["Black"],
+      sizes: ["M"],
+      priceRange: null,
+    });
+    expect(options.colorFacets).toEqual([]);
+    expect(options.sizeFacets).toEqual([]);
+    expect(options.availability).toEqual({
+      publishedProductCount: 0,
+      inStockProductCount: 0,
+    });
+  });
+});

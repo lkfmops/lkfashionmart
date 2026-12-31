@@ -228,6 +228,11 @@ export const CatalogPublishedProductListQuerySchema = z
     ),
     color: OptionalCatalogColorQuerySchema,
     size: OptionalCatalogSizeQuerySchema,
+    // Only products with a buyable variant / complete combo set.
+    inStockOnly: z.preprocess(
+      (value) => (value === "true" || value === "1" ? true : undefined),
+      z.literal(true).optional(),
+    ),
     minPriceBdt: OptionalCatalogPriceQuerySchema,
     maxPriceBdt: OptionalCatalogPriceQuerySchema,
   })
@@ -283,6 +288,16 @@ export type CatalogProductTypeFacet = z.infer<
   typeof CatalogProductTypeFacetSchema
 >;
 
+export const CatalogFilterValueFacetSchema = z.strictObject({
+  value: z.string().min(1).max(80),
+  // Distinct published products in scope with a buyable variant in this
+  // value; never a variant count, so combos cannot inflate it.
+  productCount: z.number().int().positive(),
+});
+export type CatalogFilterValueFacet = z.infer<
+  typeof CatalogFilterValueFacetSchema
+>;
+
 export const CatalogProductFilterOptionsSchema = z.strictObject({
   categories: CatalogPublishedCategoryOptionSchema.array(),
   // Only audiences with published products, so no filter leads nowhere.
@@ -291,6 +306,16 @@ export const CatalogProductFilterOptionsSchema = z.strictObject({
   productTypes: CatalogProductTypeFacetSchema.array().optional(),
   colors: z.string().min(1).max(80).array(),
   sizes: z.string().min(1).max(40).array(),
+  // Counted facets for the same scope; defaults keep older cached payloads
+  // parseable during deploys (UI then shows values without counts).
+  colorFacets: CatalogFilterValueFacetSchema.array().default([]),
+  sizeFacets: CatalogFilterValueFacetSchema.array().default([]),
+  availability: z
+    .strictObject({
+      publishedProductCount: z.number().int().nonnegative(),
+      inStockProductCount: z.number().int().nonnegative(),
+    })
+    .default({ publishedProductCount: 0, inStockProductCount: 0 }),
   priceRange: CatalogPriceRangeSchema.nullable().default(null),
 });
 export type CatalogProductFilterOptions = z.infer<
@@ -303,6 +328,8 @@ export const CatalogPublishedProductPageSchema = z.strictObject({
   ...CursorPaginationMetadataSchema.shape,
   // Null on cursor requests, which only append products to a loaded page.
   filters: CatalogProductFilterOptionsSchema.nullable(),
+  // Distinct products matching every active criterion (not just this page).
+  totalCount: z.number().int().nonnegative().default(0),
 });
 export type CatalogPublishedProductPage = z.infer<
   typeof CatalogPublishedProductPageSchema

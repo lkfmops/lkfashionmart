@@ -515,7 +515,9 @@ test("staff manages reusable size guides and apparel products safely", async ({
   await mobileFilterSheet.getByRole("checkbox", { name: "S" }).check();
   // Phone filters are applied together, not on every tap.
   await expect(page).not.toHaveURL(/color=Black/);
-  await mobileFilterSheet.getByRole("button", { name: "Show results" }).click();
+  await mobileFilterSheet
+    .getByRole("button", { name: /Show .*results?/ })
+    .click();
   await expect(page).toHaveURL(/color=Black/);
   await expect(page).toHaveURL(/size=S/);
   await expect(page).toHaveURL(/search=LK\+Fashion\+Mart\+E2E/);

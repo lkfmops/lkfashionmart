@@ -6,6 +6,9 @@ const FILTER_OPTIONS_TTL_SECONDS = 15;
 const CategoryFilterOptionsSchema = CatalogProductFilterOptionsSchema.pick({
   colors: true,
   sizes: true,
+  colorFacets: true,
+  sizeFacets: true,
+  availability: true,
   priceRange: true,
   audiences: true,
   productTypes: true,
@@ -21,7 +24,7 @@ export type PublishedFilterOptionsCache = z.infer<
 function cacheKey(): string {
   const prefix =
     process.env.CATALOG_CACHE_KEY_PREFIX ?? "lkfashionmart:catalog:";
-  return `${prefix}published-product-filters:v4`;
+  return `${prefix}published-product-filters:v5`;
 }
 
 export async function readPublishedFilterOptionsCache(): Promise<
