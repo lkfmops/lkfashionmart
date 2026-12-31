@@ -79,7 +79,7 @@ export default async function Home({
   return (
     <>
       {/* The hero is a managed image, so the page heading is given here. */}
-      <h1 className="sr-only">{settings.siteName}</h1>
+      <h1 className="sr-only">{`${settings.siteName} — Kids & Ladies Clothing in Bangladesh`}</h1>
       <div className="relative isolate overflow-hidden">
         {/* Not streamed: a hero arriving after the first paint would push
             the page down, and its image is the LCP element. */}
