@@ -342,7 +342,7 @@ export function InfiniteProductGrid({
             ? "Loading more products"
             : hasMore && nextOffset === null
               ? "More products are available. Narrow your search to see them."
-              : `${products.length} products shown`}
+              : `${products.length} ${products.length === 1 ? "product" : "products"} shown`}
       </p>
       {nextOffset !== null && (
         <div className="mt-8 text-center">
