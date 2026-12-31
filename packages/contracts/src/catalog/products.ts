@@ -261,6 +261,9 @@ export type CatalogProductPage = z.infer<typeof CatalogProductPageSchema>;
 export const CatalogPublishedCategoryOptionSchema =
   CatalogCategoryOptionSchema.extend({
     publishedProductCount: z.number().int().nonnegative(),
+    // Distinct published products with a buyable variant/complete combo set.
+    // Default keeps older cached/API payloads parseable during deploys.
+    inStockProductCount: z.number().int().nonnegative().default(0),
   });
 export type CatalogPublishedCategoryOption = z.infer<
   typeof CatalogPublishedCategoryOptionSchema

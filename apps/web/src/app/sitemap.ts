@@ -39,6 +39,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
     if (offset === 0) {
       for (const category of page.filters?.categories ?? []) {
+        // Draft-only categories never reach filters; all-sold-out
+        // categories stay reachable for customers but leave the sitemap
+        // until a buyable product returns.
+        if (category.inStockProductCount === 0) continue;
         if (seenCategorySlugs.has(category.slug)) continue;
         if (entries.length >= MAX_SITEMAP_URLS) {
           throw new Error(

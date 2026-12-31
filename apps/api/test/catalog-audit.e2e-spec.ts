@@ -2474,13 +2474,23 @@ describe("catalog and security audit", () => {
       productType: "combo",
       categoryId: primaryCategory!.id,
     });
-    await database.db.insert(catalogProductVariant).values(
-      [primarySingle, componentSingle].map((product, index) => ({
-        productId: product.id,
-        sku: `MEMBERSHIP-${suffix}-${index}`,
-        color: "Black",
-        sizeLabel: "M",
-        priceBdt: 500,
+    const membershipVariants = await database.db
+      .insert(catalogProductVariant)
+      .values(
+        [primarySingle, componentSingle].map((product, index) => ({
+          productId: product.id,
+          sku: `MEMBERSHIP-${suffix}-${index}`,
+          color: "Black",
+          sizeLabel: "M",
+          priceBdt: 500,
+        })),
+      )
+      .returning();
+    await database.db.insert(inventoryStockBalance).values(
+      membershipVariants.map(({ id }) => ({
+        variantId: id,
+        quantityOnHand: 5,
+        quantityReserved: 0,
       })),
     );
     await database.db.insert(catalogCombo).values({
@@ -2555,9 +2565,19 @@ describe("catalog and security audit", () => {
             publishedProductCount: number;
           }[]
         ).find((category) => category.slug === slug)?.publishedProductCount;
+      const inStockCountFor = (slug: string) =>
+        (
+          options.body.categories as {
+            slug: string;
+            inStockProductCount: number;
+          }[]
+        ).find((category) => category.slug === slug)?.inStockProductCount;
       expect(countFor(primaryCategory!.slug)).toBe(2);
       expect(countFor(componentCategory!.slug)).toBe(2);
       expect(countFor(virtualCategory!.slug)).toBe(1);
+      expect(inStockCountFor(primaryCategory!.slug)).toBe(2);
+      expect(inStockCountFor(componentCategory!.slug)).toBe(2);
+      expect(inStockCountFor(virtualCategory!.slug)).toBe(1);
       // Scoped combo subcategory under the primary category: direct
       // route data contains only this combo, no singles.
       const scopedList = await listSlugs(`category=${scoped!.slug}`);

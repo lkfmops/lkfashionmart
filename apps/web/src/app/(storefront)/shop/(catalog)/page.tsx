@@ -4,6 +4,7 @@ import { CatalogCategorySlugSchema } from "@lkfashionmart/contracts";
 import {
   catalogCanonical,
   catalogPageNumber,
+  getPublishedProducts,
   parsePublishedCatalogPageQuery,
   type CatalogPageSearchParams,
 } from "@/features/catalog/catalog-queries";
@@ -21,6 +22,15 @@ export async function generateMetadata({
     searchParams,
   ]);
   const canonical = catalogCanonical("/shop", query);
+  const parsedQuery = parsePublishedCatalogPageQuery(query);
+  const listing =
+    canonical && parsedQuery
+      ? await getPublishedProducts({
+          ...parsedQuery,
+          sort: parsedQuery.sort ?? "updated-descending",
+        }).catch(() => null)
+      : null;
+  const indexed = canonical !== null && (listing?.products.length ?? 0) > 0;
   const seo = shopSeo(settings.siteName);
   const page = catalogPageNumber("/shop", query);
   const title = page ? `${seo.title} | Page ${page}` : seo.title;
@@ -33,7 +43,7 @@ export async function generateMetadata({
     title: { absolute: title },
     description,
     keywords,
-    ...(canonical
+    ...(indexed && canonical
       ? { alternates: { canonical } }
       : { robots: { index: false, follow: true } }),
     openGraph: {

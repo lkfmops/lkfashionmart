@@ -49,31 +49,13 @@ export async function PublishedProductListing({
     return <InvalidCatalogQuery pathname={pathname} title={listingTitle} />;
   }
 
-  // A category page is a subcategory showcase (Combo sections group the
-  // whole category), so an unfiltered first page loads the full category
-  // up to the API page cap instead of hiding items past the 24 default.
-  // Filtered/searched/sorted/offset views keep normal pagination, and
-  // the canonical URL is unchanged (no limit param is exposed).
-  const categoryCount =
-    categorySlug && resolvedCategory?.kind === "found"
-      ? resolvedCategory.publishedProductCount
-      : 0;
-  const unfilteredFirstPage =
-    !parsedQuery.offset &&
-    !parsedQuery.audience &&
-    !parsedQuery.type &&
-    !parsedQuery.color &&
-    !parsedQuery.size &&
-    !parsedQuery.search &&
-    !parsedQuery.sort &&
-    parsedQuery.minPriceBdt === undefined &&
-    parsedQuery.maxPriceBdt === undefined;
+  // Every canonical listing page uses the same page size. Loading up to
+  // 100 products on category page 1 while ?offset=24 remained a separate
+  // self-canonical subset duplicated the same products across indexed
+  // URLs; load-more/Previous now walk one consistent pagination series.
   const query = {
     ...parsedQuery,
     ...(categorySlug ? { category: categorySlug } : {}),
-    ...(categorySlug && unfilteredFirstPage && categoryCount > parsedQuery.limit
-      ? { limit: Math.min(categoryCount, 100) }
-      : {}),
     sort: parsedQuery.sort ?? sort ?? "updated-descending",
   };
   const page = await getPublishedProducts(query);

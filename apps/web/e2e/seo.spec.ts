@@ -385,9 +385,32 @@ test("canonical matrix keeps facets and invalid pages out of the index", async (
   await page.goto("/shop?offset=1");
   expect(await robots()).toContain("noindex");
 
-  await page.goto("/shop/categories/t-shirts?type=combo&offset=24");
-  expect(await canonical()).toContain("/shop/categories/t-shirts?offset=24");
+  await page.goto("/shop/categories/t-shirts?type=single");
+  expect(await canonical()).toMatch(/\/shop\/categories\/t-shirts$/);
   expect(await canonical()).not.toContain("type=");
+
+  // Offset beyond the end is an empty soft-404 surface: noindex and no
+  // self-canonical on shop, new arrivals, or a category.
+  for (const path of [
+    "/shop?offset=240",
+    "/shop/new?offset=240",
+    "/shop/categories/t-shirts?offset=240",
+  ]) {
+    await page.goto(path);
+    expect(await robots()).toContain("noindex");
+    await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
+  }
+
+  // An empty category stays reachable with a truthful empty state, but
+  // leaves the index and sitemap until it has a buyable product.
+  await page.goto("/shop/categories/sweatwear");
+  expect(await robots()).toContain("noindex");
+  await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "No products in this category yet" }),
+  ).toBeVisible();
+  const sitemap = await page.request.get("/sitemap.xml");
+  expect(await sitemap.text()).not.toContain("/shop/categories/sweatwear");
 });
 
 test("legal pages self-canonicalize and utility routes send noindex", async ({
