@@ -10,6 +10,8 @@ import { AuthorizationService } from "@nestjs/authorization";
 import {
   API_V1_BASE_PATH,
   MAX_LIST_OFFSET,
+  MAX_STOREFRONT_ASSET_DERIVATIVE_BYTES,
+  STOREFRONT_BANNER_VARIANT_WIDTHS,
   STOREFRONT_BANNER_ASSET_PAGE_SIZE,
   type PublicStorefrontBanners,
   type ManagedStorefrontBannerAsset,
@@ -47,6 +49,7 @@ import {
 } from "./storefront-schema.js";
 import {
   processStorefrontBannerImage,
+  resizeStorefrontBannerVariant,
   type StorefrontBannerUploadFile,
 } from "./storefront-banner-image.js";
 
@@ -116,6 +119,56 @@ export class StorefrontBannersService {
       .limit(1);
     if (!asset) throw new NotFoundException("Storefront banner not found.");
     return this.readAsset(asset.asset);
+  }
+
+  async getPublicAssetVariant(assetId: string, sha256: string, width: number) {
+    if (
+      !(STOREFRONT_BANNER_VARIANT_WIDTHS as readonly number[]).includes(width)
+    ) {
+      throw new NotFoundException("Storefront banner not found.");
+    }
+    const [row] = await this.database.db
+      .select({ asset: storefrontBannerAsset })
+      .from(storefrontBannerAsset)
+      .where(
+        and(
+          eq(storefrontBannerAsset.id, assetId),
+          eq(storefrontBannerAsset.sha256, sha256),
+          isNotNull(storefrontBannerAsset.publiclyReleasedAt),
+        ),
+      )
+      .limit(1);
+    if (!row || width >= row.asset.width) {
+      throw new NotFoundException("Storefront banner not found.");
+    }
+    const key = bannerVariantObjectKey(row.asset.id, row.asset.sha256, width);
+    try {
+      const existing = await this.storage.inspectObject(key);
+      const variantSha256 = existing?.metadata["content-sha256"];
+      if (existing && variantSha256) {
+        const body = await this.storage.getPublishedObjectByHash({
+          key,
+          sha256: variantSha256,
+          maxSizeBytes: MAX_STOREFRONT_ASSET_DERIVATIVE_BYTES,
+        });
+        return { body, contentType: "image/webp" as const };
+      }
+      // Assets uploaded before variants existed: generate once, store in
+      // R2, and every later request is a plain immutable object read.
+      const original = await this.readAsset(row.asset);
+      const variant = await resizeStorefrontBannerVariant(original.body, width);
+      await this.storage.putPublishedObject({
+        key,
+        body: variant.body,
+        contentType: "image/webp",
+        sha256: createHash("sha256").update(variant.body).digest("hex"),
+      });
+      return { body: variant.body, contentType: "image/webp" as const };
+    } catch (error) {
+      if (error instanceof NotFoundException) throw error;
+      this.logStorageFailure("get-variant", row.asset.id, error, key);
+      throw storefrontBannerStorageUnavailable();
+    }
   }
 
   async getManagedAsset(
@@ -357,6 +410,9 @@ export class StorefrontBannersService {
     const sha256 = createHash("sha256").update(processed.body).digest("hex");
     const id = randomUUID();
     const objectKey = `published/storefront/banner/${id}/${sha256}.webp`;
+    const variantKeys = processed.variants.map((variant) =>
+      bannerVariantObjectKey(id, sha256, variant.width),
+    );
     let savedAssetId: string = id;
     try {
       await this.storage.putPublishedObject({
@@ -365,8 +421,17 @@ export class StorefrontBannersService {
         contentType: "image/webp",
         sha256,
       });
+      for (const [index, variant] of processed.variants.entries()) {
+        await this.storage.putPublishedObject({
+          key: variantKeys[index]!,
+          body: variant.body,
+          contentType: "image/webp",
+          sha256: createHash("sha256").update(variant.body).digest("hex"),
+        });
+      }
     } catch (error) {
       this.logStorageFailure("put", id, error, objectKey);
+      await this.deleteUploadedObjects([objectKey, ...variantKeys], id);
       throw storefrontBannerStorageUnavailable();
     }
 
@@ -436,9 +501,10 @@ export class StorefrontBannersService {
           return true;
         },
       );
-      if (!inserted) await this.deleteUploadedObject(objectKey, id);
+      if (!inserted)
+        await this.deleteUploadedObjects([objectKey, ...variantKeys], id);
     } catch (error) {
-      await this.deleteUploadedObject(objectKey, id);
+      await this.deleteUploadedObjects([objectKey, ...variantKeys], id);
       throw error;
     }
 
@@ -606,11 +672,11 @@ export class StorefrontBannersService {
     return this.getForManagement(actor, bannerId);
   }
 
-  private async deleteUploadedObject(key: string, assetId: string) {
+  private async deleteUploadedObjects(keys: string[], assetId: string) {
     try {
-      await this.storage.deleteObjects([key]);
+      await this.storage.deleteObjects(keys);
     } catch (error) {
-      this.logStorageFailure("delete", assetId, error, key);
+      this.logStorageFailure("delete", assetId, error, keys[0] ?? assetId);
     }
   }
 
@@ -683,6 +749,14 @@ function toManagedBanner(
     createdAt: banner.createdAt.toISOString(),
     updatedAt: banner.updatedAt?.toISOString() ?? null,
   };
+}
+
+function bannerVariantObjectKey(
+  assetId: string,
+  sha256: string,
+  width: number,
+): string {
+  return `published/storefront/banner/${assetId}/${sha256}-${width}.webp`;
 }
 
 function toAsset(
