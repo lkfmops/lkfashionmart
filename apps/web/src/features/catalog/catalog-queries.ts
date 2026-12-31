@@ -10,7 +10,6 @@ import { headers } from "next/headers";
 import {
   PUBLIC_DATA_REVALIDATE_SECONDS,
   CATALOG_CACHE_TAG,
-  catalogProductCacheTag,
 } from "@/lib/public-data-cache";
 import { getApiInternalUrl } from "@/lib/api-internal-url.mjs";
 import { getClientIpHeaders } from "@/lib/client-ip-headers";
@@ -338,14 +337,16 @@ export const getPublishedProduct = cache(
     }
 
     try {
+      // Product detail is always fresh: a drafted/unpublished product
+      // must 404 on its direct PDP immediately and after every deploy.
+      // Tag invalidation alone is not restart-proof (the revalidated-tag
+      // record is in-memory, while Data Cache entries persist on disk),
+      // so the PDP fetch bypasses the Data Cache. Listings, settings
+      // and related products stay cached; React cache() dedupes the
+      // metadata + page calls within one request.
       const response = await fetch(
         `${apiBaseUrl()}${API_V1_BASE_PATH}/catalog/products/${encodeURIComponent(slug)}`,
-        {
-          next: {
-            revalidate: PUBLIC_DATA_REVALIDATE_SECONDS,
-            tags: [CATALOG_CACHE_TAG, catalogProductCacheTag(slug)],
-          },
-        },
+        { cache: "no-store" },
       );
       if (response.status === 404) return { kind: "not-found" };
       if (!response.ok) return { kind: "unavailable" };
