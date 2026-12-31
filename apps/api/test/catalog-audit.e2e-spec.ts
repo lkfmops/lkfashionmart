@@ -2474,13 +2474,23 @@ describe("catalog and security audit", () => {
       productType: "combo",
       categoryId: primaryCategory!.id,
     });
-    await database.db.insert(catalogProductVariant).values(
-      [primarySingle, componentSingle].map((product, index) => ({
-        productId: product.id,
-        sku: `MEMBERSHIP-${suffix}-${index}`,
-        color: "Black",
-        sizeLabel: "M",
-        priceBdt: 500,
+    const membershipVariants = await database.db
+      .insert(catalogProductVariant)
+      .values(
+        [primarySingle, componentSingle].map((product, index) => ({
+          productId: product.id,
+          sku: `MEMBERSHIP-${suffix}-${index}`,
+          color: "Black",
+          sizeLabel: "M",
+          priceBdt: 500,
+        })),
+      )
+      .returning();
+    await database.db.insert(inventoryStockBalance).values(
+      membershipVariants.map(({ id }) => ({
+        variantId: id,
+        quantityOnHand: 5,
+        quantityReserved: 0,
       })),
     );
     await database.db.insert(catalogCombo).values({
