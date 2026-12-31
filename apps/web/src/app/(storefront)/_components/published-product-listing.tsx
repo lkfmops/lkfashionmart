@@ -147,7 +147,10 @@ export async function PublishedProductListing({
               The catalog is temporarily unavailable. Please try again shortly.
             </p>
           </>
-        ) : page.products.length === 0 ? (
+        ) : page.products.length === 0 || page.totalCount === 0 ? (
+          // A zero total must never render a grid: a stale or inconsistent
+          // page payload once showed unrelated products under
+          // "0 products match your filters".
           <>
             {resultsToolbar}
             {showCategoryEmptyState ? (
