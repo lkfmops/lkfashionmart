@@ -76,7 +76,8 @@ export async function PublishedProductListing({
     query.color ||
     query.size ||
     query.minPriceBdt !== undefined ||
-    query.maxPriceBdt !== undefined,
+    query.maxPriceBdt !== undefined ||
+    query.inStockOnly,
   );
   const hasActiveCriteria = Boolean(query.search || hasActiveFilters);
   const categoryHasNoProducts =
@@ -91,6 +92,7 @@ export async function PublishedProductListing({
       categoryInPath={Boolean(categorySlug)}
       query={query}
       allowSort={!sort && page !== null && page.products.length > 0}
+      resultCount={page?.totalCount}
     />
   );
   return (
@@ -180,12 +182,14 @@ export async function PublishedProductListing({
                     </p>
                   )}
                 </div>
-                {query.search && (
+                {hasActiveCriteria && (
                   <Link
                     className={buttonVariants({ variant: "outline" })}
                     href={pathname}
                   >
-                    Clear search{hasActiveFilters ? " and filters" : ""}
+                    {query.search
+                      ? `Clear search${hasActiveFilters ? " and filters" : ""}`
+                      : "Clear filters"}
                   </Link>
                 )}
               </div>

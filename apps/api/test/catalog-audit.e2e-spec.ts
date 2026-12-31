@@ -657,8 +657,15 @@ describe("catalog and security audit", () => {
           productTypes: [],
           colors: [],
           sizes: [],
+          colorFacets: [],
+          sizeFacets: [],
+          availability: {
+            publishedProductCount: 0,
+            inStockProductCount: 0,
+          },
           priceRange: null,
         },
+        totalCount: 0,
       });
     expect(
       await getRedisClient().get(getPublishedFilterOptionsCacheKey()),
@@ -1088,8 +1095,15 @@ describe("catalog and security audit", () => {
           productTypes: [],
           colors: [],
           sizes: [],
+          colorFacets: [],
+          sizeFacets: [],
+          availability: {
+            publishedProductCount: 0,
+            inStockProductCount: 0,
+          },
           priceRange: null,
         },
+        totalCount: 0,
       });
     await request(app.getHttpServer())
       .get("/api/v1/catalog/products/lkfashionmart-draft-tee")
@@ -1568,6 +1582,32 @@ describe("catalog and security audit", () => {
       minPriceBdt: 1999,
       maxPriceBdt: 2499,
     });
+    // Counted facets count distinct products, and availability/total agree
+    // with the unfiltered list.
+    expect(filterOptions.body.totalCount).toBe(
+      filterOptions.body.products.length,
+    );
+    expect(filterOptions.body.filters.availability).toEqual({
+      publishedProductCount: filterOptions.body.totalCount,
+      inStockProductCount: expect.any(Number),
+    });
+    for (const facet of filterOptions.body.filters.colorFacets) {
+      expect(facet.productCount).toBeGreaterThan(0);
+      expect(facet.productCount).toBeLessThanOrEqual(
+        filterOptions.body.totalCount,
+      );
+    }
+    const inStockPage = await request(app.getHttpServer())
+      .get("/api/v1/catalog/products?inStockOnly=true")
+      .expect(200);
+    expect(inStockPage.body.totalCount).toBe(
+      filterOptions.body.filters.availability.inStockProductCount,
+    );
+    expect(
+      inStockPage.body.products.every(
+        (product: { inStock: boolean }) => product.inStock,
+      ),
+    ).toBe(true);
     // Each audience count is what that audience filter lists, catalog-wide
     // and within a category.
     for (const category of [undefined, "t-shirts"]) {

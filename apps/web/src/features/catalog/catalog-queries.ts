@@ -58,6 +58,7 @@ export type CatalogPageSearchParams = {
   size?: string | string[];
   minPriceBdt?: string | string[];
   maxPriceBdt?: string | string[];
+  inStockOnly?: string | string[];
   sort?: string | string[];
   search?: string | string[];
   status?: string | string[];
@@ -105,6 +106,7 @@ export function parsePublishedCatalogPageQuery(
     searchParams.search,
     searchParams.minPriceBdt,
     searchParams.maxPriceBdt,
+    searchParams.inStockOnly,
   ];
   if (searchValues.some(Array.isArray)) return null;
 
@@ -134,6 +136,10 @@ export function parsePublishedCatalogPageQuery(
     maxPriceBdt:
       typeof searchParams.maxPriceBdt === "string"
         ? searchParams.maxPriceBdt
+        : undefined,
+    inStockOnly:
+      typeof searchParams.inStockOnly === "string"
+        ? searchParams.inStockOnly
         : undefined,
   });
   return result.success ? result.data : null;

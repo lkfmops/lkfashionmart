@@ -409,6 +409,80 @@ export class CatalogService {
       }
     }
 
+    if (query.inStockOnly) {
+      // Buyable = a single with an in-stock variant, or a combo whose every
+      // component still has an in-stock variant (fixed colour respected).
+      const inStockVariant = this.database.db
+        .select({ id: catalogProductVariant.id })
+        .from(catalogProductVariant)
+        .leftJoin(
+          inventoryStockBalance,
+          eq(inventoryStockBalance.variantId, catalogProductVariant.id),
+        )
+        .where(
+          and(
+            eq(catalogProductVariant.productId, catalogProduct.id),
+            eq(catalogProductVariant.isActive, true),
+            isNotNull(catalogProductVariant.priceBdt),
+            sql`coalesce(${inventoryStockBalance.quantityOnHand}, 0) > coalesce(${inventoryStockBalance.quantityReserved}, 0)`,
+          ),
+        );
+      const componentVariant = alias(
+        catalogProductVariant,
+        "component_variant",
+      );
+      const componentStock = alias(inventoryStockBalance, "component_stock");
+      const componentWithoutStock = this.database.db
+        .select({ id: catalogComboComponent.id })
+        .from(catalogComboComponent)
+        .where(
+          and(
+            eq(catalogComboComponent.comboProductId, catalogProduct.id),
+            not(
+              exists(
+                this.database.db
+                  .select({ id: componentVariant.id })
+                  .from(componentVariant)
+                  .leftJoin(
+                    componentStock,
+                    eq(componentStock.variantId, componentVariant.id),
+                  )
+                  .where(
+                    and(
+                      eq(
+                        componentVariant.productId,
+                        catalogComboComponent.productId,
+                      ),
+                      eq(componentVariant.isActive, true),
+                      isNotNull(componentVariant.priceBdt),
+                      or(
+                        isNull(catalogComboComponent.fixedColor),
+                        sql`lower(btrim(${catalogComboComponent.fixedColor})) = lower(btrim(${componentVariant.color}))`,
+                      ),
+                      sql`coalesce(${componentStock.quantityOnHand}, 0) > coalesce(${componentStock.quantityReserved}, 0)`,
+                    ),
+                  ),
+              ),
+            ),
+          ),
+        );
+      conditions.push(
+        or(
+          and(eq(catalogProduct.productType, "single"), exists(inStockVariant)),
+          and(
+            eq(catalogProduct.productType, "combo"),
+            exists(
+              this.database.db
+                .select({ id: catalogCombo.productId })
+                .from(catalogCombo)
+                .where(eq(catalogCombo.productId, catalogProduct.id)),
+            ),
+            not(exists(componentWithoutStock)),
+          ),
+        )!,
+      );
+    }
+
     if (hasVariantFilters(query)) {
       const matchingSingleVariant = this.database.db
         .select({ id: catalogProductVariant.id })
@@ -511,6 +585,7 @@ export class CatalogService {
         ],
       } satisfies Record<typeof sort, ProductSortKey[]>
     )[sort];
+    const countConditions = [...conditions];
     if (query.cursor) {
       conditions.push(
         afterSortKeys(
@@ -519,7 +594,7 @@ export class CatalogService {
         ),
       );
     }
-    const [rows, filterOptions] = await Promise.all([
+    const [rows, filterOptions, totalRows] = await Promise.all([
       this.database.db
         .select({
           product: catalogProduct,
@@ -538,6 +613,10 @@ export class CatalogService {
         .limit(query.limit + 1)
         .offset(query.cursor ? 0 : query.offset),
       query.cursor ? null : this.getPublishedProductFilterOptions(query),
+      this.database.db
+        .select({ totalCount: sql<number>`count(*)::int` })
+        .from(catalogProduct)
+        .where(and(...countConditions)),
     ]);
 
     const selectedRows = rows
@@ -635,6 +714,7 @@ export class CatalogService {
         comboSummary: comboSummaries.get(product.id) ?? null,
       })),
       filters: filterOptions,
+      totalCount: totalRows[0]?.totalCount ?? 0,
     };
   }
 
@@ -1263,6 +1343,8 @@ export class CatalogService {
         productTypes: Map<"single" | "combo", number>;
         colors: Set<string>;
         sizes: Set<string>;
+        colorProducts: Map<string, Set<string>>;
+        sizeProducts: Map<string, Set<string>>;
         priceRange: CatalogPriceRange | null;
       }
     >();
@@ -1274,6 +1356,8 @@ export class CatalogService {
           productTypes: new Map(),
           colors: new Set(),
           sizes: new Set(),
+          colorProducts: new Map(),
+          sizeProducts: new Map(),
           priceRange: null,
         };
         categoryFacetValues.set(slug, values);
@@ -1295,8 +1379,14 @@ export class CatalogService {
             row.priceRange,
           );
         }
-        for (const color of row.colors) values.colors.add(color);
-        for (const size of row.sizes) values.sizes.add(size);
+        for (const color of row.colors) {
+          values.colors.add(color);
+          addProductToFacet(values.colorProducts, color, row.productId);
+        }
+        for (const size of row.sizes) {
+          values.sizes.add(size);
+          addProductToFacet(values.sizeProducts, size, row.productId);
+        }
       }
     }
 
@@ -1350,6 +1440,12 @@ export class CatalogService {
       sizes: sortSizeValues(
         uniqueFilterValues(allVariantValues.flatMap(({ sizes }) => sizes)),
       ),
+      colorFacets: countedFacets(allVariantValues, "colors"),
+      sizeFacets: sortSizeFacets(countedFacets(allVariantValues, "sizes")),
+      availability: {
+        publishedProductCount: eligibleProducts.length,
+        inStockProductCount: inStockProductIds.size,
+      },
       priceRange,
     };
     const cache: PublishedFilterOptionsCache = {
@@ -1362,6 +1458,24 @@ export class CatalogService {
             productTypes: productTypeFacets(values.productTypes),
             colors: uniqueFilterValues([...values.colors]),
             sizes: sortSizeValues(uniqueFilterValues([...values.sizes])),
+            colorFacets: facetsFromProductMap(values.colorProducts),
+            sizeFacets: sortSizeFacets(
+              facetsFromProductMap(values.sizeProducts),
+            ),
+            availability: {
+              publishedProductCount:
+                publishedProductCounts.get(
+                  categoryOptions.categories.find(
+                    ({ slug: categorySlugValue }) => categorySlugValue === slug,
+                  )?.id ?? "",
+                ) ?? 0,
+              inStockProductCount:
+                inStockProductCounts.get(
+                  categoryOptions.categories.find(
+                    ({ slug: categorySlugValue }) => categorySlugValue === slug,
+                  )?.id ?? "",
+                ) ?? 0,
+            },
             priceRange: values.priceRange,
           },
         ]),
@@ -1426,6 +1540,14 @@ export class CatalogService {
       sizes: sortSizeValues(
         uniqueFilterValues(scopedVariants.flatMap(({ sizes }) => sizes)),
       ),
+      colorFacets: countedFacets(scopedVariants, "colors"),
+      sizeFacets: sortSizeFacets(countedFacets(scopedVariants, "sizes")),
+      availability: {
+        publishedProductCount: scopedProducts.length,
+        inStockProductCount: scopedProducts.filter(({ id }) =>
+          inStockProductIds.has(id),
+        ).length,
+      },
       priceRange: scopedPriceRange,
     };
   }
@@ -1983,6 +2105,12 @@ function filterOptionsForCategory(
     productTypes: facets?.productTypes ?? [],
     colors: facets?.colors ?? [],
     sizes: facets?.sizes ?? [],
+    colorFacets: facets?.colorFacets ?? [],
+    sizeFacets: facets?.sizeFacets ?? [],
+    availability: facets?.availability ?? {
+      publishedProductCount: 0,
+      inStockProductCount: 0,
+    },
     priceRange: facets?.priceRange ?? null,
   };
 }
@@ -2011,6 +2139,53 @@ function productTypeFacets(
       ? [{ productType, publishedProductCount }]
       : [];
   });
+}
+
+function addProductToFacet(
+  facets: Map<string, Set<string>>,
+  value: string,
+  productId: string,
+) {
+  const key = normalize(value);
+  if (!key) return;
+  const products = facets.get(key) ?? new Set<string>();
+  products.add(productId);
+  facets.set(key, products);
+}
+
+function facetsFromProductMap(facets: Map<string, Set<string>>) {
+  const displayValues = uniqueFilterValues([...facets.keys()]);
+  return displayValues.flatMap((value) => {
+    const productCount = facets.get(normalize(value))?.size ?? 0;
+    return productCount > 0 ? [{ value, productCount }] : [];
+  });
+}
+
+function countedFacets(
+  rows: { productId: string; colors: string[]; sizes: string[] }[],
+  key: "colors" | "sizes",
+) {
+  const facets = new Map<string, Set<string>>();
+  for (const row of rows) {
+    for (const value of row[key]) {
+      addProductToFacet(facets, value, row.productId);
+    }
+  }
+  return facetsFromProductMap(facets);
+}
+
+function sortSizeFacets<T extends { value: string }>(facets: T[]): T[] {
+  const order = new Map(
+    sortSizeValues(facets.map(({ value }) => value)).map((value, index) => [
+      normalize(value),
+      index,
+    ]),
+  );
+  return [...facets].sort(
+    (left, right) =>
+      (order.get(normalize(left.value)) ?? 0) -
+      (order.get(normalize(right.value)) ?? 0),
+  );
 }
 
 function hasVariantFilters(query: CatalogPublishedProductListQuery): boolean {
