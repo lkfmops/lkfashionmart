@@ -124,7 +124,7 @@ const storefrontSettingsDraftSchema = z.strictObject({
   announcementText: z.string(),
   announcementCtaLabel: z.string(),
   announcementCtaUrl: z.string(),
-  announcementTheme: z.enum(["black", "burgundy", "white"]),
+  announcementTheme: z.enum(["black", "purple", "white"]),
   announcementMode: z.enum(["static", "marquee"]),
   announcementStartsAt: z.string(),
   announcementEndsAt: z.string(),

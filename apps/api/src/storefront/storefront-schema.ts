@@ -353,7 +353,7 @@ export const storefrontConfiguration = storefrontSchema.table(
     ),
     check(
       "configuration_announcement_theme_check",
-      sql`${table.announcementTheme} in ('black', 'burgundy', 'white')`,
+      sql`${table.announcementTheme} in ('black', 'purple', 'white')`,
     ),
     check(
       "configuration_announcement_mode_check",

@@ -13,7 +13,7 @@ export interface AnnouncementBarProps {
 
 const themeClasses: Record<StorefrontAnnouncementTheme, string> = {
   black: "bg-black text-white",
-  burgundy: "bg-[#7b2220] text-white",
+  purple: "bg-[#9472b4] text-black",
   white: "border-b border-border bg-white text-black",
 };
 

@@ -46,7 +46,7 @@ test("localhost E2E keeps the live GTM container disabled", async ({
   expect(themeStyle).not.toBeNull();
   expect(themeStyle?.nonce).toBe(nonce);
   expect(themeStyle?.text).toContain(
-    ".storefront-theme{--background:#ffffff;--brand:#7b2220}",
+    ".storefront-theme{--background:#ffffff;--brand:#9472b4;--brand-strong:color-mix(in srgb,#9472b4 90%,#000000);--primary:var(--brand-strong);--sidebar-primary:var(--brand-strong)}",
   );
   expect(await page.locator(".storefront-theme").getAttribute("style")).toBe(
     null,
@@ -105,7 +105,7 @@ test("localhost E2E keeps the live GTM container disabled", async ({
     scope: "/",
     display: "standalone",
     background_color: "#ffffff",
-    theme_color: "#7b2220",
+    theme_color: "#9472b4",
   });
   expect(manifest.icons).toEqual([
     expect.objectContaining({ src: "/icon/192", sizes: "192x192" }),

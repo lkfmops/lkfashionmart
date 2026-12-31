@@ -42,7 +42,7 @@ export default async function StorefrontLayout({
       <JsonLd data={organizationJsonLd} />
       {gtmId ? <GoogleTagManager gtmId={gtmId} nonce={nonce} /> : null}
       <style nonce={nonce}>
-        {`.storefront-theme{--background:${settings.backgroundColor};--brand:${settings.brandColor}}`}
+        {`.storefront-theme{--background:${settings.backgroundColor};--brand:${settings.brandColor};--brand-strong:color-mix(in srgb,${settings.brandColor} 90%,#000000);--primary:var(--brand-strong);--sidebar-primary:var(--brand-strong)}`}
       </style>
       <CartProvider>
         <SmoothScroll>

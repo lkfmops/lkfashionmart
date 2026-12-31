@@ -110,7 +110,7 @@ describe("Contracts Schema Validation", () => {
   it("keeps public storefront settings safe and validates managed updates", () => {
     const publicSettings = {
       siteName: "LK Fashion Mart",
-      brandColor: "#7b2220",
+      brandColor: "#9472b4",
       backgroundColor: "#ffffff",
       seoTitle: "LK Fashion Mart | Everyday style",
       seoDescription: "Thoughtfully selected clothing for every day.",
@@ -197,7 +197,7 @@ describe("Contracts Schema Validation", () => {
         ...editableSettings,
         announcementCtaLabel: "Shop now",
         announcementCtaUrl: "/shop/categories/kids",
-        announcementTheme: "burgundy",
+        announcementTheme: "purple",
         announcementMode: "marquee",
         announcementStartsAt: "2026-12-24T04:00:00.000Z",
         announcementEndsAt: "2026-12-31T18:00:00.000Z",

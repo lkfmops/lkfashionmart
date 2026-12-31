@@ -17,7 +17,7 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-accent: var(--sidebar-accent);
   --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--brand);
+  --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
   --color-chart-5: var(--chart-5);
@@ -38,7 +38,7 @@
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
-  --color-primary: var(--brand);
+  --color-primary: var(--primary);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -53,14 +53,18 @@
 }
 
 :root {
-  --brand: #7b2220;
+  /* Brand accent #9472b4: 3.94:1 on white, so filled controls and small
+     text use --brand-strong (90% brand + 10% black, ~#8567a2, 4.71:1 with
+     white text); the exact accent stays for announcement, ring and chart. */
+  --brand: #9472b4;
+  --brand-strong: color-mix(in srgb, var(--brand) 90%, #000000);
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --primary: var(--brand);
+  --primary: var(--brand-strong);
   --primary-foreground: #ffffff;
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
@@ -84,7 +88,7 @@
   --sidebar-width: 16rem;
   --sidebar-width-icon: 3rem;
   --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: var(--brand);
+  --sidebar-primary: var(--brand-strong);
   --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: oklch(0.97 0 0);
   --sidebar-accent-foreground: oklch(0.205 0 0);
@@ -100,7 +104,7 @@
   --card-foreground: var(--color-zinc-100);
   --popover: var(--color-zinc-900);
   --popover-foreground: var(--color-zinc-100);
-  --primary: var(--brand);
+  --primary: var(--brand-strong);
   --primary-foreground: #ffffff;
   --secondary: var(--color-zinc-800);
   --secondary-foreground: var(--color-zinc-200);
@@ -121,7 +125,7 @@
   --chart-5: var(--color-red-400);
   --sidebar: var(--color-zinc-900);
   --sidebar-foreground: var(--color-zinc-100);
-  --sidebar-primary: var(--brand);
+  --sidebar-primary: var(--brand-strong);
   --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: var(--color-zinc-800);
   --sidebar-accent-foreground: var(--color-zinc-100);
