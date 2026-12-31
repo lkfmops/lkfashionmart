@@ -3151,15 +3151,22 @@ function sendPublishedProductPage(response, source, url) {
 
 function countedValueFacets(products, pick) {
   const counts = new Map();
+  const offered = new Set();
   for (const product of products) {
+    for (const variant of product.variants) {
+      if (
+        variant.isActive &&
+        variant.price !== null &&
+        variant.inStock !== false
+      ) {
+        offered.add(normalize(pick(variant)));
+      }
+    }
+    // Counts mirror selecting the value, including sold-out matches;
+    // only buyable values are offered below.
     const values = new Set(
       product.variants
-        .filter(
-          (variant) =>
-            variant.isActive &&
-            variant.price !== null &&
-            variant.inStock !== false,
-        )
+        .filter((variant) => variant.isActive && variant.price !== null)
         .map(pick)
         .map(normalize),
     );
@@ -3175,9 +3182,12 @@ function countedValueFacets(products, pick) {
       counts.set(value, entry);
     }
   }
-  return [...counts.values()].sort((a, b) =>
-    a.value.localeCompare(b.value, "en", { sensitivity: "base" }),
-  );
+  return [...counts.entries()]
+    .filter(([value]) => offered.has(value))
+    .map(([, entry]) => entry)
+    .sort((a, b) =>
+      a.value.localeCompare(b.value, "en", { sensitivity: "base" }),
+    );
 }
 
 function availabilityFacet(products) {

@@ -396,6 +396,24 @@ function useCurrentCatalogQuery(
   };
 }
 
+function syncAvailabilityParam(form: HTMLFormElement, checked: boolean) {
+  const inputs = form.querySelectorAll<HTMLInputElement>(
+    'input[name="inStockOnly"]',
+  );
+  if (!checked) {
+    inputs.forEach((input) => input.remove());
+    return;
+  }
+  const input = inputs[0] ?? document.createElement("input");
+  input.type = "hidden";
+  input.name = "inStockOnly";
+  input.value = "true";
+  if (!inputs[0]) form.append(input);
+  inputs.forEach((duplicate, index) => {
+    if (index > 0) duplicate.remove();
+  });
+}
+
 function syncSearchParam(form: HTMLFormElement) {
   const currentSearch = new URLSearchParams(window.location.search).get(
     "search",
@@ -516,6 +534,21 @@ function FilterForm({
     [],
   );
 
+  function submitAvailabilitySelection(checked: boolean) {
+    if (submitTimer.current !== null) {
+      clearTimeout(submitTimer.current);
+      submitTimer.current = null;
+    }
+    const form = formRef.current;
+    if (!form) return;
+    // Write the clicked value into the form synchronously. Relying on the
+    // switch state rendering its hidden input first raced the submit, so
+    // the first click could navigate without inStockOnly.
+    syncAvailabilityParam(form, checked);
+    syncSearchParam(form);
+    form.requestSubmit();
+  }
+
   function submitPriceSelection() {
     if (submitTimer.current !== null) clearTimeout(submitTimer.current);
     submitTimer.current = setTimeout(() => {
@@ -582,7 +615,9 @@ function FilterForm({
           />
           <FilterGroups
             mobile={mobile}
-            onAvailabilityChange={mobile ? undefined : submitPriceSelection}
+            onAvailabilityChange={
+              mobile ? undefined : submitAvailabilitySelection
+            }
             options={options}
             selection={selection}
           />
@@ -595,7 +630,15 @@ function FilterForm({
             className="h-11 px-6"
             onClick={(event) => {
               const form = event.currentTarget.form;
-              if (form) syncSearchParam(form);
+              if (!form) return;
+              const availabilitySwitch = form.querySelector("#in-stock-mobile");
+              if (availabilitySwitch) {
+                syncAvailabilityParam(
+                  form,
+                  availabilitySwitch.getAttribute("aria-checked") === "true",
+                );
+              }
+              syncSearchParam(form);
             }}
             type="submit"
           >
@@ -998,7 +1041,7 @@ function FilterGroups({
   selection,
 }: {
   mobile?: boolean;
-  onAvailabilityChange?: () => void;
+  onAvailabilityChange?: (checked: boolean) => void;
   options: CatalogFiltersProps["options"];
   selection: FilterSelection;
 }) {
@@ -1048,8 +1091,9 @@ function FilterGroups({
               className="cursor-pointer"
               id={mobile ? "in-stock-mobile" : "in-stock-desktop"}
               onCheckedChange={(checked) => {
-                setInStockOnly(Boolean(checked));
-                onAvailabilityChange?.();
+                const nextChecked = Boolean(checked);
+                setInStockOnly(nextChecked);
+                onAvailabilityChange?.(nextChecked);
               }}
             />
           </div>
