@@ -27,7 +27,7 @@ import { StorefrontBanner } from "@/features/storefront/storefront-banner";
 import { getStorefrontMetadataDefaults } from "@/features/storefront/storefront-metadata";
 import { getPublicStorefrontSettings } from "@/features/storefront/storefront-settings";
 
-const HOMEPAGE_SHELF_SIZE = 8;
+const HOMEPAGE_SHELF_SIZE = 12;
 
 export async function generateMetadata(): Promise<Metadata> {
   const { settings, title, description, keywords, image } =

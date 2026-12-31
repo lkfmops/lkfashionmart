@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Columns2, Columns3, Columns4 } from "lucide-react";
+import { Columns3, Columns4, LayoutGrid } from "lucide-react";
 import type {
   CatalogPublishedProductListQuery,
   CatalogPublishedProductPage,
@@ -10,16 +10,18 @@ import { InfiniteProductGrid } from "@/features/catalog/infinite-product-grid";
 import { productParams } from "@/features/catalog/published-products";
 import { Button } from "@/components/ui/button";
 
+// Six columns on desktop by default; narrower screens step down so cards
+// stay readable instead of shrinking to six tiny columns on phones.
 const columnClasses = {
-  2: "grid-cols-2",
   3: "grid-cols-2 md:grid-cols-3",
-  4: "grid-cols-2 md:grid-cols-3 2xl:grid-cols-4",
+  4: "grid-cols-2 md:grid-cols-3 lg:grid-cols-4",
+  6: "grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6",
 } as const;
 
 const columnOptions = [
-  { count: 2, Icon: Columns2 },
   { count: 3, Icon: Columns3 },
   { count: 4, Icon: Columns4 },
+  { count: 6, Icon: LayoutGrid },
 ] as const;
 
 type ColumnCount = keyof typeof columnClasses;
@@ -37,7 +39,7 @@ export function CatalogProductGrid({
   pathname: string;
   groupCombos?: boolean;
 }) {
-  const [columns, setColumns] = useState<ColumnCount>(4);
+  const [columns, setColumns] = useState<ColumnCount>(6);
 
   return (
     <>

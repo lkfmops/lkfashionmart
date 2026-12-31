@@ -32,10 +32,6 @@ function CategoryImage({
   );
 }
 
-function productCountLabel(count: number): string {
-  return `${count} ${count === 1 ? "product" : "products"}`;
-}
-
 export function HomepageCategoryGrid({
   categories,
 }: {
@@ -55,13 +51,8 @@ export function HomepageCategoryGrid({
             href={`/shop/categories/${category.slug}`}
           >
             <CategoryImage category={category} />
-            <span className="flex min-w-0 flex-col gap-1">
-              <span className="line-clamp-2 text-sm font-semibold leading-5 text-foreground sm:text-base">
-                {category.name}
-              </span>
-              <span className="hidden text-sm text-muted-foreground sm:block">
-                {productCountLabel(category.publishedProductCount)}
-              </span>
+            <span className="line-clamp-2 text-sm font-semibold leading-5 text-foreground sm:text-base">
+              {category.name}
             </span>
           </Link>
         </li>

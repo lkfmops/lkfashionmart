@@ -22,16 +22,17 @@ export const homepageAudiences: [CatalogAudience, string][] = [
   ["unisex", "Unisex"],
 ];
 
-// Two or four columns, so a row of eight always fills its lines.
+// Six columns on desktop, stepping down on narrower screens so cards
+// stay readable; twelve products fill two desktop rows.
 const gridClassName =
-  "grid grid-cols-2 gap-x-1 gap-y-3 sm:gap-x-1.5 sm:gap-y-4 md:grid-cols-4 lg:gap-x-2";
+  "grid grid-cols-2 gap-x-1 gap-y-3 sm:gap-x-1.5 sm:gap-y-4 md:grid-cols-3 lg:grid-cols-4 lg:gap-x-2 xl:grid-cols-6";
 
 /**
- * How many of `available` products a row shows: up to `max` in whole rows
- * of four, or all of them when there are fewer than four.
+ * How many of `available` products a row shows: up to `max` in whole
+ * desktop rows of six, or all of them when there are fewer than six.
  */
 export function shelfCount(available: number, max: number): number {
-  return available < 4 ? available : Math.min(max, available - (available % 4));
+  return available < 6 ? available : Math.min(max, available - (available % 6));
 }
 
 /**

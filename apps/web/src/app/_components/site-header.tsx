@@ -45,7 +45,7 @@ export async function SiteHeader() {
                       key={`link:${index}:${label}:${href}`}
                     >
                       <NavigationMenuLink
-                        className={`${navigationMenuTriggerStyle()} h-auto rounded-none bg-transparent px-0 py-2 text-base font-semibold text-foreground uppercase hover:bg-transparent hover:text-primary focus:bg-transparent data-active:bg-transparent`}
+                        className={`${navigationMenuTriggerStyle()} h-auto rounded-none bg-transparent px-0 py-1.5 text-sm font-semibold text-foreground uppercase hover:bg-transparent hover:text-primary focus:bg-transparent data-active:bg-transparent`}
                         render={
                           href.startsWith("/") ? (
                             <Link href={href} />
@@ -69,9 +69,9 @@ export async function SiteHeader() {
 
           {/* Only as wide as the logo: a full-width cell sat on top of the
               search button on small phones and took its taps. */}
-          <div className="col-start-2 row-start-1 flex h-16 items-center justify-center justify-self-center xl:col-start-1 xl:h-20 xl:justify-start xl:justify-self-start">
+          <div className="col-start-2 row-start-1 flex h-14 items-center justify-center justify-self-center xl:col-start-1 xl:h-16 xl:justify-start xl:justify-self-start">
             <StorefrontBrandLogo
-              imageClassName="h-11 max-w-44 xl:h-12 xl:max-w-56"
+              imageClassName="h-10 max-w-40 xl:h-11 xl:max-w-48"
               logo={settings.logo}
               loading="eager"
               siteName={settings.siteName}
