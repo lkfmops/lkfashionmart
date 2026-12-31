@@ -500,3 +500,60 @@ test("product descriptions render as formatted text without raw markers", async 
     /^A combo fixture for storefront option preservation\.\s+Product Details/,
   );
 });
+
+test("unpublishing in admin immediately drops the cached public PDP", async ({
+  page,
+  baseURL,
+}) => {
+  const seedResponse = await page.request.post(
+    new URL(
+      "/__e2e/cache-product",
+      process.env.API_INTERNAL_URL ?? "http://127.0.0.1:3001",
+    ).href,
+  );
+  expect(seedResponse.ok()).toBe(true);
+  // Warm the production 60s public data cache for the PDP and listing
+  // before the unpublish; without tag invalidation the direct PDP kept
+  // rendering the Draft product.
+  const publishedResponse = await page.goto("/shop/products/cache-e2e-tee");
+  expect(publishedResponse?.status()).toBe(200);
+  await expect(
+    page.getByRole("heading", { name: "Cache E2E Tee", level: 1 }),
+  ).toBeVisible();
+  await page.goto("/shop?search=Cache%20E2E%20Tee");
+  await expect(
+    page.locator('a[href="/shop/products/cache-e2e-tee"]').first(),
+  ).toBeVisible();
+
+  await page.context().addCookies([
+    {
+      name: "lkfashionmart-e2e-role",
+      value: "staff",
+      url: baseURL!,
+      httpOnly: true,
+      sameSite: "Lax",
+    },
+  ]);
+  await page.goto("/admin/catalog/00000000-0000-4000-8000-0000000003b1/edit");
+  await page.waitForLoadState("networkidle");
+  const publishedToggle = page.getByLabel("Published on the storefront");
+  await expect(publishedToggle).toBeChecked();
+  await publishedToggle.uncheck();
+  await expect(publishedToggle).not.toBeChecked();
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page).toHaveURL(/\/admin\/catalog$/);
+
+  const unpublishedResponse = await page.goto("/shop/products/cache-e2e-tee");
+  expect(unpublishedResponse?.status()).toBe(404);
+  await page.goto("/shop?search=Cache%20E2E%20Tee");
+  await expect(
+    page.locator('a[href="/shop/products/cache-e2e-tee"]'),
+  ).toHaveCount(0);
+  const sitemapAfter = await page.request.get("/sitemap.xml");
+  expect(await sitemapAfter.text()).not.toContain(
+    "/shop/products/cache-e2e-tee",
+  );
+  // A published sibling combo is unaffected.
+  const comboResponse = await page.goto("/shop/products/e2e-combo");
+  expect(comboResponse?.status()).toBe(200);
+});

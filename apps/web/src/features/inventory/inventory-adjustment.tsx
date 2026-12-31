@@ -24,6 +24,7 @@ import {
   getApiErrorMessage,
   readApiErrorResponse,
 } from "@/lib/api-error-response";
+import { revalidateCatalogCache } from "@/features/catalog/admin/catalog-cache-actions";
 import { formatDateTime } from "@/lib/date-time";
 import {
   createInventoryAdjustment,
@@ -177,6 +178,7 @@ export function InventoryAdjustment({
 
       clearPendingCommand(storageKey);
       setPending(null);
+      await revalidateCatalogCache();
       startTransition(() => router.replace("/admin/inventory"));
     } catch {
       setError(

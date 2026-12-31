@@ -38,6 +38,7 @@ import {
   suggestCatalogProductSlug,
   updateCatalogProduct,
 } from "@/features/catalog/catalog-client";
+import { revalidateCatalogCache } from "@/features/catalog/admin/catalog-cache-actions";
 import { CatalogCategorySelect } from "@/features/catalog/catalog-category-select";
 import { CatalogMediaManager } from "@/features/catalog/catalog-media-manager";
 import {
@@ -562,6 +563,10 @@ export function CatalogManager({
             submission.comboConfiguration,
           )
         ) {
+          await revalidateCatalogCache([
+            initialProduct?.slug ?? "",
+            savedProductDetail.slug,
+          ]);
           router.replace(`/admin/catalog/${savedProductId}/edit`);
           return;
         }
@@ -630,6 +635,10 @@ export function CatalogManager({
         }
       }
 
+      await revalidateCatalogCache([
+        initialProduct?.slug ?? "",
+        savedProductDetail.slug,
+      ]);
       router.replace(
         (submission.id === null || submission.id === createdProductId) &&
           productType === "combo"

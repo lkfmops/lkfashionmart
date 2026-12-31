@@ -2598,6 +2598,31 @@ describe("catalog and security audit", () => {
           reason: "Try virtual primary category",
         })
         .expect(400);
+      // Published combo detail is public; after unpublish the same
+      // direct slug is a 404 and listings drop it, while the published
+      // single sibling stays public. (Draft single detail 404 is covered
+      // by the draft tee flow above.)
+      await request(app.getHttpServer())
+        .get(`/api/v1/catalog/products/${combo.slug}`)
+        .expect(200);
+      await request(app.getHttpServer())
+        .patch(`/api/v1/catalog/products/${combo.id}`)
+        .set("Cookie", staff.cookie)
+        .set("Origin", origin)
+        .set("If-Match", productEtag(combo.id, combo.editRevision))
+        .send({ isPublished: false, reason: "Turn off combo for now" })
+        .expect(200);
+      await request(app.getHttpServer())
+        .get(`/api/v1/catalog/products/${combo.slug}`)
+        .expect(404);
+      const afterUnpublish = await listSlugs(
+        `category=${primaryCategory!.slug}`,
+      );
+      expect(afterUnpublish.slugs).not.toContain(combo.slug);
+      expect(afterUnpublish.slugs).toContain(primarySingle.slug);
+      await request(app.getHttpServer())
+        .get(`/api/v1/catalog/products/${primarySingle.slug}`)
+        .expect(200);
     } finally {
       await database.db
         .delete(catalogProductMedia)

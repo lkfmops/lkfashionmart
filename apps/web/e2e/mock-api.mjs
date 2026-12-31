@@ -689,6 +689,31 @@ comboFixtureProduct.compareAtPrice = getComboRegularPrice(
   comboFixtureProduct.combo,
 );
 
+// Production-cache regression fixture: a real managed product row (unlike
+// the read-only PDP fixtures above) so the admin UI can unpublish it while
+// the production server's 60s public data cache is warm. Seeded on demand
+// via /__e2e/cache-product so other suites keep their expected catalog.
+function seedCacheProduct() {
+  if (products.some(({ slug }) => slug === "cache-e2e-tee")) return;
+  products.push({
+    ...singleFixtureProduct,
+    id: "00000000-0000-4000-8000-0000000003b1",
+    slug: "cache-e2e-tee",
+    name: "Cache E2E Tee",
+    editRevision: 1,
+    images: [],
+    variants: singleFixtureProduct.variants.map((variant) => ({
+      id: "00000000-0000-4000-8000-0000000003b2",
+      color: variant.color,
+      sizeLabel: variant.sizeLabel,
+      price: variant.price,
+      compareAtPrice: variant.compareAtPrice,
+      sku: "CACHE-TEE-BLK-M",
+      isActive: true,
+    })),
+  });
+}
+
 /** Three similarly named combos that differ only in their configuration. */
 function gridComboFixtures() {
   let nextId = 0;
@@ -896,6 +921,11 @@ function releaseApiResponse(path) {
 const server = createServer(async (request, response) => {
   const url = new URL(request.url ?? "/", `http://${host}:${port}`);
   const method = request.method ?? "GET";
+  if (url.pathname === "/__e2e/cache-product" && method === "POST") {
+    seedCacheProduct();
+    send(response, 200, { slug: "cache-e2e-tee" });
+    return;
+  }
   if (url.pathname === "/__e2e/product-grid" && method === "PATCH") {
     // Unpublishes one product between page requests.
     const slug = url.searchParams.get("remove");

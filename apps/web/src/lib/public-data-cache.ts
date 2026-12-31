@@ -4,9 +4,10 @@
  * Cache instead of being refetched from the API on every request.
  * Admin/managed and per-customer fetches must stay `cache: "no-store"`.
  *
- * 60s bounds staleness after an admin edit even before tag invalidation is
- * wired into the admin save actions (follow-up: `updateTag(...)` after a
- * successful save, mirroring storefront-banner-actions.ts).
+ * 60s bounds staleness for changes made outside the admin UI; admin
+ * catalog saves invalidate the shared tag immediately (see
+ * catalog/admin/catalog-cache-actions.ts), so an unpublish drops the
+ * public PDP/listing entries at once instead of after the window.
  */
 const configuredRevalidateSeconds =
   process.env.PUBLIC_DATA_REVALIDATE_SECONDS?.trim()

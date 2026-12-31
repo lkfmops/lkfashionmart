@@ -41,6 +41,7 @@ import {
   type CategoryFormDraft,
   type CategorySubmission,
 } from "@/features/catalog/category-form";
+import { revalidateCatalogCache } from "@/features/catalog/admin/catalog-cache-actions";
 import { CategoryTable } from "@/features/catalog/category-table";
 import { HomepageCategoryManager } from "@/features/catalog/homepage-category-manager";
 import Link from "next/link";
@@ -198,6 +199,7 @@ export function CategoryManager({
         return;
       }
       if (imageInput.current) imageInput.current.value = "";
+      await revalidateCatalogCache();
       router.refresh();
     } catch {
       setErrorMessage("Could not reach the server. Please try again.");
@@ -253,6 +255,7 @@ export function CategoryManager({
         setErrorMessage("The server returned an invalid category.");
         return;
       }
+      await revalidateCatalogCache();
       if (view === "list") {
         handleCategorySheetOpenChange(false);
         router.refresh();
