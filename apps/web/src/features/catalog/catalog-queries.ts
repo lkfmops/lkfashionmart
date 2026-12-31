@@ -282,6 +282,7 @@ export async function getStorefrontCategoryBySlug(
       kind: "found" as const,
       category: publishedCategory,
       publishedProductCount: publishedCategory.publishedProductCount,
+      inStockProductCount: publishedCategory.inStockProductCount,
     };
   }
 
@@ -293,6 +294,7 @@ export async function getStorefrontCategoryBySlug(
       kind: "found" as const,
       category: activeCategory,
       publishedProductCount: 0,
+      inStockProductCount: 0,
     };
   }
   // Renamed category: old slug redirects to the current canonical slug.

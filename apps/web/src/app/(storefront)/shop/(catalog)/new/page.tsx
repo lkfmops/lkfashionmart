@@ -3,6 +3,8 @@ import { PublishedProductListing } from "@/app/(storefront)/_components/publishe
 import {
   catalogCanonical,
   catalogPageNumber,
+  getPublishedProducts,
+  parsePublishedCatalogPageQuery,
   type CatalogPageSearchParams,
 } from "@/features/catalog/catalog-queries";
 import { newArrivalsSeo } from "@/features/storefront/brand-info";
@@ -18,6 +20,15 @@ export async function generateMetadata({
     searchParams,
   ]);
   const canonical = catalogCanonical("/shop/new", query);
+  const parsedQuery = parsePublishedCatalogPageQuery(query);
+  const listing =
+    canonical && parsedQuery
+      ? await getPublishedProducts({
+          ...parsedQuery,
+          sort: parsedQuery.sort ?? "newest",
+        }).catch(() => null)
+      : null;
+  const indexed = canonical !== null && (listing?.products.length ?? 0) > 0;
   const seo = newArrivalsSeo(settings.siteName);
   const page = catalogPageNumber("/shop/new", query);
   const title = page ? `${seo.title} | Page ${page}` : seo.title;
@@ -30,7 +41,7 @@ export async function generateMetadata({
     title: { absolute: title },
     description,
     keywords,
-    ...(canonical
+    ...(indexed && canonical
       ? { alternates: { canonical } }
       : { robots: { index: false, follow: true } }),
     openGraph: {

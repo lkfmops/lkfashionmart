@@ -41,6 +41,7 @@ describe("CatalogProductFilterOptionsSchema productTypes", () => {
           path: "Combo",
           isLeaf: true,
           publishedProductCount: 3,
+          inStockProductCount: 2,
         },
       ],
       audiences: [],
@@ -53,6 +54,7 @@ describe("CatalogProductFilterOptionsSchema productTypes", () => {
       priceRange: null,
     });
     expect(options.categories[0]?.membershipRule).toBe("combo_products");
+    expect(options.categories[0]?.inStockProductCount).toBe(2);
     expect(options.productTypes).toHaveLength(2);
   });
 });

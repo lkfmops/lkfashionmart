@@ -3118,13 +3118,27 @@ function publicAudienceFilters(source) {
 function publicCategoryFilters(source) {
   const visible = new Set();
   const publishedProductCounts = new Map();
+  const inStockProductCounts = new Map();
   for (const product of source) {
+    const inStock =
+      product.productType === "combo"
+        ? product.inStock !== false
+        : product.variants.some(
+            ({ isActive, price, inStock }) =>
+              isActive && price !== null && inStock !== false,
+          );
     for (const categoryId of productMembershipCategoryIds(product, source)) {
       visible.add(categoryId);
       publishedProductCounts.set(
         categoryId,
         (publishedProductCounts.get(categoryId) ?? 0) + 1,
       );
+      if (inStock) {
+        inStockProductCounts.set(
+          categoryId,
+          (inStockProductCounts.get(categoryId) ?? 0) + 1,
+        );
+      }
     }
   }
   return refreshCategoryTree()
@@ -3132,6 +3146,7 @@ function publicCategoryFilters(source) {
     .map((category) => ({
       ...categoryOption(category),
       publishedProductCount: publishedProductCounts.get(category.id) ?? 0,
+      inStockProductCount: inStockProductCounts.get(category.id) ?? 0,
     }));
 }
 

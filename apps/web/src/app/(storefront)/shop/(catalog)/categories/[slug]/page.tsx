@@ -12,6 +12,7 @@ import {
   getStorefrontCategoryBySlug,
   catalogCanonical,
   catalogPageNumber,
+  parsePublishedCatalogPageQuery,
   type CatalogPageSearchParams,
 } from "@/features/catalog/catalog-queries";
 import {
@@ -141,10 +142,20 @@ export async function generateMetadata({
         alt: `${category.name} category`,
       }
     : defaults.image;
+  const parsedQuery = parsePublishedCatalogPageQuery(query);
+  const listing =
+    canonical && parsedQuery && result.kind === "found"
+      ? await getPublishedProducts({
+          ...parsedQuery,
+          category: parsedSlug.data,
+          sort: parsedQuery.sort ?? "updated-descending",
+        }).catch(() => null)
+      : null;
   const indexed =
     canonical !== null &&
     result.kind === "found" &&
-    result.publishedProductCount > 0;
+    result.inStockProductCount > 0 &&
+    (listing?.products.length ?? 0) > 0;
 
   return {
     title: { absolute: title },
@@ -202,7 +213,7 @@ export default async function StorefrontCategoryPage({
   );
   const showCategoryCopy =
     category.kind === "found" &&
-    category.publishedProductCount > 0 &&
+    category.inStockProductCount > 0 &&
     !hasListingFilters;
   // Breadcrumb follows the real category hierarchy from admin data:
   // Home > Shop > every ancestor (root first) > this category. A root

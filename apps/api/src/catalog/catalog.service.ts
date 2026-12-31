@@ -1300,7 +1300,20 @@ export class CatalogService {
       }
     }
 
+    const inStockProductIds = new Set<string>([
+      ...variantValues.map(({ productId }) => productId),
+      ...[...combosByProduct].flatMap(([productId, combo]) =>
+        getAvailableComboFacetValues({
+          selectionMode: combo.selectionMode,
+          itemCount: combo.itemCount,
+          components: [...combo.components.values()],
+        }).hasAvailableSet
+          ? [productId]
+          : [],
+      ),
+    ]);
     const publishedProductCounts = new Map<string, number>();
+    const inStockProductCounts = new Map<string, number>();
     const audienceCounts = new Map<CatalogAudience, number>();
     const productTypeCounts = new Map<"single" | "combo", number>();
     for (const product of eligibleProducts) {
@@ -1308,6 +1321,9 @@ export class CatalogService {
       addCount(productTypeCounts, product.productType, 1);
       for (const categoryId of membershipByProduct.get(product.id) ?? []) {
         addCount(publishedProductCounts, categoryId, 1);
+        if (inStockProductIds.has(product.id)) {
+          addCount(inStockProductCounts, categoryId, 1);
+        }
         const category = categoriesById.get(categoryId);
         if (!category) continue;
         const facets = categoryFacets(category.slug);
@@ -1324,6 +1340,7 @@ export class CatalogService {
         .map((category) => ({
           ...category,
           publishedProductCount: publishedProductCounts.get(category.id) ?? 0,
+          inStockProductCount: inStockProductCounts.get(category.id) ?? 0,
         })),
       audiences: audienceFacets(audienceCounts),
       productTypes: productTypeFacets(productTypeCounts),
