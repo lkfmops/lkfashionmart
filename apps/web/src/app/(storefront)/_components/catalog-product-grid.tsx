@@ -10,8 +10,10 @@ import { InfiniteProductGrid } from "@/features/catalog/infinite-product-grid";
 import { productParams } from "@/features/catalog/published-products";
 import { Button } from "@/components/ui/button";
 
-// Six columns on desktop by default; narrower screens step down so cards
-// stay readable instead of shrinking to six tiny columns on phones.
+// Four columns on desktop by default on listing routes (shop, category
+// and new-arrival pages); narrower screens step down so cards stay
+// readable instead of shrinking to tiny columns on phones. Shoppers can
+// still switch to three or six columns with the toggle.
 const columnClasses = {
   3: "grid-cols-2 md:grid-cols-3",
   4: "grid-cols-2 md:grid-cols-3 lg:grid-cols-4",
@@ -39,7 +41,7 @@ export function CatalogProductGrid({
   pathname: string;
   groupCombos?: boolean;
 }) {
-  const [columns, setColumns] = useState<ColumnCount>(6);
+  const [columns, setColumns] = useState<ColumnCount>(4);
 
   return (
     <>
