@@ -55,7 +55,8 @@
 :root {
   /* Brand accent #9472b4: 3.94:1 on white, so filled controls and small
      text use --brand-strong (90% brand + 10% black, ~#8567a2, 4.71:1 with
-     white text); the exact accent stays for announcement, ring and chart. */
+     white text); the exact accent stays for announcement, ring and chart.
+     Announcement text is white on #9472b4 (3.94:1) by owner choice. */
   --brand: #9472b4;
   --brand-strong: color-mix(in srgb, var(--brand) 90%, #000000);
   --background: oklch(1 0 0);
