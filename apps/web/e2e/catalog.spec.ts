@@ -537,7 +537,7 @@ test("staff manages reusable size guides and apparel products safely", async ({
   await expect(page.getByText("Something went wrong")).toHaveCount(0);
   // True empty state: zero matches shows no unrelated products.
   await page.goto("/shop/categories/t-shirts?search=NoSuchProductXYZ");
-  await expect(page.getByText("0 products match your filters")).toBeVisible();
+  await expect(page.getByText("0 products", { exact: true })).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "No matching products" }),
   ).toBeVisible();
