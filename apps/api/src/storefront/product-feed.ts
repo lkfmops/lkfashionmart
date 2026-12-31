@@ -130,7 +130,13 @@ function toItems(
     brand,
     gtin: null,
     ...audienceFields(product),
-    productType: customerCopy(product.category?.name ?? ""),
+    productType: customerCopy(
+      product.category
+        ? product.productType === "combo"
+          ? `${product.category.name} > Combo`
+          : product.category.name
+        : "",
+    ),
     googleProductCategory: googleProductCategory(product),
     material: customerCopy(collapseWhitespace(product.fabricComposition ?? "")),
   };
@@ -257,9 +263,20 @@ function toItems(
 function feedDescription(value: string): string {
   // Product descriptions are PDP copy and may cross-link other packs.
   // Feed descriptions describe this item only; links belong in g:link.
-  return customerCopy(
-    collapseWhitespace(value.replace(/https?:\/\/\S+/gi, " ")),
-  );
+  // Sentences carrying money/delivery claims are dropped: price and
+  // shipping have their own feed fields, and copied claims go stale
+  // (e.g. an old price or a free-delivery promise LKFM does not offer).
+  const withoutClaims = value
+    .replace(/https?:\/\/\S+/gi, " ")
+    .split(/(?<=[.!?])\s+/)
+    .filter(
+      (sentence) =>
+        !/free delivery|free shipping|৳|\bBDT\b|\btaka\b|cash on delivery|\bCOD\b/i.test(
+          sentence,
+        ),
+    )
+    .join(" ");
+  return customerCopy(collapseWhitespace(withoutClaims));
 }
 
 function productDetails(
@@ -350,6 +367,9 @@ const GOOGLE_CATEGORY_BY_SLUG: Record<string, string> = {
   // Apparel & Accessories > Clothing
   kids: "1604",
   combo: "1604",
+  "kids-combos": "1604",
+  "sweatshirt-jacket-combos": "1604",
+  "henley-full-sleeve-t-shirt-combos": "212",
 };
 
 function googleProductCategory(product: CatalogProductDetail): string {
@@ -426,6 +446,10 @@ export interface FeedHealth {
   itemsMissingBrand: number;
   itemsMissingImage: number;
   itemsWithNonPositivePrice: number;
+  duplicateItemIds: number;
+  itemsMissingGenderOrAge: number;
+  itemsWithUnmappedTaxonomy: number;
+  itemsWithStaleMoneyClaims: number;
   shippingZones: readonly {
     zone: string;
     feeBdt: number;
@@ -453,6 +477,21 @@ export function buildFeedHealth(
   const itemsWithNonPositivePrice = feed.items.filter(
     (item) => !(Number.parseFloat(item.price) > 0),
   ).length;
+  const seenIds = new Set<string>();
+  let duplicateItemIds = 0;
+  for (const item of feed.items) {
+    if (seenIds.has(item.id)) duplicateItemIds += 1;
+    seenIds.add(item.id);
+  }
+  const itemsMissingGenderOrAge = feed.items.filter(
+    (item) => !item.gender || !item.ageGroup,
+  ).length;
+  const itemsWithUnmappedTaxonomy = feed.items.filter(
+    (item) => !item.googleProductCategory,
+  ).length;
+  const itemsWithStaleMoneyClaims = feed.items.filter((item) =>
+    /free delivery|free shipping|৳|\bBDT\b|\btaka\b/i.test(item.description),
+  ).length;
   const shippingZones = options.shippingZones.map((zone) => ({
     zone: zone.zone,
     feeBdt: zone.feeBdt,
@@ -465,6 +504,10 @@ export function buildFeedHealth(
       itemsMissingBrand === 0 &&
       itemsMissingImage === 0 &&
       itemsWithNonPositivePrice === 0 &&
+      duplicateItemIds === 0 &&
+      itemsMissingGenderOrAge === 0 &&
+      itemsWithUnmappedTaxonomy === 0 &&
+      itemsWithStaleMoneyClaims === 0 &&
       shippingZones.length > 0 &&
       shippingZones.every((zone) => zone.estimateConfirmed),
     brand: options.brand,
@@ -479,6 +522,10 @@ export function buildFeedHealth(
     itemsMissingBrand,
     itemsMissingImage,
     itemsWithNonPositivePrice,
+    duplicateItemIds,
+    itemsMissingGenderOrAge,
+    itemsWithUnmappedTaxonomy,
+    itemsWithStaleMoneyClaims,
     shippingZones,
   };
 }

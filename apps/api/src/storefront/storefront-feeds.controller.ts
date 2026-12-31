@@ -18,6 +18,15 @@ import { serializeTikTokCatalog } from "./tiktok-catalog-feed.js";
 @Controller("storefront/feeds")
 export class StorefrontFeedsController {
   private readonly logger = new Logger(StorefrontFeedsController.name);
+  // Feed generation loads every published product detail (N+1 by
+  // design of the detail loader); channels fetch hourly/daily and the
+  // response already allows 5-minute caching, so cache the built body
+  // for the same window instead of regenerating per request. Health
+  // stays uncached and always fresh.
+  private readonly feedCache = new Map<
+    string,
+    { body: string; expiresAt: number }
+  >();
 
   constructor(
     private readonly catalog: CatalogService,
@@ -103,6 +112,12 @@ export class StorefrontFeedsController {
       options: { origin: string; brand: string },
     ) => string,
   ): Promise<string> {
+    const cached = this.feedCache.get(contentType);
+    if (cached && cached.expiresAt > Date.now()) {
+      response.setHeader("Content-Type", contentType);
+      response.setHeader("Cache-Control", "public, max-age=300");
+      return cached.body;
+    }
     const [products, settings] = await Promise.all([
       this.catalog.listPublishedDetails(),
       this.settings.getPublicSettings(),
@@ -125,6 +140,10 @@ export class StorefrontFeedsController {
       );
     }
     const body = serialize(feed.items, options);
+    this.feedCache.set(contentType, {
+      body,
+      expiresAt: Date.now() + 300_000,
+    });
     response.setHeader("Content-Type", contentType);
     response.setHeader("Cache-Control", "public, max-age=300");
     return body;
