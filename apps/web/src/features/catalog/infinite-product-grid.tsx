@@ -49,7 +49,7 @@ function listEcommerceItem(
 const AUTO_LOAD_BATCHES = 2;
 // Cards in one row of the widest grid: the first row loads eagerly, and a
 // loading batch holds one row of skeletons.
-const ROW_CARDS = 4;
+const ROW_CARDS = 6;
 
 // Back/forward reuses the original page object. Restore its height before
 // Next scrolls, and let the router release the appended cards with that page.

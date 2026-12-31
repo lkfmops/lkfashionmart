@@ -66,7 +66,7 @@ function CartTrigger() {
         onPointerEnter={() => setIntent(true)}
         type="button"
       >
-        <ShoppingBag aria-hidden="true" className="size-6" />
+        <ShoppingBag aria-hidden="true" className="size-5" />
         {totalQuantity > 0 && (
           <span
             aria-hidden="true"
@@ -117,7 +117,7 @@ export function StorefrontHeaderControls({
             variant: "ghost",
           })}
         >
-          <Menu aria-hidden="true" className="size-6" />
+          <Menu aria-hidden="true" className="size-5" />
         </SheetTrigger>
 
         <SheetContent className="gap-0 overflow-y-auto" side="left">
@@ -202,7 +202,7 @@ export function StorefrontHeaderControls({
         <Link
           className={cn(
             buttonVariants({ variant: "ghost" }),
-            "hidden h-11 gap-2 px-3 xl:inline-flex",
+            "hidden h-11 gap-2 px-3 text-sm font-semibold xl:inline-flex",
           )}
           href="/track-order"
         >
@@ -219,7 +219,7 @@ export function StorefrontHeaderControls({
           type="button"
           variant="ghost"
         >
-          <Search aria-hidden="true" className="size-6" />
+          <Search aria-hidden="true" className="size-5" />
         </Button>
         <Link
           aria-label="Account"
@@ -230,7 +230,7 @@ export function StorefrontHeaderControls({
           })}
           href="/account"
         >
-          <UserRound aria-hidden="true" className="size-6" />
+          <UserRound aria-hidden="true" className="size-5" />
         </Link>
         <CartTrigger />
       </div>

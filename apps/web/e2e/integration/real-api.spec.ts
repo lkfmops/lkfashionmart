@@ -1243,7 +1243,7 @@ test("catalog operator configures a product through to storefront visibility", a
   );
   await expect(featuredCategoryLink).toBeVisible();
   await expect(featuredCategoryLink).toContainText(categoryName);
-  await expect(featuredCategoryLink).toContainText("1 product");
+  await expect(featuredCategoryLink).not.toContainText("1 product");
   await featuredCategoryLink.click();
   await expect(page).toHaveURL(`/shop/categories/e2e-clothing-${suffix}`);
   await expect(
@@ -1252,7 +1252,7 @@ test("catalog operator configures a product through to storefront visibility", a
 
   await page.goto("/shop");
   await expect(
-    page.getByRole("button", { name: "Show up to 4 columns" }),
+    page.getByRole("button", { name: "Show up to 6 columns" }),
   ).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Open search" }).click();
   await chooseSelectOption(

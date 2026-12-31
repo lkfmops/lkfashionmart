@@ -10,7 +10,7 @@ import { getPublishedProducts } from "@/features/catalog/catalog-queries";
 import { RelatedProductsCarousel } from "./related-products-carousel";
 
 const RELATED_PRODUCTS_FETCH_LIMIT = 12;
-const RELATED_PRODUCTS_DISPLAY_LIMIT = 8;
+const RELATED_PRODUCTS_DISPLAY_LIMIT = 12;
 
 type RelatedProductsSource = {
   id: string;
@@ -79,7 +79,7 @@ export async function RelatedProductsSection({
         {relatedProducts.map((relatedProduct, index) => (
           <CarouselItem
             aria-label={`${index + 1} of ${relatedProducts.length}: ${relatedProduct.name}`}
-            className="min-w-0 basis-1/2 pl-2 md:basis-1/3 xl:basis-1/4"
+            className="min-w-0 basis-1/2 pl-2 md:basis-1/3 lg:basis-1/4 xl:basis-1/6"
             key={relatedProduct.id}
           >
             <ProductCard headingLevel="h3" product={relatedProduct} />
