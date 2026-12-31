@@ -396,40 +396,62 @@ function useCurrentCatalogQuery(
   };
 }
 
-function syncAvailabilityParam(form: HTMLFormElement, checked: boolean) {
-  const inputs = form.querySelectorAll<HTMLInputElement>(
-    'input[name="inStockOnly"]',
+// Never remove a React-rendered hidden input here: React still owns that
+// DOM node and removing it behind its back crashes the next render with a
+// removeChild error (the live second-click in-stock crash). Disable inputs
+// to keep them out of the submission instead, and only ever remove the
+// marked sync node this code appended itself.
+const SYNC_INPUT_ATTRIBUTE = "data-catalog-sync-input";
+
+function syncHiddenParam(
+  form: HTMLFormElement,
+  name: string,
+  value: string | null,
+) {
+  const inputs = [
+    ...form.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`),
+  ];
+  const reactInputs = inputs.filter(
+    (input) => !input.hasAttribute(SYNC_INPUT_ATTRIBUTE),
   );
-  if (!checked) {
-    inputs.forEach((input) => input.remove());
+  const syncInputs = inputs.filter((input) =>
+    input.hasAttribute(SYNC_INPUT_ATTRIBUTE),
+  );
+
+  if (value === null) {
+    inputs.forEach((input) => {
+      input.disabled = true;
+    });
     return;
   }
-  const input = inputs[0] ?? document.createElement("input");
-  input.type = "hidden";
-  input.name = "inStockOnly";
-  input.value = "true";
-  if (!inputs[0]) form.append(input);
-  inputs.forEach((duplicate, index) => {
-    if (index > 0) duplicate.remove();
+
+  reactInputs.forEach((input) => {
+    input.disabled = false;
+    input.value = value;
   });
+  if (reactInputs.length > 0) {
+    syncInputs.forEach((input) => input.remove());
+    return;
+  }
+  const input = syncInputs[0] ?? document.createElement("input");
+  input.type = "hidden";
+  input.name = name;
+  input.value = value;
+  input.disabled = false;
+  input.setAttribute(SYNC_INPUT_ATTRIBUTE, "");
+  if (!syncInputs[0]) form.append(input);
+  syncInputs.slice(1).forEach((duplicate) => duplicate.remove());
+}
+
+function syncAvailabilityParam(form: HTMLFormElement, checked: boolean) {
+  syncHiddenParam(form, "inStockOnly", checked ? "true" : null);
 }
 
 function syncSearchParam(form: HTMLFormElement) {
   const currentSearch = new URLSearchParams(window.location.search).get(
     "search",
   );
-  const input = form.querySelector<HTMLInputElement>('input[name="search"]');
-
-  if (!currentSearch) {
-    input?.remove();
-    return;
-  }
-
-  const searchInput = input ?? document.createElement("input");
-  searchInput.type = "hidden";
-  searchInput.name = "search";
-  searchInput.value = currentSearch;
-  if (!input) form.append(searchInput);
+  syncHiddenParam(form, "search", currentSearch);
 }
 
 function MobileCatalogFilters({
