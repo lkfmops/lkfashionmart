@@ -27,6 +27,7 @@ import { Input } from "@/components/ui/input";
 import { SortableList } from "@/components/dnd/sortable-list";
 import { toast } from "@/components/ui/toast";
 import { SearchableSelect } from "@/components/searchable-select";
+import { revalidateCatalogCache } from "@/features/catalog/admin/catalog-cache-actions";
 import {
   deleteCatalogProductMedia,
   fetchManagedProductMedia,
@@ -198,6 +199,7 @@ export function CatalogMediaManager({
       }
 
       setMedia(parsed.data.media);
+      await revalidateCatalogCache();
       toast.add({ title: "Image order saved", type: "success" });
     } catch {
       await loadMedia();
@@ -334,6 +336,7 @@ export function CatalogMediaManager({
       setSelectedUploads(remaining);
 
       if (completed > 0) {
+        await revalidateCatalogCache();
         toast.add({
           title: `${completed} image${completed === 1 ? "" : "s"} uploaded`,
           type: "success",
@@ -378,6 +381,7 @@ export function CatalogMediaManager({
         return;
       }
       await loadMedia();
+      await revalidateCatalogCache();
       toast.add({ title: "Image upload recovered", type: "success" });
     } catch {
       await loadMedia();
@@ -408,6 +412,7 @@ export function CatalogMediaManager({
         return;
       }
       await loadMedia();
+      await revalidateCatalogCache();
       toast.add({ title: "Image upload recovered", type: "success" });
     } catch {
       await loadMedia();
@@ -454,6 +459,7 @@ export function CatalogMediaManager({
         delete rest[item.id];
         return rest;
       });
+      await revalidateCatalogCache();
       toast.add({ title: "Alt text saved", type: "success" });
     } catch {
       setProblem(
@@ -479,6 +485,7 @@ export function CatalogMediaManager({
         return;
       }
 
+      await revalidateCatalogCache();
       toast.add({ title: "Image deleted", type: "success" });
       await loadMedia();
     } catch {

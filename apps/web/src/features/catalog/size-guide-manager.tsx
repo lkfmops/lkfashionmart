@@ -25,6 +25,7 @@ import {
   createCatalogSizeGuide,
   updateCatalogSizeGuide,
 } from "@/features/catalog/catalog-client";
+import { revalidateCatalogCache } from "@/features/catalog/admin/catalog-cache-actions";
 import { CatalogCategorySelect } from "@/features/catalog/catalog-category-select";
 import { catalogMeasurementLabels } from "@/features/catalog/size-guide-labels";
 import {
@@ -184,6 +185,7 @@ export function SizeGuideManager({
         setErrorMessage("The server returned an invalid size guide.");
         return;
       }
+      await revalidateCatalogCache();
       router.replace("/admin/catalog/size-guides");
     } catch {
       setErrorMessage("Could not reach the server. Please try again.");
