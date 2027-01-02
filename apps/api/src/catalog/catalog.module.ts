@@ -4,6 +4,8 @@ import { DatabaseModule } from "../platform/database/database.module.js";
 import { PlatformAuthorizationModule } from "../platform/authorization/authorization.module.js";
 import { StorageModule } from "../platform/storage/storage.module.js";
 import { CatalogController } from "./catalog.controller.js";
+import { CatalogBulkController } from "./catalog-bulk.controller.js";
+import { CatalogBulkService } from "./catalog-bulk.service.js";
 import { CatalogComboController } from "./catalog-combo.controller.js";
 import { CatalogPolicy } from "./catalog.policy.js";
 import { CatalogService } from "./catalog.service.js";
@@ -30,6 +32,7 @@ import { CatalogMediaPublicController } from "./media/catalog-media-public.contr
   ],
   controllers: [
     CatalogController,
+    CatalogBulkController,
     CatalogComboController,
     CatalogMediaPublicController,
     CategoryController,
@@ -37,6 +40,7 @@ import { CatalogMediaPublicController } from "./media/catalog-media-public.contr
   ],
   providers: [
     CatalogService,
+    CatalogBulkService,
     CatalogComboService,
     CatalogPolicy,
     CategoryService,
@@ -59,6 +63,7 @@ import { CatalogMediaPublicController } from "./media/catalog-media-public.contr
     CATALOG_INVENTORY_PORT,
     CATALOG_CART_PORT,
     CatalogService,
+    CatalogBulkService,
     CategoryService,
   ],
 })

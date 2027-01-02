@@ -11,6 +11,7 @@ import {
   Truck,
   LayoutDashboard,
   Package,
+  Layers,
   Ruler,
   Store,
   Tags,
@@ -46,6 +47,12 @@ const adminLinks = [
     href: "/admin/catalog",
     label: "Products",
     icon: Package,
+    permission: "catalog.manage",
+  },
+  {
+    href: "/admin/catalog/bulk-create",
+    label: "Bulk create",
+    icon: Layers,
     permission: "catalog.manage",
   },
   {
