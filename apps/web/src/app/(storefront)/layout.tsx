@@ -1,11 +1,12 @@
 import { headers } from "next/headers";
-import { GoogleTagManager } from "@next/third-parties/google";
 import { SiteHeader } from "@/app/_components/site-header";
 import { StoreFooter } from "@/app/_components/store-footer";
 import { WhatsAppFloat } from "./_components/whatsapp-float";
 import { SmoothScroll } from "./_components/smooth-scroll";
 import { CartProvider } from "@/features/cart/cart-provider";
 import { StorefrontPageViews } from "@/features/analytics/storefront-page-views";
+import { CONSENT_BOOTSTRAP_SCRIPT } from "@/features/analytics/consent";
+import { ConsentManager } from "@/features/analytics/consent-manager";
 import { storefrontJsonLd } from "@/features/storefront/brand-info";
 import { getPublicStorefrontSettings } from "@/features/storefront/storefront-settings";
 import { AnnouncementBar } from "@/features/storefront/announcement-bar";
@@ -40,7 +41,14 @@ export default async function StorefrontLayout({
   return (
     <>
       <JsonLd data={organizationJsonLd} />
-      {gtmId ? <GoogleTagManager gtmId={gtmId} nonce={nonce} /> : null}
+      {/* Consent Mode defaults (denied unless stored grant) must be in
+          the dataLayer before GTM can load; ConsentManager loads GTM
+          only after a grant. */}
+      <script
+        nonce={nonce}
+        dangerouslySetInnerHTML={{ __html: CONSENT_BOOTSTRAP_SCRIPT }}
+      />
+      <ConsentManager gtmId={gtmId} nonce={nonce} />
       <style nonce={nonce}>
         {`.storefront-theme{--background:${settings.backgroundColor};--brand:${settings.brandColor};--brand-strong:color-mix(in srgb,${settings.brandColor} 90%,#000000);--primary:var(--brand-strong);--sidebar-primary:var(--brand-strong)}`}
       </style>

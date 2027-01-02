@@ -183,6 +183,20 @@ export default async function CookiePolicyPage() {
         </ul>
       </LegalSection>
 
+      <LegalSection title="Your consent choice">
+        <p>
+          Analytics and advertising cookies above are{" "}
+          <strong>off by default</strong>. They are only set after you allow
+          them in the consent banner; Google Tag Manager (which loads Google
+          Analytics, Meta Pixel and Microsoft Clarity) does not load at all
+          before that. You can allow analytics and advertising separately,
+          reject both, and change your mind any time via Cookie settings in the
+          footer. Your choice is stored in your browser
+          (lkfashionmart.consent.v1) so we don&apos;t ask on every visit.
+          Rejecting never affects prices, checkout or delivery.
+        </p>
+      </LegalSection>
+
       <LegalSection title="Managing cookies">
         <p>
           You can block or delete cookies in your browser settings. If you block
