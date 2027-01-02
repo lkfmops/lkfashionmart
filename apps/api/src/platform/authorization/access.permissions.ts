@@ -44,6 +44,19 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     "whatsapp.manage",
     "checkout_drafts.manage",
   ],
+  catalog_editor: [
+    "access.read_self",
+    "catalog.manage",
+    "inventory.manage",
+    "reviews.manage",
+  ],
+  order_operator: [
+    "access.read_self",
+    "orders.manage",
+    "reviews.manage",
+    "whatsapp.manage",
+    "checkout_drafts.manage",
+  ],
   moderator: ["access.read_self", "reviews.manage"],
   customer: ["access.read_self"],
 };

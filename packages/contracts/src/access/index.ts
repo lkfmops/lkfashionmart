@@ -8,6 +8,11 @@ export const ASSIGNED_ROLES = [
   "superadmin",
   "admin",
   "staff",
+  // Narrow split roles (P2-11): prefer these over broad `staff` for new
+  // assignments; `staff` is unchanged so existing team access keeps
+  // working until the owner migrates people.
+  "catalog_editor",
+  "order_operator",
   "moderator",
 ] as const;
 export const RoleSchema = z.enum([...ASSIGNED_ROLES, "customer"]);

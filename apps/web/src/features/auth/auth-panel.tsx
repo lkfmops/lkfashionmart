@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/input-group";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CartRequestError } from "@/features/cart/cart-client";
+import { SecurityPanel } from "./security-panel";
 import { useCartStore } from "@/features/cart/cart-provider";
 
 type FormMode = "sign-in" | "sign-up";
@@ -46,7 +47,9 @@ function authFormSchemaFor(mode: FormMode) {
       .pipe(z.email({ error: "Enter a valid email address." })),
     password: z
       .string()
-      .min(8, { error: "Use at least 8 characters." })
+      .min(mode === "sign-up" ? 10 : 1, {
+        error: "Use at least 10 characters.",
+      })
       .max(128, { error: "Password must be 128 characters or fewer." }),
   });
 }
@@ -65,6 +68,7 @@ export function AuthPanel({
   const [showPassword, setShowPassword] = useState(false);
   const {
     register,
+    getValues,
     handleSubmit,
     resetField,
     clearErrors,
@@ -75,6 +79,8 @@ export function AuthPanel({
   });
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [totpCode, setTotpCode] = useState("");
+  const [needsTotp, setNeedsTotp] = useState(false);
   const {
     data,
     isPending,
@@ -112,7 +118,15 @@ export function AuthPanel({
             )
           : await authClient.signIn.email({ email, password }, { onError });
 
-      if (result.error) {
+      if (
+        mode === "sign-in" &&
+        !result.error &&
+        (result.data as { twoFactorRedirect?: boolean } | null)
+          ?.twoFactorRedirect
+      ) {
+        setNeedsTotp(true);
+        setStatusMessage("Enter the code from your authenticator app.");
+      } else if (result.error) {
         if (!rateLimited) {
           setErrorMessage(result.error.message ?? "Authentication failed.");
         }
@@ -239,7 +253,7 @@ export function AuthPanel({
             autoComplete={
               mode === "sign-up" ? "new-password" : "current-password"
             }
-            minLength={8}
+            minLength={mode === "sign-up" ? 10 : undefined}
             maxLength={128}
             required
             {...register("password")}
@@ -262,7 +276,7 @@ export function AuthPanel({
           <FieldError id="password-error">{errors.password.message}</FieldError>
         )}
         {mode === "sign-up" && (
-          <FieldDescription>Use at least 8 characters.</FieldDescription>
+          <FieldDescription>Use at least 10 characters.</FieldDescription>
         )}
       </Field>
 
@@ -277,6 +291,55 @@ export function AuthPanel({
             ? "Create account"
             : "Sign in"}
       </Button>
+      {mode === "sign-in" && !needsTotp && (
+        <Button
+          className="w-full"
+          onClick={async () => {
+            const email = getValues("email").trim();
+            if (!email) {
+              setErrorMessage("Enter your email first, then request a reset.");
+              return;
+            }
+            await authClient.requestPasswordReset({
+              email,
+              redirectTo: "/account",
+            });
+            setStatusMessage(
+              "If that email has an account, a reset link is on its way.",
+            );
+          }}
+          type="button"
+          variant="ghost"
+        >
+          Forgot password?
+        </Button>
+      )}
+      {needsTotp && (
+        <div className="grid gap-2">
+          <Input
+            inputMode="numeric"
+            onChange={(event) => setTotpCode(event.target.value)}
+            placeholder="Authenticator code"
+            value={totpCode}
+          />
+          <Button
+            onClick={async () => {
+              const result = await authClient.twoFactor.verifyTotp({
+                code: totpCode.trim(),
+              });
+              if (result.error) {
+                setErrorMessage(result.error.message ?? "Code not accepted.");
+              } else {
+                setNeedsTotp(false);
+                router.replace("/");
+              }
+            }}
+            type="button"
+          >
+            Verify code
+          </Button>
+        </div>
+      )}
     </form>
   );
 
@@ -335,6 +398,7 @@ export function AuthPanel({
                 Profile name: {session.user.name}
               </p>
             </div>
+            <SecurityPanel />
             <Button
               className="h-auto w-full px-4 py-3 text-base"
               variant="outline"

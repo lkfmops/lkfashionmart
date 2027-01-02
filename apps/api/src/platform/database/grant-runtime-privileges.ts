@@ -23,6 +23,7 @@ const runtimeTableGrants = [
   ["identity", "account", ["SELECT", "INSERT", "UPDATE", "DELETE"]],
   ["identity", "session", ["SELECT", "INSERT", "UPDATE", "DELETE"]],
   ["identity", "verification", ["SELECT", "INSERT", "UPDATE", "DELETE"]],
+  ["identity", "two_factor", ["SELECT", "INSERT", "UPDATE", "DELETE"]],
   ["audit", "event", ["SELECT", "INSERT"]],
   ["access", "role_assignment", ["SELECT", "INSERT", "DELETE"]],
   ["catalog", "category", ["SELECT", "INSERT", "UPDATE"]],

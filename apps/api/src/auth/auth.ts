@@ -1,8 +1,14 @@
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { redisStorage } from "@better-auth/redis-storage";
 import { Logger } from "@nestjs/common";
-import { betterAuth } from "better-auth";
+import { betterAuth, type Auth } from "better-auth";
 import { createAuthMiddleware, isAPIError } from "better-auth/api";
+import { twoFactor } from "better-auth/plugins";
+import {
+  emailSenderConfig,
+  emailVerificationRequired,
+  sendAuthEmail,
+} from "./email-sender.js";
 import { recordAuditEvent } from "../platform/audit/audit.service.js";
 import { loadLocalEnvironment } from "../platform/config/local-environment.js";
 import { getStorefrontOrigin } from "../platform/config/storefront-origin.js";
@@ -65,6 +71,25 @@ export const auth = betterAuth({
   }),
   session: {
     storeSessionInDatabase: true,
+    // Shorter than the 7-day default (P2-11): 3-day sessions, refreshed
+    // at most every 12 hours of activity.
+    expiresIn: 60 * 60 * 24 * 3,
+    updateAge: 60 * 60 * 12,
+  },
+  plugins: [
+    // TOTP MFA (P2-11). Enrollment is opt-in per account from the admin
+    // security panel; staff should enroll before the owner enforces it.
+    twoFactor({ issuer: "LK Fashion Mart" }),
+  ],
+  emailVerification: {
+    sendOnSignUp: emailSenderConfig() !== null,
+    sendVerificationEmail: async ({ user, url }) => {
+      await sendAuthEmail({
+        to: user.email,
+        subject: "Verify your LK Fashion Mart email",
+        text: `Verify your email address: ${url}`,
+      });
+    },
   },
   rateLimit: {
     enabled: true,
@@ -72,9 +97,18 @@ export const auth = betterAuth({
   },
   emailAndPassword: {
     enabled: true,
-    requireEmailVerification: false,
-    minPasswordLength: 8,
+    // Only required once a sender is configured and the owner flips
+    // AUTH_REQUIRE_EMAIL_VERIFICATION=true (no lockout before that).
+    requireEmailVerification: emailVerificationRequired(),
+    minPasswordLength: 10,
     maxPasswordLength: 128,
+    sendResetPassword: async ({ user, url }) => {
+      await sendAuthEmail({
+        to: user.email,
+        subject: "Reset your LK Fashion Mart password",
+        text: `Reset your password: ${url}`,
+      });
+    },
   },
   hooks: {
     after: createAuthMiddleware(async (context) => {
@@ -115,7 +149,7 @@ export const auth = betterAuth({
       }
     }),
   },
-});
+}) as unknown as Auth;
 
 function normalizeBetterAuthBaseURL(value: string): string {
   let parsed: URL;
