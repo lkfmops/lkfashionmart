@@ -152,3 +152,43 @@ export const CodCollectionEventListSchema = z.strictObject({
 export type CodCollectionEventList = z.infer<
   typeof CodCollectionEventListSchema
 >;
+
+/**
+ * Reconciliation derivation (audit 2027-01-02 P1-14): the order's own
+ * collection fields and the ledger are two records of the same money.
+ * This report derives, per order, what the ledger says and lists every
+ * disagreement as an exception for staff to resolve with a correcting
+ * ledger event or collection update. It never writes anything.
+ */
+export const CodReconciliationExceptionSchema = z.enum([
+  "delivered_not_collected",
+  "collected_not_remitted",
+  "remitted_not_bank_received",
+  "amount_mismatch",
+  "ledger_collected_order_uncollected",
+  "order_collected_ledger_missing",
+  "state_out_of_order",
+  "discrepancy_recorded",
+]);
+export type CodReconciliationException = z.infer<
+  typeof CodReconciliationExceptionSchema
+>;
+
+export const CodReconciliationRowSchema = z.strictObject({
+  orderId: z.uuid(),
+  orderReference: OrderReferenceSchema,
+  codAmountDueBdt: CodCollectionAmountSchema,
+  orderCollectionStatus: z.enum(["uncollected", "collected", "discrepancy"]),
+  orderCollectedAmountBdt: CodCollectionAmountSchema.nullable(),
+  /** Latest ledger state in money order, or null when no events. */
+  ledgerStage: CodCollectionStateSchema.nullable(),
+  ledgerTotals: z.array(CodCollectionStateTotalSchema),
+  exceptions: z.array(CodReconciliationExceptionSchema),
+});
+export type CodReconciliationRow = z.infer<typeof CodReconciliationRowSchema>;
+
+export const CodReconciliationListSchema = z.strictObject({
+  rows: z.array(CodReconciliationRowSchema),
+  exceptionCount: z.number().int().nonnegative(),
+});
+export type CodReconciliationList = z.infer<typeof CodReconciliationListSchema>;

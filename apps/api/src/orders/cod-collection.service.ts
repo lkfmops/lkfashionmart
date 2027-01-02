@@ -2,17 +2,31 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  UnprocessableEntityException,
 } from "@nestjs/common";
 import {
   CodCollectionEventListSchema,
+  CodReconciliationListSchema,
   CodCollectionEventRecordedSchema,
   type CodCollectionEventInput,
   type CodCollectionEventList,
   type CodCollectionEventListQuery,
   type CodCollectionEventRecorded,
   type CodCollectionStateTotal,
+  type CodReconciliationList,
 } from "@lkfashionmart/contracts";
-import { and, count, desc, eq, sql, sum, type SQL } from "drizzle-orm";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  gt,
+  inArray,
+  or,
+  sql,
+  sum,
+  type SQL,
+} from "drizzle-orm";
 import { user } from "../auth/auth-schema.js";
 import { AuditService } from "../platform/audit/audit.service.js";
 import { DatabaseService } from "../platform/database/database.service.js";
@@ -22,6 +36,12 @@ import {
   completeCodCollectionTotals,
   toCodCollectionEvent,
 } from "./cod-collection.js";
+import {
+  codStateOrderViolation,
+  deriveCodExceptions,
+  ledgerStage,
+  type LedgerTotals,
+} from "./cod-reconciliation.js";
 import { codCollectionEvent, customerOrder } from "./orders-schema.js";
 
 /**
@@ -57,6 +77,29 @@ export class CodCollectionService {
               "The order for this COD collection event was not found.",
               { errorCode: "ORDER_NOT_FOUND" },
             );
+          }
+        }
+
+        // State order (P1-14): an order-anchored money event cannot skip
+        // a stage. Idempotent replays skip the check (same key, same
+        // payload returns the recorded event below).
+        if (input.orderId !== null && input.state !== "discrepancy") {
+          const [existing] = await transaction
+            .select()
+            .from(codCollectionEvent)
+            .where(eq(codCollectionEvent.idempotencyKey, idempotencyKey))
+            .limit(1);
+          if (!existing) {
+            const totals = await this.ledgerTotalsForOrder(
+              transaction,
+              input.orderId,
+            );
+            const violation = codStateOrderViolation(totals, input.state);
+            if (violation) {
+              throw new UnprocessableEntityException(violation, {
+                errorCode: "COD_COLLECTION_STATE_OUT_OF_ORDER",
+              });
+            }
           }
         }
 
@@ -180,6 +223,124 @@ export class CodCollectionService {
       hasMore,
       nextOffset: hasMore ? query.offset + query.limit : null,
     });
+  }
+
+  /**
+   * Derived reconciliation (P1-14): every COD order that is delivered,
+   * has ledger events, or has a collection recorded, with exceptions
+   * where order and ledger disagree. Read-only; staff resolve by
+   * recording the missing/correcting event. Bounded to the 200 most
+   * recent such orders.
+   */
+  async reconciliation(): Promise<CodReconciliationList> {
+    const orders = await this.database.db
+      .select({
+        id: customerOrder.id,
+        reference: customerOrder.reference,
+        codAmountDueBdt: customerOrder.codAmountDueBdt,
+        collectionStatus: customerOrder.collectionStatus,
+        collectedAmountBdt: customerOrder.collectedAmountBdt,
+        fulfillmentStatus: customerOrder.fulfillmentStatus,
+      })
+      .from(customerOrder)
+      .where(
+        and(
+          gt(customerOrder.codAmountDueBdt, 0),
+          or(
+            inArray(customerOrder.fulfillmentStatus, [
+              "delivered",
+              "partially_delivered",
+            ]),
+            inArray(customerOrder.collectionStatus, [
+              "collected",
+              "discrepancy",
+            ]),
+          ),
+        ),
+      )
+      .orderBy(desc(customerOrder.createdAt))
+      .limit(200);
+    if (orders.length === 0) {
+      return CodReconciliationListSchema.parse({
+        rows: [],
+        exceptionCount: 0,
+      });
+    }
+    const totalRows = await this.database.db
+      .select({
+        orderId: codCollectionEvent.orderId,
+        state: codCollectionEvent.state,
+        eventCount: count(),
+        totalAmountBdt: sql<string>`coalesce(${sum(codCollectionEvent.amountBdt)}, 0)`,
+      })
+      .from(codCollectionEvent)
+      .where(
+        inArray(
+          codCollectionEvent.orderId,
+          orders.map((order) => order.id),
+        ),
+      )
+      .groupBy(codCollectionEvent.orderId, codCollectionEvent.state);
+    const byOrder = new Map<string, CodCollectionStateTotal[]>();
+    for (const row of totalRows) {
+      if (!row.orderId) continue;
+      const list = byOrder.get(row.orderId) ?? [];
+      list.push({
+        state: row.state,
+        eventCount: row.eventCount,
+        totalAmountBdt: Number(row.totalAmountBdt),
+      });
+      byOrder.set(row.orderId, list);
+    }
+    const rows = orders.map((order) => {
+      const ledgerTotals = completeCodCollectionTotals(
+        byOrder.get(order.id) ?? [],
+      );
+      const totals: LedgerTotals = Object.fromEntries(
+        ledgerTotals.map((total) => [total.state, total.totalAmountBdt]),
+      );
+      return {
+        orderId: order.id,
+        orderReference: order.reference,
+        codAmountDueBdt: order.codAmountDueBdt,
+        orderCollectionStatus: order.collectionStatus,
+        orderCollectedAmountBdt: order.collectedAmountBdt,
+        ledgerStage: ledgerStage(totals),
+        ledgerTotals,
+        exceptions: deriveCodExceptions({
+          codAmountDueBdt: order.codAmountDueBdt,
+          orderCollectionStatus: order.collectionStatus,
+          orderCollectedAmountBdt: order.collectedAmountBdt,
+          fulfillmentDelivered:
+            order.fulfillmentStatus === "delivered" ||
+            order.fulfillmentStatus === "partially_delivered",
+          totals,
+        }),
+      };
+    });
+    return CodReconciliationListSchema.parse({
+      rows,
+      exceptionCount: rows.filter((row) => row.exceptions.length > 0).length,
+    });
+  }
+
+  private async ledgerTotalsForOrder(
+    transaction: Parameters<
+      Parameters<typeof this.database.db.transaction>[0]
+    >[0],
+    orderId: string,
+  ): Promise<LedgerTotals> {
+    const rows = await transaction
+      .select({
+        state: codCollectionEvent.state,
+        totalAmountBdt: sql<string>`coalesce(${sum(codCollectionEvent.amountBdt)}, 0)`,
+      })
+      .from(codCollectionEvent)
+      .where(eq(codCollectionEvent.orderId, orderId))
+      .groupBy(codCollectionEvent.state);
+    return Object.fromEntries(
+      rows.map((row) => [row.state, Number(row.totalAmountBdt)]),
+    );
   }
 
   private async loadEvent(eventId: string) {
