@@ -806,6 +806,13 @@
       "when": 1798875052757,
       "tag": "0114_order_returns",
       "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1798877063273,
+      "tag": "0115_staff_auth_hardening",
+      "breakpoints": true
     }
   ]
 }
