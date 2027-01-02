@@ -1,4 +1,5 @@
 import { ContactLink } from "@/features/analytics/contact-link";
+import { CookieSettingsButton } from "@/features/analytics/consent-manager";
 import { getPublishedProductFilterOptions } from "@/features/catalog/catalog-queries";
 import { StorefrontBrandLogo } from "@/features/storefront/storefront-brand-logo";
 import { StorefrontLink } from "@/features/storefront/storefront-link";
@@ -144,8 +145,8 @@ export async function StoreFooter() {
           {/* Site disclosure recommended by Microsoft:
               https://learn.microsoft.com/en-us/clarity/setup-and-installation/privacy-disclosure */}
           <p className="lg:text-right">
-            By using this site, you agree to Microsoft Clarity analytics. See
-            our{" "}
+            Analytics and advertising cookies stay off until you allow them in{" "}
+            <CookieSettingsButton />. See our{" "}
             <StorefrontLink
               className="text-foreground underline underline-offset-4"
               href="/privacy-policy"

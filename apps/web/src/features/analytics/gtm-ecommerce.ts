@@ -1,6 +1,7 @@
 import { sendGTMEvent } from "@next/third-parties/google";
 import type { CURRENCY } from "@lkfashionmart/contracts";
 import { getTestEventCode } from "./test-event-code";
+import { effectiveConsent } from "./consent";
 
 export type EcommerceEvent =
   | "view_item_list"
@@ -123,6 +124,8 @@ function clearStaleEventFields() {
     page_title: null,
     page_referrer: null,
     test_event_code: null,
+    consent_analytics: null,
+    consent_ads: null,
   });
 }
 
@@ -131,6 +134,19 @@ function clearStaleEventFields() {
  * with one. GTM maps it with a plain Data Layer variable; the same code is
  * also restored into checkout/confirmation URLs for the URL variable.
  */
+/**
+ * Granular consent flags on every event, so GTM tags (especially the
+ * server Meta CAPI tag) can require consent_ads and GA4/Clarity tags
+ * can require consent_analytics when only one category was granted.
+ */
+function consentFields() {
+  const consent = effectiveConsent();
+  return {
+    consent_analytics: consent.analytics,
+    consent_ads: consent.ads,
+  };
+}
+
 function testEventCodeField(): { test_event_code?: string } {
   const code = getTestEventCode();
   return code ? { test_event_code: code } : {};
@@ -189,6 +205,7 @@ export function sendEcommerceEvent(
     event,
     event_id: stableEventId,
     ...testEventCodeField(),
+    ...consentFields(),
     content_ids: contents.map((content) => content.id),
     contents,
     content_type: "product",
@@ -235,6 +252,7 @@ export function sendSearchEvent(searchTerm: string) {
     event: "search",
     event_id: window.crypto.randomUUID(),
     ...testEventCodeField(),
+    ...consentFields(),
     search_term: term,
   });
   return true;
@@ -257,6 +275,7 @@ export function sendContactClickEvent(contact: {
     event: "contact_click",
     event_id: window.crypto.randomUUID(),
     ...testEventCodeField(),
+    ...consentFields(),
     contact_channel: contact.channel,
     contact_location: contact.location,
     method: contact.channel,
@@ -301,6 +320,7 @@ export function sendPageView(pathname: string, pageReferrer?: string) {
     // PageView and the server CAPI PageView deduplicate in Meta.
     event_id: window.crypto.randomUUID(),
     ...testEventCodeField(),
+    ...consentFields(),
     page_location: redactSensitivePath(
       `${pageUrl.origin}${pathname}${pageUrl.search}`,
     ),
@@ -317,6 +337,7 @@ export function sendReviewEvent(event: "review_view" | "review_submit") {
     event,
     event_id: window.crypto.randomUUID(),
     ...testEventCodeField(),
+    ...consentFields(),
     page_location: redactSensitivePath(window.location.href),
   });
   return true;

@@ -551,3 +551,32 @@ test("footer phone click pushes contact_click without stale ecommerce", async ({
   });
   expect(eventsNamed("contact_click")[0]).not.toHaveProperty("ecommerce");
 });
+
+test("consent defaults denied and rejection is stored", async ({ page }) => {
+  const eventsNamed = await recordDataLayer(page);
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Your privacy choices" }),
+  ).toBeVisible();
+  await expect.poll(() => eventsNamed("consent_default").length).toBe(1);
+  expect(eventsNamed("consent_default")[0]).toMatchObject({
+    consent_analytics: false,
+    consent_ads: false,
+  });
+  await page.getByRole("button", { name: "Reject non-essential" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Your privacy choices" }),
+  ).toBeHidden();
+  await expect.poll(() => eventsNamed("consent_update").length).toBe(1);
+  expect(eventsNamed("consent_update")[0]).toMatchObject({
+    consent_analytics: false,
+    consent_ads: false,
+  });
+  const stored = await page.evaluate(() =>
+    window.localStorage.getItem("lkfashionmart.consent.v1"),
+  );
+  expect(JSON.parse(stored ?? "null")).toEqual({
+    analytics: false,
+    ads: false,
+  });
+});

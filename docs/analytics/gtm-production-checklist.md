@@ -60,8 +60,13 @@ The API serves the catalog feed at `https://<storefront>/api/v1/storefront/feeds
 
 ## Consent and Clarity masking
 
+Implemented in the app (audit 2027-01-02 P1-6), basic Consent Mode:
+
+- Consent Mode v2 defaults are pushed before GTM can load, denied for `ad_storage`/`ad_user_data`/`ad_personalization`/`analytics_storage` unless a stored choice grants them; functionality/security storage granted. Clarity gets a `consentv2` signal with the same state (capital-S keys).
+- The banner offers Accept all / Reject non-essential / Customise (analytics and ads separately). GTM loads only after analytics or ads is granted, so GA4, Meta Pixel, server CAPI (originating from the browser GTM client) and Clarity cannot fire for unchosen/rejected visitors. Checkout never depends on consent.
+- Every app event carries top-level `consent_analytics` / `consent_ads` booleans. **GTM container work still required for granular grants:** add Data Layer variables for both flags; Meta Pixel tags and the server Meta CAPI tag must additionally require `consent_ads` = true, GA4/Clarity tags `consent_analytics` = true, and enable the consent overview + built-in consent checks on every tag. Without that, an analytics-only grant would still let Meta tags fire once GTM loads.
+- Impact: measurement only covers consenting visitors; expect GA4/Meta volume to drop versus the ungated baseline, especially before banner interaction. Judge ads on delivered COD-collected orders, not on pre-consent event volume. Owner/legal may revisit basic vs advanced mode; do not switch without updating policy copy.
 - Checkout contact and delivery sections carry `data-clarity-mask="true"`, so Microsoft Clarity never records name, phone or address text (input contents are also masked by Clarity by default). Verify in a signed-in Clarity recording that no checkout PII is readable; masking mode itself is a Clarity project setting outside this repo.
-- There is no consent banner or Google Consent Mode default in the app: GTM (GA4, Meta Pixel, Clarity) loads for every storefront visitor, as disclosed in the footer/cookie policy. Adding consent gating is a product/legal decision (banner copy, default state, EEA/UK traffic) and must be configured together in GTM and the app; do not add a denied-by-default consent push without the banner that can grant it, or analytics silently stops. Until then, verify the GTM container has no consent-mode tag expecting an app signal.
 
 ## P0 routing design (28 December 2026)
 

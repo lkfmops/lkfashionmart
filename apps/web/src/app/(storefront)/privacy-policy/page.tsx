@@ -104,7 +104,13 @@ export default async function PrivacyPolicyPage() {
           We use the following services to understand how visitors use our
           website and to measure our advertising. They use cookies and similar
           technologies; see our <Link href="/cookie-policy">Cookie Policy</Link>
-          .
+          .{" "}
+          <strong>
+            None of them load until you allow analytics or advertising cookies
+          </strong>{" "}
+          in the consent banner (or later via Cookie settings in the footer). If
+          you reject non-essential cookies, these services receive nothing from
+          your visit, and shopping and checkout work exactly the same.
         </p>
         <ul>
           <li>
@@ -210,7 +216,9 @@ export default async function PrivacyPolicyPage() {
           </li>
           <li>You can ask us not to call you about unfinished checkouts.</li>
           <li>
-            You can block or delete cookies in your browser settings. See our{" "}
+            You can change your analytics/advertising cookie choice any time via
+            Cookie settings in the footer, and block or delete cookies in your
+            browser settings. See our{" "}
             <Link href="/cookie-policy">Cookie Policy</Link>.
           </li>
         </ul>
