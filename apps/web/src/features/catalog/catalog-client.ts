@@ -336,3 +336,39 @@ export function updateCatalogSizeGuide(
 function catalogSizeGuideEditEtag(guideId: string, revision: number): string {
   return `"catalog-size-guide:${guideId}:r${revision}"`;
 }
+
+export function previewBulkCreate(input: unknown): Promise<Response> {
+  return fetch(`${API_V1_BASE_PATH}/catalog/bulk-create/preview`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+}
+
+export function commitBulkCreate(input: unknown): Promise<Response> {
+  return fetch(`${API_V1_BASE_PATH}/catalog/bulk-create/commit`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+}
+
+export function publishBulkBatch(batchId: string): Promise<Response> {
+  return fetch(`${API_V1_BASE_PATH}/catalog/bulk-create/publish`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ batchId }),
+  });
+}
+
+export function undoBulkBatch(batchId: string): Promise<Response> {
+  return fetch(`${API_V1_BASE_PATH}/catalog/bulk-create/undo`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ batchId }),
+  });
+}

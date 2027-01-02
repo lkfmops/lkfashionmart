@@ -194,6 +194,9 @@ export const catalogProduct = catalogSchema.table(
     sizeGuideId: uuid("size_guide_id").references(() => catalogSizeGuide.id, {
       onDelete: "restrict",
     }),
+    /** Bulk-create group key: colour-wise siblings share a design code. */
+    designCode: text("design_code"),
+    colourCode: text("colour_code"),
     isPublished: boolean("is_published").notNull().default(false),
     editRevision: integer("edit_revision").notNull().default(1),
     createCommandId: uuid("create_command_id"),
@@ -211,6 +214,11 @@ export const catalogProduct = catalogSchema.table(
       .on(table.createCommandId)
       .where(sql`${table.createCommandId} is not null`),
     index("product_category_id_idx").on(table.categoryId),
+    index("product_design_colour_idx").on(table.designCode, table.colourCode),
+    check(
+      "product_design_colour_code_check",
+      sql`(${table.designCode} is null or ${table.designCode} ~ '^[A-Z0-9][A-Z0-9-]{0,31}$') and (${table.colourCode} is null or ${table.colourCode} ~ '^[a-z0-9]+(-[a-z0-9]+)*$')`,
+    ),
     index("product_published_updated_idx").on(
       table.isPublished,
       table.updatedAt,
@@ -486,6 +494,52 @@ export const catalogSlugRedirect = catalogSchema.table(
     check(
       "slug_redirect_old_slug_format_check",
       sql`${table.oldSlug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`,
+    ),
+  ],
+);
+
+/**
+ * One row per bulk-create commit: audit log, idempotent replay detection
+ * (input_hash) and undo scope (created_product_ids) in a single table.
+ */
+export const catalogBulkBatch = catalogSchema.table(
+  "bulk_batch",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    actorId: text("actor_id").notNull(),
+    mode: text("mode").$type<"create">().notNull().default("create"),
+    status: text("status")
+      .$type<"committed" | "published" | "undone">()
+      .notNull()
+      .default("committed"),
+    inputHash: text("input_hash").notNull(),
+    counts: jsonb("counts").$type<Record<string, number>>().notNull(),
+    createdProductIds: jsonb("created_product_ids")
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+    summary: jsonb("summary").$type<Record<string, unknown>>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("bulk_batch_input_hash_uidx").on(table.inputHash),
+    check("bulk_batch_mode_check", sql`${table.mode} in ('create')`),
+    check(
+      "bulk_batch_status_check",
+      sql`${table.status} in ('committed', 'published', 'undone')`,
+    ),
+    check(
+      "bulk_batch_input_hash_check",
+      sql`${table.inputHash} ~ '^[0-9a-f]{64}$'`,
+    ),
+    check(
+      "bulk_batch_actor_check",
+      sql`${table.actorId} = btrim(${table.actorId}) and length(${table.actorId}) > 0`,
     ),
   ],
 );

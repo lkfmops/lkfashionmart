@@ -3,6 +3,7 @@
 // "@lkfashionmart/contracts/product-description" and
 // "@lkfashionmart/contracts/product-details" so listing/storefront
 // bundles that only need plain catalog contracts stay Tiptap-free.
+export * from "./bulk-create.js";
 export * from "./categories.js";
 export * from "./combos.js";
 export * from "./media.js";
