@@ -12,9 +12,10 @@ import {
   UserRound,
 } from "lucide-react";
 import dynamic from "next/dynamic";
-import type {
-  CatalogCategoryOption,
-  PublicStorefrontSettings,
+import {
+  navSubcategoryOptions,
+  type CatalogPublishedCategoryOption,
+  type PublicStorefrontSettings,
 } from "@lkfashionmart/contracts";
 import {
   Sheet,
@@ -82,7 +83,7 @@ function CartTrigger() {
 }
 
 type StorefrontHeaderControlsProps = {
-  categories: CatalogCategoryOption[];
+  categories: CatalogPublishedCategoryOption[];
   headerNavigation: PublicStorefrontSettings["headerNavigation"];
   siteName: string;
   supportPhone: string | null;
@@ -140,27 +141,54 @@ export function StorefrontHeaderControls({
                   Track My Order
                 </SheetClose>
               </li>
-              {headerNavigation.map(({ href, label }, index) => (
-                <li key={`${index}:${label}:${href}`}>
-                  <SheetClose
-                    className="block rounded-md px-3 py-3 text-sm font-medium text-foreground hover:bg-muted"
-                    nativeButton={false}
-                    render={
-                      href.startsWith("/") ? (
-                        <Link href={href} />
-                      ) : (
-                        <a
-                          href={href}
-                          rel="noopener noreferrer"
-                          target="_blank"
-                        />
-                      )
-                    }
-                  >
-                    {label}
-                  </SheetClose>
-                </li>
-              ))}
+              {headerNavigation.map(({ href, label }, index) => {
+                // Touch has no hover: stocked subcategories are listed
+                // under their parent item in the mobile menu.
+                const subcategories = navSubcategoryOptions(categories, href);
+                return (
+                  <li key={`${index}:${label}:${href}`}>
+                    <SheetClose
+                      className="block rounded-md px-3 py-3 text-sm font-medium text-foreground hover:bg-muted"
+                      nativeButton={false}
+                      render={
+                        href.startsWith("/") ? (
+                          <Link href={href} />
+                        ) : (
+                          <a
+                            href={href}
+                            rel="noopener noreferrer"
+                            target="_blank"
+                          />
+                        )
+                      }
+                    >
+                      {label}
+                    </SheetClose>
+                    {subcategories.length > 0 && (
+                      <ul className="grid gap-1 pb-1 pl-4">
+                        {subcategories.map((subcategory) => (
+                          <li key={subcategory.id}>
+                            <SheetClose
+                              className="flex items-center justify-between gap-3 rounded-md px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+                              nativeButton={false}
+                              render={
+                                <Link
+                                  href={`/shop/categories/${subcategory.slug}`}
+                                />
+                              }
+                            >
+                              {subcategory.name}
+                              <span className="text-xs">
+                                {subcategory.publishedProductCount}
+                              </span>
+                            </SheetClose>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </nav>
 

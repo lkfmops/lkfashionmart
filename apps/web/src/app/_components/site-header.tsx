@@ -1,11 +1,4 @@
-import Link from "next/link";
-import {
-  NavigationMenu,
-  NavigationMenuItem,
-  NavigationMenuLink,
-  NavigationMenuList,
-  navigationMenuTriggerStyle,
-} from "@/components/ui/navigation-menu";
+import { HeaderNav } from "./header-nav";
 import { StorefrontHeaderControls } from "./storefront-header-controls";
 import { getPublishedProductFilterOptions } from "@/features/catalog/catalog-queries";
 import { StorefrontBrandLogo } from "@/features/storefront/storefront-brand-logo";
@@ -17,6 +10,7 @@ export async function SiteHeader() {
     getPublishedProductFilterOptions(),
   ]);
   const headerNavigation = settings.headerNavigation;
+  const categories = productFilters?.categories ?? [];
 
   return (
     <>
@@ -26,45 +20,17 @@ export async function SiteHeader() {
       <header className="border-b border-border/60 bg-card sm:px-5">
         <div className="container mx-auto grid grid-cols-3 items-center px-4 sm:px-0 xl:grid-cols-[1fr_auto_1fr] xl:gap-8">
           <StorefrontHeaderControls
-            categories={productFilters?.categories ?? []}
+            categories={categories}
             headerNavigation={headerNavigation}
             siteName={settings.siteName}
             supportPhone={settings.supportPhone}
           />
 
           {headerNavigation.length > 0 && (
-            <nav
-              aria-label="Main navigation"
-              className="row-start-1 hidden min-w-0 xl:col-start-2 xl:flex xl:justify-center"
-            >
-              <NavigationMenu className="max-w-none flex-none">
-                <NavigationMenuList className="flex-none gap-8">
-                  {headerNavigation.map(({ href, label }, index) => (
-                    <NavigationMenuItem
-                      className="flex-none"
-                      key={`link:${index}:${label}:${href}`}
-                    >
-                      <NavigationMenuLink
-                        className={`${navigationMenuTriggerStyle()} h-auto rounded-none bg-transparent px-0 py-1.5 text-sm font-semibold text-foreground uppercase hover:bg-transparent hover:text-primary focus:bg-transparent data-active:bg-transparent`}
-                        render={
-                          href.startsWith("/") ? (
-                            <Link href={href} />
-                          ) : (
-                            <a
-                              href={href}
-                              rel="noopener noreferrer"
-                              target="_blank"
-                            />
-                          )
-                        }
-                      >
-                        {label}
-                      </NavigationMenuLink>
-                    </NavigationMenuItem>
-                  ))}
-                </NavigationMenuList>
-              </NavigationMenu>
-            </nav>
+            <HeaderNav
+              categories={categories}
+              headerNavigation={headerNavigation}
+            />
           )}
 
           {/* Only as wide as the logo: a full-width cell sat on top of the
