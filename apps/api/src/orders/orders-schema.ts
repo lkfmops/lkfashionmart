@@ -162,7 +162,7 @@ export const customerOrder = ordersSchema.table(
     }),
     // The timeout value remains for Orders cancelled before migration 0047.
     cancellationReason: text("cancellation_reason").$type<
-      "staff_cancelled" | "C1" | "C2" | "C3" | "C4" | "C5"
+      "staff_cancelled" | "C1" | "C2" | "C3" | "C4" | "C5" | "C6"
     >(),
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
     merchandiseGrossBdt: bigint("merchandise_gross_bdt", {
@@ -249,7 +249,7 @@ export const customerOrder = ordersSchema.table(
         and (${table.status} <> 'no_answer' or ${table.fulfillmentStatus} = 'not_started')
         and (${table.status} <> 'on_hold' or ${table.fulfillmentStatus} in ('not_started', 'awaiting_dispatch'))
         and (${table.status} <> 'confirmed' or (${table.fulfillmentStatus} in ('awaiting_dispatch', 'dispatched', 'partially_delivered', 'delivered', 'delivery_failed', 'returned') and ${table.cancellationReason} is null and ${table.cancelledAt} is null))
-        and (${table.status} <> 'cancelled' or (${table.fulfillmentStatus} = 'cancelled' and ${table.cancelledAt} is not null and ${table.cancelledAt} >= ${table.createdAt} and ${table.cancellationReason} in ('staff_cancelled', 'C1', 'C2', 'C3', 'C4', 'C5')))
+        and (${table.status} <> 'cancelled' or (${table.fulfillmentStatus} = 'cancelled' and ${table.cancelledAt} is not null and ${table.cancelledAt} >= ${table.createdAt} and ${table.cancellationReason} in ('staff_cancelled', 'C1', 'C2', 'C3', 'C4', 'C5', 'C6')))
         and ((${table.status} = 'cancelled' and ${table.cancellationReason} is not null and ${table.cancelledAt} is not null) or (${table.status} <> 'cancelled' and ${table.cancellationReason} is null and ${table.cancelledAt} is null))
         and ((${table.fulfillmentStatus} in ('dispatched', 'partially_delivered', 'delivered', 'delivery_failed', 'returned') and ${table.dispatchCommandId} is not null and ${table.dispatchRequestFingerprint} is not null and ${table.dispatchRequestFingerprint} ~ '^[0-9a-f]{64}$' and ${table.deliveryOperator} is not null and ${table.deliveryOperator} = btrim(${table.deliveryOperator}) and length(${table.deliveryOperator}) between 2 and 120 and (${table.dispatchedBy} is not null or ${table.deliveryProvider} = 'pathao') and ${table.dispatchedAt} is not null) or (${table.fulfillmentStatus} not in ('dispatched', 'partially_delivered', 'delivered', 'delivery_failed', 'returned') and ${table.dispatchCommandId} is null and ${table.dispatchRequestFingerprint} is null and ${table.deliveryOperator} is null and ${table.handoffReference} is null and ${table.dispatchedBy} is null and ${table.dispatchedAt} is null))
         and ((${table.fulfillmentStatus} in ('partially_delivered', 'delivered', 'delivery_failed', 'returned') and ${table.fulfillmentOutcomeReason} is not null and ${table.fulfillmentOutcomeReason} = btrim(${table.fulfillmentOutcomeReason}) and length(${table.fulfillmentOutcomeReason}) between 3 and 500) or (${table.fulfillmentStatus} not in ('partially_delivered', 'delivered', 'delivery_failed', 'returned') and ${table.fulfillmentOutcomeReason} is null))
@@ -717,6 +717,40 @@ export const orderIdempotency = ordersSchema.table(
     check(
       "order_idempotency_fingerprint_check",
       sql`${table.requestFingerprint} ~ '^[0-9a-f]{64}$'`,
+    ),
+  ],
+);
+
+/**
+ * Admin-configurable COD reservation expiry policy (P0-7). Singleton row;
+ * when absent the API serves COD_RESERVATION_DEFAULTS from contracts.
+ * Thresholds are hours since the order's last update, per unconfirmed
+ * status. Confirmed orders never expire.
+ */
+export const codReservationPolicy = ordersSchema.table(
+  "cod_reservation_policy",
+  {
+    id: text("id").primaryKey(),
+    enabled: integer("enabled").notNull().default(1),
+    pendingHours: integer("pending_hours").notNull().default(72),
+    noAnswerHours: integer("no_answer_hours").notNull().default(120),
+    onHoldHours: integer("on_hold_hours").notNull().default(168),
+    version: integer("version").notNull().default(1),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedBy: text("updated_by").references(() => user.id, {
+      onDelete: "restrict",
+    }),
+  },
+  (table) => [
+    check(
+      "cod_reservation_policy_singleton_check",
+      sql`${table.id} = 'default'`,
+    ),
+    check(
+      "cod_reservation_policy_values_check",
+      sql`${table.enabled} in (0, 1) and ${table.pendingHours} between 1 and 1440 and ${table.noAnswerHours} between 1 and 1440 and ${table.onHoldHours} between 1 and 1440 and ${table.version} >= 1`,
     ),
   ],
 );

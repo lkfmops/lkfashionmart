@@ -785,6 +785,13 @@
       "when": 1798704419930,
       "tag": "0111_brand_theme_purple",
       "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "7",
+      "when": 1798870238776,
+      "tag": "0112_cod_reservation_expiry",
+      "breakpoints": true
     }
   ]
 }

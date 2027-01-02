@@ -4387,7 +4387,10 @@ export class OrdersService implements OrdersPathaoPort {
     orderId: string,
     staffId: string,
     reason: string | undefined,
-    reasonCode: "C1" | "C2" | "C3" | "C4" | "C5" = "C2",
+    reasonCode: "C1" | "C2" | "C3" | "C4" | "C5" | "C6" = "C2",
+    // The reservation-expiry worker cancels as the service, not as a
+    // staff member; the audit trail must say so.
+    actorType: "user" | "service" = "user",
   ): Promise<Order> {
     await this.database.db.transaction(async (transaction) => {
       const [row] = await transaction
@@ -4454,9 +4457,12 @@ export class OrdersService implements OrdersPathaoPort {
       }
 
       await this.audit.append(transaction, {
-        actorType: "user",
-        actorId: staffId,
-        eventType: "commerce.cod_order_cancelled_before_dispatch",
+        actorType,
+        ...(actorType === "user" ? { actorId: staffId } : {}),
+        eventType:
+          reasonCode === "C6"
+            ? "commerce.cod_reservation_expired"
+            : "commerce.cod_order_cancelled_before_dispatch",
         subjectType: "order",
         subjectId: row.id,
         occurredAt: cancelled.cancelledAt,
