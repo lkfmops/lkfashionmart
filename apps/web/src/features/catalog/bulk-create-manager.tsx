@@ -155,9 +155,7 @@ export function BulkCreateManager({
   );
   const matchedFile = (designCode: string, colourCode: string) => {
     const filename = imageMatch.matched.get(`${designCode}/${colourCode}`);
-    return filename
-      ? files.find((file) => file.name === filename)
-      : undefined;
+    return filename ? files.find((file) => file.name === filename) : undefined;
   };
 
   const selectedCells = designs.flatMap((design) =>
@@ -168,8 +166,7 @@ export function BulkCreateManager({
       .map((colourCode) => ({ design, colourCode })),
   );
   const missingImages = selectedCells.filter(
-    ({ design, colourCode }) =>
-      !matchedFile(design.code, colourCode),
+    ({ design, colourCode }) => !matchedFile(design.code, colourCode),
   );
   const totalUnits =
     selectedCells.length * sizes.length * defaults.stockPerVariant;
@@ -271,8 +268,7 @@ export function BulkCreateManager({
       ),
     }));
     setUploaded(
-      (current) =>
-        current + results.filter((result) => result.ok).length,
+      (current) => current + results.filter((result) => result.ok).length,
     );
     return results
       .filter((result) => !result.ok)
@@ -579,8 +575,8 @@ export function BulkCreateManager({
       <section className="mt-6 rounded-2xl border border-border bg-card/70 p-5">
         <h2 className="text-lg font-semibold">Images</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Drop all product images at once. The garment colour is read from
-          the colour segment of the filename, e.g.
+          Drop all product images at once. The garment colour is read from the
+          colour segment of the filename, e.g.
           lkfm-kids-white-…-black-cat-stretching-….png — a colour word inside
           the design name never steals another cell. Ambiguous files stay
           unmatched below instead of being guessed.

@@ -325,8 +325,7 @@ export function matchBulkCreateImageFiles(
         tied = true;
       }
     }
-    const colour =
-      best && !tied ? garmentColour(tokens, best.spans) : null;
+    const colour = best && !tied ? garmentColour(tokens, best.spans) : null;
     if (!best || tied || !colour) {
       unmatched.push(filename);
       continue;
@@ -450,9 +449,7 @@ export async function runBulkImageUploads<T>(
   }
 
   await Promise.all(
-    Array.from({ length: Math.min(concurrency, items.length) }, () =>
-      worker(),
-    ),
+    Array.from({ length: Math.min(concurrency, items.length) }, () => worker()),
   );
   return results;
 }
