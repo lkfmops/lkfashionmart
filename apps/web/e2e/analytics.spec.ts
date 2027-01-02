@@ -407,6 +407,7 @@ test("recovering the same completed checkout reports Purchase once", async ({
     value: 1500,
     currency: "BDT",
     transaction_id: "ORD-026-00777",
+    order_id: "ORD-026-00777",
     shipping: 80,
     tax: 0,
     ecommerce: {
@@ -579,4 +580,34 @@ test("consent defaults denied and rejection is stored", async ({ page }) => {
     analytics: false,
     ads: false,
   });
+});
+
+test("ads consent carries fbc from fbclid and no identity fields", async ({
+  page,
+}) => {
+  const eventsNamed = await recordDataLayer(page);
+  await page.addInitScript(() => {
+    window.localStorage.setItem(
+      "lkfashionmart.consent.v1",
+      JSON.stringify({ analytics: true, ads: true }),
+    );
+  });
+  await page.goto("/shop/products/e2e-single-tee?fbclid=E2ECLICK123");
+  await expect(
+    page.getByRole("heading", { name: "E2E Single Tee", level: 1 }),
+  ).toBeVisible();
+  await expect.poll(() => eventsNamed("view_item").length).toBe(1);
+  const viewItem = eventsNamed("view_item")[0]!;
+  expect(String(viewItem.fbc)).toMatch(/^fb\.1\.\d+\.E2ECLICK123$/);
+  for (const field of [
+    "user_data",
+    "email",
+    "phone",
+    "first_name",
+    "last_name",
+    "external_id",
+    "address",
+  ]) {
+    expect(viewItem).not.toHaveProperty(field);
+  }
 });

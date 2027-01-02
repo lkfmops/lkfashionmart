@@ -20,7 +20,7 @@ This checklist describes the storefront events emitted by the app and the minima
 - `add_shipping_info` and `add_payment_info` fire once per checkout quote: a quote means a delivery location was chosen (`shipping_tier` is the admin tariff zone) and the cash-on-delivery step is shown (`payment_type` = `cash_on_delivery`). Changing district creates a new quote and reports the update. Items and value come from the authoritative quote, the same snapshot `purchase` uses.
 - `search` fires on search-bar submit with the trimmed `search_term`. GA4 enhanced measurement site search will not see it, because the parameter is `search`, not `q`; use a GA4 Event tag on the `search` Custom Event with `search_term` from a Data Layer variable.
 - No `view_promotion`/`select_promotion` event is emitted. A `refund` signal exists server-side only (see below). Promotions have no structured admin entity yet (announcement bar and hero banners carry free text only), so inventing promotion IDs in code would be hardcoded data; add these when a promotion entity exists. Refunds happen in admin after delivery, not in the customer's browser, so a GA4 `refund` must come from the server (Measurement Protocol or data import) keyed by `transaction_id`, never from the storefront. The API serves that signal at `GET /orders/manage/:orderId/refund-signal` (staff only, reference/value/SKUs only, no PII) but only when `ANALYTICS_REFUND_SIGNAL_ENABLED=true`; test orders (`isTest`, set at manual creation or via `PATCH /orders/manage/:orderId/test-flag`) never report `purchase` and never produce a refund signal.
-- Tracking carries no customer contact/form fields and creates no synthetic year-long `external_id` cookie. Keep the server GA4 forwarding exclusions for `user_data.*` as a guard. If customer matching data is deliberately added later, send it only through the Meta CAPI path and hash it server-side.
+- Tracking carries no customer contact/form fields and creates no synthetic year-long `external_id` cookie. Keep the server GA4 forwarding exclusions for `user_data.*` as a guard. Owner policy (reaffirmed 2027-01-02): never add customer matching data; hashed name/phone/email/address/external_id to Meta is barred without owner/legal approval and a privacy-policy change. The app nulls every identity dataLayer field before each event as a guard.
 
 ## Before importing or publishing
 
@@ -86,3 +86,75 @@ Numeric GA4 campaign values mean Meta auto-tagging without UTMs. For new or dupl
 `utm_source={{site_source_name}}&utm_medium=paid_social&utm_campaign={{campaign.name}}&utm_id={{campaign.id}}&utm_term={{adset.name}}&utm_content={{ad.name}}&placement={{placement}}`
 
 Name campaigns, ad sets and ads lowercase-hyphenated before first publish because name macros freeze then; IDs survive renames. Do not change spend, audiences or creative for measurement naming.
+
+
+## Manual PII / Purchase / InitiateCheckout / fbc fix (2027-01-02)
+
+Events Manager evidence: automatic advanced matching OFF, yet manual
+activity Purchase 51% first name/phone/surname, InitiateCheckout 33%,
+AddToCart 18%, PageView 5% email; Purchase Pixel carried only
+order_id/currency/content_type; AddToCart/Purchase browser dedup not
+set up; InitiateCheckout coverage 48%, value 76%; fbc not shared on
+AddToCart/InitiateCheckout/Purchase. The app dataLayer never carried
+identity fields and always carried value/content_ids, so the leak and
+the missing fields are GTM tag/variable mapping. Fix in GTM, Preview
+first, publish only proven:
+
+1. Root cause inventory (public compiled web GTM v13, 2027-01-02): no
+   PII variables and Pixel advancedMatching=false, but
+   disableAutoConfig=false on all five Pixel tags — Meta automatic
+   form-field scraping can read the filled checkout name/phone at
+   Purchase. GA4 tags have enableEuid/user-properties on; Google
+   automatic user-provided-data collection can populate user_data
+   forwarded via sGTM CAPI; Stape Event Enhancement (gtmeec) can
+   persist it to later AddToCart/PageView. Fixes: Disable autoConfig
+   = true on all five Pixel tags; GA4 Admin user-provided data
+   collection OFF incl. automatically detected; server Meta tag
+   Event Enhancement OFF and delete user_data/x-fb-ud-* overrides
+   (keep fbp/fbc/IP/UA/event_id only); transformation excluding
+   user_data.* and x-fb-ud-* from GA4 and Meta tags; delete unused
+   x-fb-ud-fbp/fbc variable; GA4 Events tag page_location/title/
+   referrer from sanitized dataLayer variables, not built-in URL
+   macros. Automatic advanced matching in Events Manager is already
+   OFF — do not turn it back on.
+2. Web container: on every Meta Pixel tag (PageView, ViewContent,
+   AddToCart, InitiateCheckout, Purchase) delete any manual advanced
+   matching / user_data parameters (em, ph, fn, ln, ct, st, zp,
+   country, db, ge, external_id) and any variable reading checkout
+   form fields, cookies other than _fbp/_fbc, or dataLayer identity
+   keys. The app nulls those keys before each event; a tag still
+   mapping them must be unmapped, not left to resolve null.
+3. Purchase Pixel tag: map value, currency, content_ids, contents,
+   num_items, content_type, order_id (top-level dataLayer fields of
+   the same names) and event_id = {{DLV - event_id}}, identical to
+   the server Purchase. AddToCart/InitiateCheckout/ViewContent Pixel
+   tags map the same catalog fields; InitiateCheckout value must
+   resolve on every begin_checkout (app sends merchandise value).
+4. Every Meta Pixel and server CAPI event carries fbp/fbc: app pushes
+   top-level fbp/fbc (cookies, or fbc derived from fbclid after ads
+   consent) on every event. Web GA4 transport tags map
+   x-fb-ck-fbp/x-fb-ck-fbc from those dataLayer fields (fall back to
+   first-party cookie variables); server Meta tag maps fbp/fbc into
+   user_data.fbp/fbc only — no other user_data keys. Server GA4 tag
+   excludes fbp/fbc/event_id.
+5. Consent: Meta Pixel + server CAPI require consent_ads = true;
+   browser AddToCart/Purchase firing zero on a day is expected for
+   non-consenting visitors, not a reason to bypass consent.
+6. Preview proof (no test order): GTM Preview + Meta Test Events with
+   a test_event_code session — PageView/ViewContent/AddToCart/
+   InitiateCheckout browser+server pairs, same event_id, value/
+   currency/content_ids present, fbp/fbc present after an fbclid
+   landing, and zero em/ph/fn/ln/external_id in either payload.
+   Purchase pair proof waits for the next genuine order; do not place
+   a test order. Publish web, then server, only after Preview passes;
+   record versions here.
+7. Catalogue match (42.4%, purchases 8.1% on 2027-01-02) is a rolling
+   historical window including pre-fix events; judge only a fresh
+   post-publish window. Feed source of truth is
+   /api/v1/storefront/feeds/meta-catalog.csv (SKU/combo ids). Verified
+   2027-01-02: live feed 200, 436 items, 14 out of stock, all
+   lkfashionmart.com; the wp-content/woo-feed URL in Commerce Manager
+   is dead (404, no redirect), so the catalogue's 191 items / 42 out
+   of stock is a stale WooCommerce snapshot. Replace the data source
+   URL in Commerce Manager, re-ingest (expect 436 / 14), and only then
+   judge match rate on a fresh window.
