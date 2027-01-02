@@ -6,8 +6,12 @@ import {
   BULK_CREATE_DEFAULT_SIZES,
   CatalogBulkCreateCommitResultSchema,
   CatalogBulkCreatePreviewSchema,
+  BULK_CREATE_MAX_IMAGE_BYTES,
   CatalogBulkPublishResultSchema,
+  bulkImageFileKey,
   matchBulkCreateImageFiles,
+  mergeBulkCreateImageSelection,
+  removeBulkCreateImageSelection,
   runBulkImageUploads,
   type CatalogBulkCreateCommitResult,
   type CatalogBulkCreateInput,
@@ -72,6 +76,12 @@ function parseDesigns(text: string) {
     .filter((design) => design.code && design.name);
 }
 
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 async function errorMessage(response: Response): Promise<string> {
   try {
     const body = (await response.json()) as { message?: string | string[] };
@@ -109,6 +119,8 @@ export function BulkCreateManager({
   });
   const [disabledCells, setDisabledCells] = useState<Set<string>>(new Set());
   const [files, setFiles] = useState<File[]>([]);
+  const [selectionNote, setSelectionNote] = useState<string>("");
+  const [dragging, setDragging] = useState(false);
   const [preview, setPreview] = useState<CatalogBulkCreatePreview | null>(null);
   const [commit, setCommit] = useState<CatalogBulkCreateCommitResult | null>(
     null,
@@ -170,6 +182,39 @@ export function BulkCreateManager({
   );
   const totalUnits =
     selectedCells.length * sizes.length * defaults.stockPerVariant;
+  const totalFileBytes = files.reduce((sum, file) => sum + file.size, 0);
+  const oversizedFiles = files.filter(
+    (file) => file.size > BULK_CREATE_MAX_IMAGE_BYTES,
+  );
+
+  // Selections accumulate: picking 8 + 8 + 8 (or one large round) adds to
+  // the list instead of replacing it. Duplicate picks are ignored and
+  // counted; the selection survives preview errors.
+  function addFiles(incoming: File[]) {
+    if (incoming.length === 0) return;
+    setFiles((current) => {
+      const merged = mergeBulkCreateImageSelection(current, incoming);
+      setSelectionNote(
+        merged.duplicates.length > 0
+          ? `Added ${merged.added.length} file(s); ${merged.duplicates.length} duplicate(s) ignored. ${merged.files.length} selected in total.`
+          : `Added ${merged.added.length} file(s). ${merged.files.length} selected in total.`,
+      );
+      return merged.files;
+    });
+    // A changed selection invalidates any earlier preview.
+    setPreview(null);
+  }
+
+  function removeFile(file: File) {
+    setFiles((current) => removeBulkCreateImageSelection(current, file));
+    setPreview(null);
+  }
+
+  function clearFiles() {
+    setFiles([]);
+    setSelectionNote("");
+    setPreview(null);
+  }
 
   function buildInput(): CatalogBulkCreateInput | null {
     if (!defaults.categoryId) {
@@ -575,25 +620,109 @@ export function BulkCreateManager({
       <section className="mt-6 rounded-2xl border border-border bg-card/70 p-5">
         <h2 className="text-lg font-semibold">Images</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Drop all product images at once. The garment colour is read from the
+          Select or drop product images in one large round or several smaller
+          rounds — selections accumulate, they never replace earlier picks, and
+          duplicate picks are ignored. The garment colour is read from the
           colour segment of the filename, e.g.
           lkfm-kids-white-…-black-cat-stretching-….png — a colour word inside
           the design name never steals another cell. Ambiguous files stay
           unmatched below instead of being guessed.
         </p>
-        <Input
-          className="mt-3"
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          multiple
-          onChange={(event) => setFiles(Array.from(event.target.files ?? []))}
-        />
-        <p className="mt-2 text-sm text-muted-foreground">
-          {files.length} file(s) selected · {imageMatch.matched.size} matched
+        <div
+          className={
+            dragging
+              ? "mt-3 rounded-xl border-2 border-dashed border-primary bg-primary/5 p-4"
+              : "mt-3 rounded-xl border-2 border-dashed border-border p-4"
+          }
+          onDragOver={(event) => {
+            event.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(event) => {
+            event.preventDefault();
+            setDragging(false);
+            addFiles(Array.from(event.dataTransfer.files));
+          }}
+        >
+          <p className="text-sm text-muted-foreground">
+            Drag &amp; drop images here, or pick files:
+          </p>
+          <Input
+            className="mt-2 cursor-pointer"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            onChange={(event) => {
+              addFiles(Array.from(event.target.files ?? []));
+              // Reset so picking the same files again still fires onChange
+              // (duplicates are then counted, not silently swallowed).
+              event.target.value = "";
+            }}
+          />
+        </div>
+        <p className="mt-2 text-sm text-muted-foreground" role="status">
+          {files.length} file(s) selected · {formatBytes(totalFileBytes)} total
+          · {imageMatch.matched.size} matched
           {imageMatch.unmatched.length > 0
             ? ` · ${imageMatch.unmatched.length} unmatched`
             : ""}
+          {missingImages.length > 0
+            ? ` · ${missingImages.length} cell(s) missing an image`
+            : ""}
         </p>
+        {selectionNote ? (
+          <p className="mt-1 text-sm text-muted-foreground">{selectionNote}</p>
+        ) : null}
+        {oversizedFiles.length > 0 ? (
+          <p className="mt-2 text-sm text-destructive">
+            {oversizedFiles.length} file(s) exceed the{" "}
+            {formatBytes(BULK_CREATE_MAX_IMAGE_BYTES)} per-image upload limit
+            and will fail on upload:{" "}
+            {oversizedFiles.map((file) => file.name).join(", ")}
+          </p>
+        ) : null}
+        {files.length > 0 ? (
+          <>
+            <ul className="mt-3 grid max-h-64 gap-1 overflow-y-auto text-sm">
+              {files.map((file) => (
+                <li
+                  key={bulkImageFileKey(file)}
+                  className="flex items-center justify-between gap-3"
+                >
+                  <span className="min-w-0 truncate">
+                    {file.name}{" "}
+                    <span className="text-muted-foreground">
+                      ({formatBytes(file.size)})
+                    </span>
+                    {file.size > BULK_CREATE_MAX_IMAGE_BYTES ? (
+                      <span className="text-destructive"> too large</span>
+                    ) : null}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="cursor-pointer"
+                    aria-label={`Remove ${file.name}`}
+                    onClick={() => removeFile(file)}
+                  >
+                    Remove
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="mt-3 cursor-pointer"
+              onClick={clearFiles}
+            >
+              Clear all {files.length} file(s)
+            </Button>
+          </>
+        ) : null}
         {imageMatch.unmatched.length > 0 ? (
           <ul className="mt-2 list-disc pl-5 text-sm text-destructive">
             {imageMatch.unmatched.map((filename) => (
