@@ -61,6 +61,11 @@ type DataTableProps<TData extends RowData & { id: string }> = {
     getLabel: (item: TData, index: number) => string;
     onMove: (fromIndex: number, toIndex: number) => void;
   };
+  /** Controlled selection (bulk actions); internal state when omitted. */
+  selection?: {
+    selectedIds: ReadonlySet<string>;
+    onSelectionChange: (selectedIds: Set<string>) => void;
+  };
 };
 
 function SortableDataTableRow({
@@ -150,8 +155,15 @@ export function DataTable<TData extends RowData & { id: string }>({
   className,
   tableClassName,
   sortableRows,
+  selection,
 }: DataTableProps<TData>) {
-  const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+  const [internalRowSelection, setInternalRowSelection] =
+    useState<RowSelectionState>({});
+  const rowSelection: RowSelectionState = selection
+    ? Object.fromEntries(
+        [...selection.selectedIds].map((id) => [id, true] as const),
+      )
+    : internalRowSelection;
   const hasSortableRows = sortableRows !== undefined;
   const selectionColumn = useMemo(
     () => createSelectionColumn<TData>(ariaLabel, hasSortableRows),
@@ -166,7 +178,21 @@ export function DataTable<TData extends RowData & { id: string }>({
     data,
     columns: tableColumns,
     getRowId: (row) => row.id,
-    onRowSelectionChange: setRowSelection,
+    onRowSelectionChange: (updater) => {
+      const next =
+        typeof updater === "function" ? updater(rowSelection) : updater;
+      if (selection) {
+        selection.onSelectionChange(
+          new Set(
+            Object.entries(next)
+              .filter(([, selected]) => selected)
+              .map(([id]) => id),
+          ),
+        );
+      } else {
+        setInternalRowSelection(next);
+      }
+    },
     state: { rowSelection },
   });
   const rows = instance.getRowModel().rows;
@@ -266,7 +292,7 @@ export function DataTable<TData extends RowData & { id: string }>({
       ) : (
         table
       )}
-      {selectedCount > 0 && (
+      {!selection && selectedCount > 0 && (
         <p
           aria-live="polite"
           className="px-4 pb-3 text-sm text-muted-foreground"

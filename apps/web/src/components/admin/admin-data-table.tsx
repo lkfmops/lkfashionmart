@@ -82,6 +82,10 @@ type AdminDataTableProps<TData extends RowData & { id: string }> = {
   className?: string;
   tableClassName?: string;
   sortableRows?: AdminDataTableRowOrder<TData>;
+  selection?: {
+    selectedIds: ReadonlySet<string>;
+    onSelectionChange: (selectedIds: Set<string>) => void;
+  };
 };
 
 export function AdminDataTable<TData extends RowData & { id: string }>({
@@ -102,6 +106,7 @@ export function AdminDataTable<TData extends RowData & { id: string }>({
   className,
   tableClassName,
   sortableRows,
+  selection,
 }: AdminDataTableProps<TData>) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -310,6 +315,7 @@ export function AdminDataTable<TData extends RowData & { id: string }>({
         data={data}
         tableClassName={tableClassName}
         sortableRows={sortableRows}
+        selection={selection}
         emptyMessage={
           emptyMessage ??
           (hasActiveFilters

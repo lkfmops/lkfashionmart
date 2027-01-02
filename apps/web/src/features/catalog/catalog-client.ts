@@ -6,6 +6,9 @@ import type {
   CatalogProductUpdateInput,
 } from "@lkfashionmart/contracts/product-details";
 import type {
+  CatalogBulkActionCommitInput,
+  CatalogBulkActionInput,
+  CatalogBulkSelectionInput,
   CatalogMediaAltTextUpdateInput,
   CatalogMediaDeleteInput,
   CatalogProductMediaOrderInput,
@@ -366,6 +369,48 @@ export function publishBulkBatch(batchId: string): Promise<Response> {
 
 export function undoBulkBatch(batchId: string): Promise<Response> {
   return fetch(`${API_V1_BASE_PATH}/catalog/bulk-create/undo`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ batchId }),
+  });
+}
+
+export function resolveBulkSelection(
+  input: CatalogBulkSelectionInput,
+): Promise<Response> {
+  return fetch(`${API_V1_BASE_PATH}/catalog/bulk-actions/selection`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+}
+
+export function previewBulkAction(
+  input: CatalogBulkActionInput,
+): Promise<Response> {
+  return fetch(`${API_V1_BASE_PATH}/catalog/bulk-actions/preview`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+}
+
+export function commitBulkAction(
+  input: CatalogBulkActionCommitInput,
+): Promise<Response> {
+  return fetch(`${API_V1_BASE_PATH}/catalog/bulk-actions/commit`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+}
+
+export function undoBulkAction(batchId: string): Promise<Response> {
+  return fetch(`${API_V1_BASE_PATH}/catalog/bulk-actions/undo`, {
     method: "POST",
     credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
