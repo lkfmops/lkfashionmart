@@ -53,7 +53,7 @@ export function inStockFirst(
 export function NewArrivalsSkeleton({ count }: { count: number }) {
   return (
     <div aria-hidden="true">
-      <Skeleton className="mb-5 h-9 w-48 sm:mx-auto sm:mb-6" />
+      <Skeleton className="mb-5 h-9 w-48 sm:mb-6" />
       <ul className={gridClassName}>
         {Array.from({ length: count }, (_, index) => (
           <li className="min-w-0" key={index}>
@@ -130,7 +130,8 @@ export function ProductShelf({
 }) {
   return (
     <section aria-labelledby={id}>
-      <div className="relative mb-5 flex min-h-9 items-center justify-start sm:mb-6 sm:justify-center">
+      {/* Title and "See all" sit on the grid's own edges. */}
+      <div className="relative mb-5 flex min-h-9 items-center justify-start sm:mb-6">
         <Heading as="h2" id={id} variant="section">
           {title}
         </Heading>

@@ -85,15 +85,17 @@ export default async function Home({
             the page down, and its image is the LCP element. */}
         <StorefrontHero />
       </div>
-      <main className="bg-background px-5 py-8 text-foreground sm:py-12">
-        <div className="container mx-auto">
-          {/* Streams after the hero instead of holding the whole page. */}
-          <Suspense
-            fallback={<NewArrivalsSkeleton count={HOMEPAGE_SHELF_SIZE} />}
-          >
-            <HomepageCatalog />
-          </Suspense>
-        </div>
+      <main className="bg-background py-8 text-foreground sm:py-12">
+        {/* Streams after the hero instead of holding the whole page. */}
+        <Suspense
+          fallback={
+            <div className="px-3 sm:px-4">
+              <NewArrivalsSkeleton count={HOMEPAGE_SHELF_SIZE} />
+            </div>
+          }
+        >
+          <HomepageCatalog />
+        </Suspense>
       </main>
     </>
   );
@@ -181,8 +183,14 @@ async function HomepageCatalog() {
 
   return (
     <>
-      <HomepageCategorySection categories={homepageCategories} />
-      <div className="space-y-10 sm:space-y-12">
+      {/* Only the product shelves break out of the container (owner
+          2027-01-02); category and every other section keep it. */}
+      <div className="px-5">
+        <div className="container mx-auto">
+          <HomepageCategorySection categories={homepageCategories} />
+        </div>
+      </div>
+      <div className="space-y-10 px-3 sm:space-y-12 sm:px-4">
         <ProductShelf
           emptyMessage={
             newest

@@ -113,13 +113,44 @@ test.describe("homepage and shop audiences", () => {
       `${mockApiUrl(baseURL, "/__e2e/product-grid")}?kids=1`,
     );
     expect(fixture.ok()).toBe(true);
+    // Wider than the container's max width, so a shelf still inside it
+    // would be visibly narrower than the viewport.
+    await page.setViewportSize({ width: 1600, height: 1000 });
     await page.goto("/");
     const shelves = ["New Arrivals", "Kids", "Unisex"];
     for (const name of shelves) {
       const shelf = page.getByRole("region", { name, exact: true });
       await expect(shelf.getByRole("article").first()).toBeVisible();
       expect(await shelf.getByRole("article").count()).toBeLessThanOrEqual(8);
+      // Product shelves are full width with only small page padding;
+      // title and "See all" align to the grid edges.
+      const shelfBox = await shelf.boundingBox();
+      const titleBox = await shelf
+        .getByRole("heading", { level: 2 })
+        .boundingBox();
+      const seeAllBox = await shelf
+        .getByRole("link", { name: `See all ${name}` })
+        .boundingBox();
+      expect(shelfBox).not.toBeNull();
+      expect(titleBox).not.toBeNull();
+      expect(seeAllBox).not.toBeNull();
+      expect(shelfBox!.x).toBeLessThanOrEqual(16);
+      expect(shelfBox!.width).toBeGreaterThanOrEqual(1600 - 32);
+      expect(Math.abs(titleBox!.x - shelfBox!.x)).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(
+          seeAllBox!.x + seeAllBox!.width - (shelfBox!.x + shelfBox!.width),
+        ),
+      ).toBeLessThanOrEqual(1);
     }
+    // Mobile keeps the same small padding, no clipped overflow.
+    await page.setViewportSize({ width: 390, height: 844 });
+    const mobileBox = await page
+      .getByRole("region", { name: "New Arrivals", exact: true })
+      .boundingBox();
+    expect(mobileBox).not.toBeNull();
+    expect(mobileBox!.x).toBeLessThanOrEqual(12);
+    expect(mobileBox!.x + mobileBox!.width).toBeLessThanOrEqual(390);
     // No row for an audience without products.
     for (const name of ["Men", "Women"]) {
       await expect(page.getByRole("region", { name, exact: true })).toHaveCount(
