@@ -126,6 +126,33 @@ function clearStaleEventFields() {
     test_event_code: null,
     consent_analytics: null,
     consent_ads: null,
+    order_id: null,
+    fbp: null,
+    fbc: null,
+    // PII guard (2027-01-02): manual advanced-matching activity in Meta
+    // (Purchase 51% name/phone) came from GTM-side mapping, not this
+    // dataLayer. Null every identity field a GTM variable could read so
+    // a stale/form-derived value can never reach Pixel or CAPI. Policy:
+    // no name/phone/email/address/external_id to Meta, hashed or not.
+    user_data: null,
+    userData: null,
+    email: null,
+    phone: null,
+    first_name: null,
+    last_name: null,
+    fn: null,
+    ln: null,
+    em: null,
+    ph: null,
+    external_id: null,
+    address: null,
+    city: null,
+    state: null,
+    postcode: null,
+    zip: null,
+    country: null,
+    date_of_birth: null,
+    gender: null,
   });
 }
 
@@ -144,6 +171,57 @@ function consentFields() {
   return {
     consent_analytics: consent.analytics,
     consent_ads: consent.ads,
+  };
+}
+
+const FBC_STORAGE_KEY = "lkfashionmart.meta.fbc";
+const META_COOKIE_PATTERN = /^fb\.1\.\d+\..+/;
+
+function readCookie(name: string): string | undefined {
+  for (const part of document.cookie.split(";")) {
+    const [key, ...rest] = part.trim().split("=");
+    if (key === name) {
+      const value = decodeURIComponent(rest.join("="));
+      return META_COOKIE_PATTERN.test(value) ? value : undefined;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * fbp/fbc for Meta browser+server matching, without any customer PII.
+ * Pixel normally sets _fbp/_fbc, but GTM loads only after ads consent,
+ * so an fbclid landing can lose its click id on SPA navigation before
+ * Pixel runs. When ads consent is granted, derive fbc from fbclid
+ * (Meta format fb.1.<ms>.<fbclid>) and keep it for the tab session;
+ * cookies win when present. No consent = no fbp/fbc fields at all.
+ */
+function metaClickFields(): { fbp?: string; fbc?: string } {
+  if (!effectiveConsent().ads) return {};
+  const fbp = readCookie("_fbp");
+  let fbc = readCookie("_fbc");
+  if (!fbc) {
+    try {
+      const stored = window.sessionStorage.getItem(FBC_STORAGE_KEY);
+      if (stored && META_COOKIE_PATTERN.test(stored)) fbc = stored;
+    } catch {
+      // Storage blocked: fall through to the URL click id.
+    }
+  }
+  if (!fbc) {
+    const fbclid = new URL(window.location.href).searchParams.get("fbclid");
+    if (fbclid) {
+      fbc = `fb.1.${Date.now()}.${fbclid}`;
+      try {
+        window.sessionStorage.setItem(FBC_STORAGE_KEY, fbc);
+      } catch {
+        // Session storage is best effort; this event still carries fbc.
+      }
+    }
+  }
+  return {
+    ...(fbp ? { fbp } : {}),
+    ...(fbc ? { fbc } : {}),
   };
 }
 
@@ -206,6 +284,7 @@ export function sendEcommerceEvent(
     event_id: stableEventId,
     ...testEventCodeField(),
     ...consentFields(),
+    ...metaClickFields(),
     content_ids: contents.map((content) => content.id),
     contents,
     content_type: "product",
@@ -217,7 +296,11 @@ export function sendEcommerceEvent(
     currency: ecommerce.currency,
     ...(ecommerce.transaction_id === undefined
       ? {}
-      : { transaction_id: ecommerce.transaction_id }),
+      : {
+          transaction_id: ecommerce.transaction_id,
+          // Meta's Purchase parameter name; same order reference.
+          order_id: ecommerce.transaction_id,
+        }),
     ...(ecommerce.shipping === undefined
       ? {}
       : { shipping: ecommerce.shipping }),
@@ -253,6 +336,7 @@ export function sendSearchEvent(searchTerm: string) {
     event_id: window.crypto.randomUUID(),
     ...testEventCodeField(),
     ...consentFields(),
+    ...metaClickFields(),
     search_term: term,
   });
   return true;
@@ -276,6 +360,7 @@ export function sendContactClickEvent(contact: {
     event_id: window.crypto.randomUUID(),
     ...testEventCodeField(),
     ...consentFields(),
+    ...metaClickFields(),
     contact_channel: contact.channel,
     contact_location: contact.location,
     method: contact.channel,
@@ -321,6 +406,7 @@ export function sendPageView(pathname: string, pageReferrer?: string) {
     event_id: window.crypto.randomUUID(),
     ...testEventCodeField(),
     ...consentFields(),
+    ...metaClickFields(),
     page_location: redactSensitivePath(
       `${pageUrl.origin}${pathname}${pageUrl.search}`,
     ),
@@ -338,6 +424,7 @@ export function sendReviewEvent(event: "review_view" | "review_submit") {
     event_id: window.crypto.randomUUID(),
     ...testEventCodeField(),
     ...consentFields(),
+    ...metaClickFields(),
     page_location: redactSensitivePath(window.location.href),
   });
   return true;
