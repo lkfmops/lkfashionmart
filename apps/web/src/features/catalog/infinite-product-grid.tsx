@@ -64,6 +64,9 @@ export function InfiniteProductGrid({
   pathname,
   className,
   groupCombos = false,
+  manualLoadOnly = false,
+  eagerCount = ROW_CARDS,
+  cardHeadingLevel,
 }: {
   page: CatalogPublishedProductPage;
   query: CatalogPublishedProductListQuery;
@@ -71,6 +74,16 @@ export function InfiniteProductGrid({
   className: string;
   /** Virtual combo collection: group combos into subcategory sections. */
   groupCombos?: boolean;
+  /**
+   * Subcategory section on a parent category page: never auto-load on
+   * scroll (the section would grow over the sections below it); the
+   * Load more button still appends within the section.
+   */
+  manualLoadOnly?: boolean;
+  /** Cards whose images load eagerly; later sections pass 0. */
+  eagerCount?: number;
+  /** Heading level for card titles; h3 under a section h2. */
+  cardHeadingLevel?: "h2" | "h3";
 }) {
   const [results, setResults] = useState(() => restoredPages.get(page) ?? page);
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
@@ -82,6 +95,7 @@ export function InfiniteProductGrid({
   const reportedListIds = useRef(new Set<string>());
   const { products, nextOffset, nextCursor, hasMore } = results;
   const autoLoad =
+    !manualLoadOnly &&
     products.length < page.products.length + AUTO_LOAD_BATCHES * query.limit;
 
   async function loadMore(manual: boolean) {
@@ -279,7 +293,11 @@ export function InfiniteProductGrid({
           });
         }}
       >
-        <GridCard product={product} eager={index < ROW_CARDS} />
+        <GridCard
+          product={product}
+          eager={index < eagerCount}
+          headingLevel={cardHeadingLevel ?? (sections ? "h3" : "h2")}
+        />
       </li>
     ));
   return (

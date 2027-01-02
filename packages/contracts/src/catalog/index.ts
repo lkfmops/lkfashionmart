@@ -10,3 +10,4 @@ export * from "./combos.js";
 export * from "./media.js";
 export * from "./products.js";
 export * from "./size-guides.js";
+export * from "./subcategory-sections.js";

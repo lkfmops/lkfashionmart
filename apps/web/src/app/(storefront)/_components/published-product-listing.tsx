@@ -1,8 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
+  DEFAULT_PUBLIC_CATALOG_PAGE_SIZE,
+  directSectionProductCount,
+  subcategoryOptions,
+  SUBCATEGORY_SECTION_PREVIEW_LIMIT,
   type CatalogPublishedCategoryOption,
   type CatalogPublishedProductListQuery,
+  type CatalogPublishedProductPage,
 } from "@lkfashionmart/contracts";
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -12,7 +17,10 @@ import {
   ProductTypeFilterChips,
 } from "@/features/catalog/catalog-filters";
 import { productPageHref } from "@/features/catalog/published-products";
-import { CatalogProductGrid } from "./catalog-product-grid";
+import {
+  CatalogProductGrid,
+  type CatalogGridSection,
+} from "./catalog-product-grid";
 import {
   getPublishedProducts,
   getStorefrontCategoryBySlug,
@@ -95,6 +103,30 @@ export async function PublishedProductListing({
       resultCount={page?.totalCount}
     />
   );
+  // A category with stocked subcategories shows one labelled section per
+  // subcategory instead of a mixed grid. Offset pages keep the existing
+  // paginated grid (they are the canonical series' later pages, reached
+  // by URL); the grouped landing page links into each subcategory.
+  const subcategories =
+    categorySlug &&
+    category?.kind === "found" &&
+    page !== null &&
+    page.totalCount > 0 &&
+    query.offset === 0
+      ? subcategoryOptions(page.filters?.categories ?? [], category.category.id)
+      : [];
+  const sections =
+    subcategories.length > 0 && category?.kind === "found" && page !== null
+      ? await buildSubcategorySections({
+          subcategories,
+          parentSlug: categorySlug as string,
+          parentId: category.category.id,
+          parentName: category.category.name,
+          parentTotalCount: page.totalCount,
+          query,
+          hasActiveCriteria,
+        })
+      : undefined;
   return (
     <>
       <header className="mb-3 flex items-start justify-between gap-6">
@@ -111,7 +143,7 @@ export async function PublishedProductListing({
         )}
       </header>
 
-      {categorySlug && category?.kind === "found" && (
+      {categorySlug && category?.kind === "found" && !sections && (
         <SubcategoryChips
           categories={page?.filters?.categories ?? []}
           parentId={category.category.id}
@@ -204,6 +236,7 @@ export async function PublishedProductListing({
             pathname={pathname}
             page={page}
             query={query}
+            sections={sections}
             groupCombos={
               category?.kind === "found" &&
               category.category.membershipRule === "combo_products"
@@ -266,9 +299,7 @@ function SubcategoryChips({
   categories: CatalogPublishedCategoryOption[];
   parentId: string;
 }) {
-  const children = categories.filter(
-    (child) => child.parentId === parentId && child.publishedProductCount > 0,
-  );
+  const children = subcategoryOptions(categories, parentId);
   if (children.length === 0) return null;
   return (
     <nav aria-label="Subcategories" className="mb-4 flex flex-wrap gap-2">
@@ -283,4 +314,196 @@ function SubcategoryChips({
       ))}
     </nav>
   );
+}
+
+// Filtered sections show every match (grouped), fetched in API pages.
+// The caps only bound pathological catalogs; section counts always come
+// from the API total, and View all carries the filters either way.
+const SECTION_FETCH_PAGE_SIZE = 48;
+const MAX_SECTION_PRODUCTS = 480;
+const MAX_DIRECT_SCAN_PRODUCTS = 960;
+
+/**
+ * One section per stocked subcategory, in category order. Without
+ * search/filters each section previews the first
+ * SUBCATEGORY_SECTION_PREVIEW_LIMIT products (sorted as selected) with
+ * Load more / View all into the subcategory; with search/filters every
+ * match is shown grouped and empty sections are hidden. Products that
+ * sit in the parent itself get their own first section. Any failed
+ * section fetch falls back to the plain mixed grid, so products are
+ * never lost to a partial section load.
+ */
+async function buildSubcategorySections({
+  subcategories,
+  parentSlug,
+  parentId,
+  parentName,
+  parentTotalCount,
+  query,
+  hasActiveCriteria,
+}: {
+  subcategories: CatalogPublishedCategoryOption[];
+  parentSlug: string;
+  parentId: string;
+  parentName: string;
+  parentTotalCount: number;
+  query: CatalogPublishedProductListQuery;
+  hasActiveCriteria: boolean;
+}): Promise<CatalogGridSection[] | undefined> {
+  const baseQuery = { ...query };
+  delete baseQuery.cursor;
+
+  const results = await Promise.all(
+    subcategories.map(async (subcategory) => {
+      const sectionQuery: CatalogPublishedProductListQuery = {
+        ...baseQuery,
+        category: subcategory.slug,
+        offset: 0,
+        limit: hasActiveCriteria
+          ? SECTION_FETCH_PAGE_SIZE
+          : SUBCATEGORY_SECTION_PREVIEW_LIMIT,
+      };
+      const first = await getPublishedProducts(sectionQuery);
+      if (!first) return null;
+      const page = hasActiveCriteria
+        ? await fetchAllMatching(first, sectionQuery)
+        : first;
+      return { subcategory, sectionQuery, page };
+    }),
+  );
+  if (results.some((result) => result === null)) return undefined;
+
+  const sections: CatalogGridSection[] = results
+    .filter(
+      (result): result is NonNullable<typeof result> =>
+        result !== null && result.page.totalCount > 0,
+    )
+    .map(({ subcategory, sectionQuery, page }) => {
+      const subcategoryPathname = `/shop/categories/${subcategory.slug}`;
+      return {
+        key: subcategory.slug,
+        label: subcategory.name,
+        totalCount: page.totalCount,
+        viewAllHref: productPageHref(
+          subcategoryPathname,
+          { ...sectionQuery, limit: DEFAULT_PUBLIC_CATALOG_PAGE_SIZE },
+          0,
+        ),
+        page,
+        query: sectionQuery,
+        pathname: subcategoryPathname,
+      };
+    });
+
+  const directCount = directSectionProductCount(
+    parentTotalCount,
+    results
+      .filter((result): result is NonNullable<typeof result> => result !== null)
+      .map(({ subcategory, page }) => ({
+        category: subcategory,
+        totalCount: page.totalCount,
+      })),
+  );
+  if (directCount > 0) {
+    const direct = await fetchDirectProducts(baseQuery, parentSlug, parentId);
+    if (direct.products.length > 0) {
+      sections.unshift({
+        key: parentSlug,
+        label: `More in ${parentName}`,
+        totalCount: direct.complete ? direct.products.length : directCount,
+        viewAllHref: null,
+        page: direct.page,
+        query: { ...baseQuery, category: parentSlug, offset: 0 },
+        pathname: `/shop/categories/${parentSlug}`,
+      });
+    }
+  }
+
+  return sections.length > 0 ? sections : undefined;
+}
+
+/** Page through a filtered section until every match is loaded (capped). */
+async function fetchAllMatching(
+  first: CatalogPublishedProductPage,
+  query: CatalogPublishedProductListQuery,
+): Promise<CatalogPublishedProductPage> {
+  const products = [...first.products];
+  const seen = new Set(products.map((product) => product.id));
+  let offset = first.nextOffset;
+  while (
+    offset !== null &&
+    products.length < Math.min(first.totalCount, MAX_SECTION_PRODUCTS)
+  ) {
+    const next = await getPublishedProducts({ ...query, offset });
+    if (!next || next.products.length === 0) break;
+    for (const product of next.products) {
+      if (!seen.has(product.id)) {
+        seen.add(product.id);
+        products.push(product);
+      }
+    }
+    if (next.nextOffset === null || next.nextOffset <= offset) break;
+    offset = next.nextOffset;
+  }
+  return {
+    ...first,
+    products,
+    limit: Math.max(products.length, 1),
+    hasMore: products.length < first.totalCount,
+    nextOffset: null,
+    nextCursor: null,
+  };
+}
+
+/** Products assigned to the parent category itself, scanned in API pages. */
+async function fetchDirectProducts(
+  baseQuery: CatalogPublishedProductListQuery,
+  parentSlug: string,
+  parentId: string,
+): Promise<{
+  products: CatalogPublishedProductPage["products"];
+  page: CatalogPublishedProductPage;
+  complete: boolean;
+}> {
+  const products: CatalogPublishedProductPage["products"] = [];
+  let first: CatalogPublishedProductPage | null = null;
+  let scanned = 0;
+  let offset = 0;
+  let complete = false;
+  while (scanned < MAX_DIRECT_SCAN_PRODUCTS) {
+    const page = await getPublishedProducts({
+      ...baseQuery,
+      category: parentSlug,
+      offset,
+      limit: SECTION_FETCH_PAGE_SIZE,
+    });
+    if (!page) break;
+    first ??= page;
+    scanned += page.products.length;
+    for (const product of page.products) {
+      if (product.category?.id === parentId) products.push(product);
+    }
+    if (
+      !page.hasMore ||
+      page.nextOffset === null ||
+      page.nextOffset <= offset
+    ) {
+      complete = true;
+      break;
+    }
+    offset = page.nextOffset;
+  }
+  return {
+    products,
+    complete,
+    page: {
+      ...(first as CatalogPublishedProductPage),
+      products,
+      limit: Math.max(products.length, 1),
+      totalCount: products.length,
+      hasMore: false,
+      nextOffset: null,
+      nextCursor: null,
+    },
+  };
 }
