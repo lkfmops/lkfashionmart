@@ -13,6 +13,7 @@ import { OrderPaymentSchema } from "./order-payment.js";
 import { OrderConfirmationAttemptSchema } from "./confirmation-attempt.js";
 export * from "./confirmation-attempt.js";
 export * from "./cod-collection.js";
+export * from "./cod-reservation.js";
 import {
   CancelReasonCodeSchema,
   HoldReasonCodeSchema,

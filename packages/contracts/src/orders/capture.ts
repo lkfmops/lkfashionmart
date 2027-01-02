@@ -17,7 +17,14 @@ export const ORDER_CHANNEL_LABELS: Record<OrderChannel, string> = {
   other: "Other",
 };
 
-export const CancelReasonCodeSchema = z.enum(["C1", "C2", "C3", "C4", "C5"]);
+export const CancelReasonCodeSchema = z.enum([
+  "C1",
+  "C2",
+  "C3",
+  "C4",
+  "C5",
+  "C6",
+]);
 export type CancelReasonCode = z.infer<typeof CancelReasonCodeSchema>;
 
 export const HoldReasonCodeSchema = z.enum(["H1", "H2", "H3", "H4"]);
@@ -29,6 +36,7 @@ export const CANCEL_REASON_LABELS: Record<CancelReasonCode, string> = {
   C3: "Size / color issue",
   C4: "Delivery time too long",
   C5: "Fake / test order",
+  C6: "Reservation expired — never confirmed",
 };
 
 export const HOLD_REASON_LABELS: Record<HoldReasonCode, string> = {

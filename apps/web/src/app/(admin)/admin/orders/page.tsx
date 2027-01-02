@@ -3,6 +3,7 @@ import Link from "next/link";
 import { DEFAULT_LIST_PAGE_SIZE } from "@lkfashionmart/contracts";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { OrdersManager } from "@/features/orders/orders-manager";
+import { CodReservationPanel } from "@/features/orders/cod-reservation-panel";
 import {
   getManagedOrders,
   parseOrdersPageQuery,
@@ -67,7 +68,12 @@ export default async function AdminOrdersPage({
     result.value.rows.map((row) => row.id),
   );
   const page = composeManagedOrdersPage(result.value, summaries);
-  return <OrdersManager initialPage={page} query={query} />;
+  return (
+    <>
+      <OrdersManager initialPage={page} query={query} />
+      <CodReservationPanel />
+    </>
+  );
 }
 
 function ordersPageHref(query: {
