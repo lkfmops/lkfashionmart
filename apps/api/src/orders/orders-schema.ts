@@ -310,6 +310,10 @@ export const orderPayment = ordersSchema.table(
     amountBdt: bigint("amount_bdt", { mode: "number" }).notNull(),
     method: text("method").$type<OrderPayment["method"]>().notNull(),
     reference: text("reference"),
+    refundKind: text("refund_kind").$type<
+      "returned_goods" | "money_correction"
+    >(),
+    correctionReason: text("correction_reason"),
     recordedBy: text("recorded_by")
       .notNull()
       .references(() => user.id, { onDelete: "restrict" }),
@@ -335,6 +339,10 @@ export const orderPayment = ordersSchema.table(
     check(
       "order_payment_method_check",
       sql`${table.method} in ('bkash', 'nagad', 'rocket', 'bank', 'cash', 'other', 'exchange')`,
+    ),
+    check(
+      "order_payment_refund_kind_check",
+      sql`(${table.refundKind} is null and ${table.correctionReason} is null) or (${table.refundKind} = 'returned_goods' and ${table.correctionReason} is null) or (${table.refundKind} = 'money_correction' and ${table.correctionReason} is not null and length(btrim(${table.correctionReason})) between 3 and 500)`,
     ),
     check(
       "order_payment_reference_check",

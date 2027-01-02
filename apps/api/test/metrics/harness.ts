@@ -32,6 +32,7 @@ import { PathaoService } from "../../src/delivery/pathao/pathao.service.js";
 import { inventoryStockBalance } from "../../src/inventory/inventory-schema.js";
 import { customerOrder } from "../../src/orders/orders-schema.js";
 import { OrdersService } from "../../src/orders/orders.service.js";
+import { ReturnsService } from "../../src/orders/returns.service.js";
 import { AccessService } from "../../src/platform/authorization/access.service.js";
 import { DatabaseService } from "../../src/platform/database/database.service.js";
 import { getRedisClient } from "../../src/platform/redis/redis-client.js";
@@ -64,6 +65,7 @@ export async function startShop() {
   await app.init();
   const database = app.get(DatabaseService);
   const orders = app.get(OrdersService);
+  const returns = app.get(ReturnsService);
   const pathao = app.get(PathaoService);
   const dashboard = app.get(DashboardService);
   const reporting = new ReportingService(database);
@@ -396,13 +398,37 @@ export async function startShop() {
     kind: "advance" | "refund",
     amountBdt: number,
     expectedPaymentCount = 0,
+    refundKind: "returned_goods" | "money_correction" = "returned_goods",
   ) {
     return orders.recordPayment(id, staff.id, {
       kind,
       amountBdt,
       method: "cash",
       reference: null,
+      refundKind,
+      correctionReason:
+        refundKind === "money_correction"
+          ? "Money correction recorded in metrics scenario"
+          : null,
       expectedPaymentCount,
+    });
+  }
+
+  /** Record a returned parcel and inspect it (P2-9 gate). */
+  async function recordInspectedReturn(
+    id: string,
+    items: { variantId: string; quantity: number }[],
+    outcome:
+      "restockable" | "refund_only" | "exchange" | "rejected" = "restockable",
+  ) {
+    const created = await returns.recordReturn(id, staff.id, {
+      items,
+      consignmentRef: null,
+      reason: "Customer returned the parcel",
+    });
+    return returns.inspectReturn(id, created.id, staff.id, {
+      outcome,
+      conditionNote: "Unused with tags",
     });
   }
 
@@ -586,6 +612,7 @@ export async function startShop() {
     acceptCombos,
     recordCod,
     recordPayment,
+    recordInspectedReturn,
     backdate,
     simulatePathao,
     book,

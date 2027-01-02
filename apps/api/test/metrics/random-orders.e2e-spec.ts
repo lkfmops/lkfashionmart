@@ -217,6 +217,13 @@ it(
         case "returned and restocked":
           await shop.handOver(id, "manual");
           await shop.recordOutcome(id, "returned");
+          await shop.recordInspectedReturn(
+            id,
+            [...units].map(([variantId, quantity]) => ({
+              variantId,
+              quantity,
+            })),
+          );
           await shop.orders.restock(id, shop.staff.id, {
             items: [...units].map(([variantId, quantity]) => ({
               variantId,
@@ -239,6 +246,11 @@ it(
           await deliver();
           await collect(total - advance);
           const refund = int(1, total);
+          await shop.recordInspectedReturn(
+            id,
+            lines.map(({ variantId, quantity }) => ({ variantId, quantity })),
+            "refund_only",
+          );
           await shop.recordPayment(id, "refund", refund, advance > 0 ? 1 : 0);
           money.refund += refund;
           truth.value -= SABOTAGE ? 0 : refund;
@@ -256,6 +268,11 @@ it(
           const replacement = variants[int(0, variants.length - 1)]!;
           const nextTotal = prices.get(replacement)! + 80;
           const credit = int(1, Math.min(total, nextTotal));
+          await shop.recordInspectedReturn(
+            id,
+            lines.map(({ variantId, quantity }) => ({ variantId, quantity })),
+            "exchange",
+          );
           const next = await shop.manualOrder(
             [{ variantId: replacement, quantity: 1 }],
             { exchange: { orderId: id, creditBdt: credit } },

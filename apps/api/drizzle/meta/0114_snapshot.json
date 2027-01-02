@@ -1,5 +1,5 @@
 {
-  "id": "b453e5df-59a6-4ccd-b8d5-0b4a7b16fd7c",
+  "id": "27f0c6a5-0a94-47f1-b3fd-84fc13fd7f8a",
   "prevId": "c6dd0b03-c6fa-449d-9060-b06cd7de6c7d",
   "version": "7",
   "dialect": "postgresql",
@@ -7744,6 +7744,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "refund_kind": {
+          "name": "refund_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "correction_reason": {
+          "name": "correction_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "recorded_by": {
           "name": "recorded_by",
           "type": "text",
@@ -7848,6 +7860,10 @@
         "order_payment_method_check": {
           "name": "order_payment_method_check",
           "value": "\"orders\".\"order_payment\".\"method\" in ('bkash', 'nagad', 'rocket', 'bank', 'cash', 'other', 'exchange')"
+        },
+        "order_payment_refund_kind_check": {
+          "name": "order_payment_refund_kind_check",
+          "value": "(\"orders\".\"order_payment\".\"refund_kind\" is null and \"orders\".\"order_payment\".\"correction_reason\" is null) or (\"orders\".\"order_payment\".\"refund_kind\" = 'returned_goods' and \"orders\".\"order_payment\".\"correction_reason\" is null) or (\"orders\".\"order_payment\".\"refund_kind\" = 'money_correction' and \"orders\".\"order_payment\".\"correction_reason\" is not null and length(btrim(\"orders\".\"order_payment\".\"correction_reason\")) between 3 and 500)"
         },
         "order_payment_reference_check": {
           "name": "order_payment_reference_check",

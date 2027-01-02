@@ -5377,6 +5377,8 @@ describe("COD Orders and checkout", () => {
       amountBdt: number;
       method?: string;
       reference?: string | null;
+      refundKind?: "returned_goods" | "money_correction";
+      correctionReason?: string | null;
     },
   ) {
     return request(app.getHttpServer())
@@ -5523,6 +5525,12 @@ describe("COD Orders and checkout", () => {
     await recordOutcome("partially_delivered", [
       { variantId: fixture.variantId, quantity: 1 },
     ]);
+    await recordInspectedReturn(
+      fixture.id,
+      fixture.variantId,
+      1,
+      "refund_only",
+    );
     const partial = await managedOrder(fixture.id);
     const keptItemBdt = order.lines[0].unitPriceBdt as number;
     expect(partial).toMatchObject({
@@ -6162,9 +6170,13 @@ describe("COD Orders and checkout", () => {
     );
 
     const delivered = await deliverOrder(fixture.id);
-    await recordPayment(delivered, { kind: "refund", amountBdt: 10 }).expect(
-      201,
-    );
+    await recordPayment(delivered, {
+      kind: "refund",
+      amountBdt: 10,
+      refundKind: "money_correction",
+      correctionReason: "Over-collection corrected for dashboard scenario",
+    }).expect(201);
+    await recordInspectedReturn(fixture.id, fixture.variantId, 1, "exchange");
     const creditBdt = 50;
     const variantId = await createVariant(2, 500);
     const preview = (await previewStaffOrder(variantId).expect(200)).body;

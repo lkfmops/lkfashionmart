@@ -2170,6 +2170,8 @@ export class OrdersService implements OrdersPathaoPort {
         amountBdt: payment.amountBdt,
         method: payment.method,
         reference: payment.reference,
+        refundKind: payment.refundKind,
+        correctionReason: payment.correctionReason,
         createdAt: payment.createdAt.toISOString(),
         canRemove: canRemovePayment(payment, row, hasPathaoClaim),
       })),
@@ -3069,8 +3071,11 @@ export class OrdersService implements OrdersPathaoPort {
         payments,
       );
       assertRefundable(amountBdt, advanceBdt || returnBdt);
-      if (advanceBdt === 0) {
-        // Return refund (not advance refund): inspection gate (P2-9).
+      if (advanceBdt === 0 && input.refundKind !== "money_correction") {
+        // Returned-goods refund drawing on delivered/COD money (not a
+        // prepaid advance balance): inspection gate (P2-9). Explicit
+        // money corrections (over-collection, prepaid balance, refund
+        // before COD is recorded) stay allowed with a stored reason.
         const returns = await this.loadReturns(transaction, order.id);
         if (!hasMoneyBackReturn(returns)) {
           throw new UnprocessableEntityException(RETURN_GATE_MESSAGE, {
@@ -3083,6 +3088,8 @@ export class OrdersService implements OrdersPathaoPort {
         method,
         reference,
         kind: advanceBdt > 0 ? "refund" : "return_refund",
+        refundKind: input.refundKind,
+        correctionReason: input.correctionReason,
       });
     });
     return this.getManagementDetail(orderId);
@@ -3318,6 +3325,8 @@ export class OrdersService implements OrdersPathaoPort {
       amountBdt: input.creditBdt,
       method: "exchange",
       reference: replacement.reference,
+      refundKind: "returned_goods",
+      correctionReason: null,
     });
     return this.recordAdvance(transaction, replacement, staffId, {
       amountBdt: input.creditBdt,
@@ -3354,9 +3363,12 @@ export class OrdersService implements OrdersPathaoPort {
     transaction: AuditTransaction,
     order: OrderRow,
     staffId: string,
-    input: Pick<OrderPayment, "kind" | "amountBdt" | "method" | "reference">,
+    input: Pick<OrderPayment, "kind" | "amountBdt" | "method" | "reference"> &
+      Partial<Pick<OrderPayment, "refundKind" | "correctionReason">>,
   ): Promise<OrderRow> {
     const { kind, amountBdt, method, reference } = input;
+    const refundKind = input.refundKind ?? null;
+    const correctionReason = input.correctionReason ?? null;
     const [payment] = await transaction
       .insert(orderPayment)
       .values({
@@ -3365,6 +3377,8 @@ export class OrdersService implements OrdersPathaoPort {
         amountBdt,
         method,
         reference,
+        refundKind,
+        correctionReason,
         recordedBy: staffId,
       })
       .onConflictDoNothing()
@@ -3387,9 +3401,12 @@ export class OrdersService implements OrdersPathaoPort {
       eventType:
         kind === "advance"
           ? "commerce.order_advance_recorded"
-          : kind === "refund"
-            ? "commerce.order_advance_refunded"
-            : "commerce.order_return_refunded",
+          : refundKind === "money_correction"
+            ? "commerce.order_money_correction_refunded"
+            : kind === "refund"
+              ? "commerce.order_advance_refunded"
+              : "commerce.order_return_refunded",
+      ...(correctionReason ? { reason: correctionReason } : {}),
       subjectType: "order",
       subjectId: order.id,
       metadata: {
@@ -3397,6 +3414,8 @@ export class OrdersService implements OrdersPathaoPort {
         amountBdt,
         method,
         reference,
+        refundKind,
+        correctionReason,
         advancePaidBdt,
       },
     });

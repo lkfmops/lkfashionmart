@@ -9,9 +9,14 @@ Gates enforced in the API:
 
 - Restock is capped at inspected-restockable quantities minus already
   restocked. No inspection, no restock.
-- A return refund or exchange credit requires an inspected return whose
-  outcome allows money back. Advance refunds (before delivery) are not
-  gated.
+- A returned-goods refund or exchange credit requires an inspected
+  return whose outcome allows money back. Advance/prepaid-balance
+  refunds are not gated.
+- Non-return money fixes use refund kind `money_correction` with a
+  required reason (over-collection, prepaid balance, refund before COD
+  is recorded): stored on the payment and audited as
+  `commerce.order_money_correction_refunded`, distinct from
+  returned-goods refunds.
 - Inspection is one-shot per return parcel; a new parcel is a new return.
 
 Staff flow: order detail → Returns & inspection → Record returned
