@@ -17,6 +17,9 @@ import type {
   OrderConfirmationAttemptChannel,
   OrderConfirmationAttemptOutcome,
   OrderPayment,
+  OrderReturnItem,
+  OrderReturnOutcome,
+  OrderReturnStatus,
 } from "@lkfashionmart/contracts";
 import type { OrderAddressSnapshotEnvelope } from "./order-address-crypto.js";
 import { user } from "../auth/auth-schema.js";
@@ -307,6 +310,10 @@ export const orderPayment = ordersSchema.table(
     amountBdt: bigint("amount_bdt", { mode: "number" }).notNull(),
     method: text("method").$type<OrderPayment["method"]>().notNull(),
     reference: text("reference"),
+    refundKind: text("refund_kind").$type<
+      "returned_goods" | "money_correction"
+    >(),
+    correctionReason: text("correction_reason"),
     recordedBy: text("recorded_by")
       .notNull()
       .references(() => user.id, { onDelete: "restrict" }),
@@ -332,6 +339,10 @@ export const orderPayment = ordersSchema.table(
     check(
       "order_payment_method_check",
       sql`${table.method} in ('bkash', 'nagad', 'rocket', 'bank', 'cash', 'other', 'exchange')`,
+    ),
+    check(
+      "order_payment_refund_kind_check",
+      sql`(${table.refundKind} is null and ${table.correctionReason} is null) or (${table.refundKind} = 'returned_goods' and ${table.correctionReason} is null) or (${table.refundKind} = 'money_correction' and ${table.correctionReason} is not null and length(btrim(${table.correctionReason})) between 3 and 500)`,
     ),
     check(
       "order_payment_reference_check",
@@ -487,6 +498,46 @@ export const orderRestock = ordersSchema.table(
   (table) => [
     index("order_restock_order_idx").on(table.orderId, table.variantId),
     check("order_restock_quantity_check", sql`${table.quantity} > 0`),
+  ],
+);
+
+export const orderReturn = ordersSchema.table(
+  "order_return",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => customerOrder.id, { onDelete: "restrict" }),
+    status: text("status")
+      .$type<OrderReturnStatus>()
+      .notNull()
+      .default("received"),
+    outcome: text("outcome").$type<OrderReturnOutcome>(),
+    items: jsonb("items").$type<OrderReturnItem[]>().notNull(),
+    consignmentRef: text("consignment_ref"),
+    reason: text("reason").notNull(),
+    conditionNote: text("condition_note"),
+    receivedBy: text("received_by")
+      .notNull()
+      .references(() => user.id, { onDelete: "restrict" }),
+    inspectedBy: text("inspected_by").references(() => user.id, {
+      onDelete: "restrict",
+    }),
+    receivedAt: timestamp("received_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    inspectedAt: timestamp("inspected_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("order_return_order_idx").on(table.orderId, table.receivedAt),
+    check(
+      "order_return_status_check",
+      sql`${table.status} in ('received', 'inspected', 'closed')`,
+    ),
+    check(
+      "order_return_outcome_check",
+      sql`(${table.status} = 'received' and ${table.outcome} is null and ${table.inspectedAt} is null) or (${table.status} in ('inspected', 'closed') and ${table.outcome} in ('restockable', 'refund_only', 'exchange', 'rejected') and ${table.inspectedAt} is not null and ${table.conditionNote} is not null)`,
+    ),
   ],
 );
 

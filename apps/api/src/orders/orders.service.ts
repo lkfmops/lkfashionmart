@@ -132,6 +132,11 @@ import {
 import { formatOrderReference } from "./order-reference-audit.js";
 import { buildRefundSignal, refundSignalEnabled } from "./refund-signal.js";
 import {
+  hasMoneyBackReturn,
+  inspectedRestockableQuantities,
+  RETURN_GATE_MESSAGE,
+} from "./returns-gate.js";
+import {
   customerOrder,
   customerOrderLine,
   orderComboGroup,
@@ -142,6 +147,7 @@ import {
   orderConfirmationAttempt,
   orderPayment,
   orderRestock,
+  orderReturn,
   checkoutDraft,
 } from "./orders-schema.js";
 import {
@@ -2164,6 +2170,8 @@ export class OrdersService implements OrdersPathaoPort {
         amountBdt: payment.amountBdt,
         method: payment.method,
         reference: payment.reference,
+        refundKind: payment.refundKind,
+        correctionReason: payment.correctionReason,
         createdAt: payment.createdAt.toISOString(),
         canRemove: canRemovePayment(payment, row, hasPathaoClaim),
       })),
@@ -2875,6 +2883,23 @@ export class OrdersService implements OrdersPathaoPort {
           { errorCode: "ORDER_RESTOCK_EXCEEDS_ITEMS" },
         );
       }
+      // Inspection gate (P2-9): only quantities from an inspected
+      // restockable return may go back into stock.
+      const inspected = inspectedRestockableQuantities(
+        await this.loadReturns(transaction, order.id),
+      );
+      if (
+        input.items.some(
+          (item) =>
+            item.quantity >
+            (inspected.get(item.variantId) ?? 0) -
+              (restocked.get(item.variantId) ?? 0),
+        )
+      ) {
+        throw new UnprocessableEntityException(RETURN_GATE_MESSAGE, {
+          errorCode: "ORDER_RETURN_INSPECTION_REQUIRED",
+        });
+      }
       await transaction.insert(orderRestock).values(
         input.items.map((item) => ({
           ...item,
@@ -2897,6 +2922,20 @@ export class OrdersService implements OrdersPathaoPort {
       });
     });
     return this.getManagementDetail(orderId);
+  }
+
+  private async loadReturns(
+    database: Pick<AuditTransaction, "select">,
+    orderId: string,
+  ) {
+    return database
+      .select({
+        status: orderReturn.status,
+        outcome: orderReturn.outcome,
+        items: orderReturn.items,
+      })
+      .from(orderReturn)
+      .where(eq(orderReturn.orderId, orderId));
   }
 
   private async loadRestockedQuantities(
@@ -3032,11 +3071,25 @@ export class OrdersService implements OrdersPathaoPort {
         payments,
       );
       assertRefundable(amountBdt, advanceBdt || returnBdt);
+      if (advanceBdt === 0 && input.refundKind !== "money_correction") {
+        // Returned-goods refund drawing on delivered/COD money (not a
+        // prepaid advance balance): inspection gate (P2-9). Explicit
+        // money corrections (over-collection, prepaid balance, refund
+        // before COD is recorded) stay allowed with a stored reason.
+        const returns = await this.loadReturns(transaction, order.id);
+        if (!hasMoneyBackReturn(returns)) {
+          throw new UnprocessableEntityException(RETURN_GATE_MESSAGE, {
+            errorCode: "ORDER_RETURN_INSPECTION_REQUIRED",
+          });
+        }
+      }
       await this.savePayment(transaction, order, staffId, {
         amountBdt,
         method,
         reference,
         kind: advanceBdt > 0 ? "refund" : "return_refund",
+        refundKind: input.refundKind,
+        correctionReason: input.correctionReason,
       });
     });
     return this.getManagementDetail(orderId);
@@ -3262,11 +3315,18 @@ export class OrdersService implements OrdersPathaoPort {
       await this.loadPayments(transaction, original.id),
     );
     assertRefundable(input.creditBdt, returnBdt);
+    if (!hasMoneyBackReturn(await this.loadReturns(transaction, original.id))) {
+      throw new UnprocessableEntityException(RETURN_GATE_MESSAGE, {
+        errorCode: "ORDER_RETURN_INSPECTION_REQUIRED",
+      });
+    }
     await this.savePayment(transaction, original, staffId, {
       kind: "return_refund",
       amountBdt: input.creditBdt,
       method: "exchange",
       reference: replacement.reference,
+      refundKind: "returned_goods",
+      correctionReason: null,
     });
     return this.recordAdvance(transaction, replacement, staffId, {
       amountBdt: input.creditBdt,
@@ -3303,9 +3363,12 @@ export class OrdersService implements OrdersPathaoPort {
     transaction: AuditTransaction,
     order: OrderRow,
     staffId: string,
-    input: Pick<OrderPayment, "kind" | "amountBdt" | "method" | "reference">,
+    input: Pick<OrderPayment, "kind" | "amountBdt" | "method" | "reference"> &
+      Partial<Pick<OrderPayment, "refundKind" | "correctionReason">>,
   ): Promise<OrderRow> {
     const { kind, amountBdt, method, reference } = input;
+    const refundKind = input.refundKind ?? null;
+    const correctionReason = input.correctionReason ?? null;
     const [payment] = await transaction
       .insert(orderPayment)
       .values({
@@ -3314,6 +3377,8 @@ export class OrdersService implements OrdersPathaoPort {
         amountBdt,
         method,
         reference,
+        refundKind,
+        correctionReason,
         recordedBy: staffId,
       })
       .onConflictDoNothing()
@@ -3336,9 +3401,12 @@ export class OrdersService implements OrdersPathaoPort {
       eventType:
         kind === "advance"
           ? "commerce.order_advance_recorded"
-          : kind === "refund"
-            ? "commerce.order_advance_refunded"
-            : "commerce.order_return_refunded",
+          : refundKind === "money_correction"
+            ? "commerce.order_money_correction_refunded"
+            : kind === "refund"
+              ? "commerce.order_advance_refunded"
+              : "commerce.order_return_refunded",
+      ...(correctionReason ? { reason: correctionReason } : {}),
       subjectType: "order",
       subjectId: order.id,
       metadata: {
@@ -3346,6 +3414,8 @@ export class OrdersService implements OrdersPathaoPort {
         amountBdt,
         method,
         reference,
+        refundKind,
+        correctionReason,
         advancePaidBdt,
       },
     });

@@ -5377,6 +5377,8 @@ describe("COD Orders and checkout", () => {
       amountBdt: number;
       method?: string;
       reference?: string | null;
+      refundKind?: "returned_goods" | "money_correction";
+      correctionReason?: string | null;
     },
   ) {
     return request(app.getHttpServer())
@@ -5523,6 +5525,12 @@ describe("COD Orders and checkout", () => {
     await recordOutcome("partially_delivered", [
       { variantId: fixture.variantId, quantity: 1 },
     ]);
+    await recordInspectedReturn(
+      fixture.id,
+      fixture.variantId,
+      1,
+      "refund_only",
+    );
     const partial = await managedOrder(fixture.id);
     const keptItemBdt = order.lines[0].unitPriceBdt as number;
     expect(partial).toMatchObject({
@@ -5745,6 +5753,32 @@ describe("COD Orders and checkout", () => {
     }
   });
 
+  const recordInspectedReturn = async (
+    orderId: string,
+    variantId: string,
+    quantity: number,
+    outcome = "restockable",
+  ) => {
+    const created = await request(app.getHttpServer())
+      .post(`${API_V1_BASE_PATH}/orders/manage/${orderId}/returns`)
+      .set("Origin", origin)
+      .set("Cookie", staff.cookie)
+      .send({
+        items: [{ variantId, quantity }],
+        consignmentRef: null,
+        reason: "Customer returned the parcel",
+      })
+      .expect(201);
+    await request(app.getHttpServer())
+      .post(
+        `${API_V1_BASE_PATH}/orders/manage/${orderId}/returns/${created.body.id}/inspect`,
+      )
+      .set("Origin", origin)
+      .set("Cookie", staff.cookie)
+      .send({ outcome, conditionNote: "Unused with tags" })
+      .expect(201);
+  };
+
   it("puts items that came back from the courier into stock once", async () => {
     const fixture = await createGuestOrder(5);
     const placed = await managedOrder(fixture.id);
@@ -5784,6 +5818,10 @@ describe("COD Orders and checkout", () => {
     ]);
     expect((await stockFor(fixture.variantId)).quantityOnHand).toBe(2);
 
+    // Inspection gate: no inspected return, no restock.
+    const ungated = await restock(2, 0).expect(422);
+    expect(ungated.body.errorCode).toBe("ORDER_RETURN_INSPECTION_REQUIRED");
+    await recordInspectedReturn(fixture.id, fixture.variantId, 2);
     const restocked = await restock(2, 0).expect(201);
     expect(restocked.body).toMatchObject({
       restockedQuantity: 2,
@@ -5798,6 +5836,7 @@ describe("COD Orders and checkout", () => {
     await restock(2, 2).expect(422);
 
     await recordOutcome("returned");
+    await recordInspectedReturn(fixture.id, fixture.variantId, 1);
     const returned = await restock(1, 2).expect(201);
     expect(returned.body.restockableItems).toEqual([]);
     expect((await stockFor(fixture.variantId)).quantityOnHand).toBe(5);
@@ -5922,6 +5961,20 @@ describe("COD Orders and checkout", () => {
       kind: "refund",
       amountBdt: placed.totalBdt + 1,
     }).expect(422);
+    const ungatedRefund = await recordPayment(delivered, {
+      kind: "refund",
+      amountBdt: placed.totalBdt - 30,
+      reference: "REFUND-TRX-1",
+    }).expect(422);
+    expect(ungatedRefund.body.errorCode).toBe(
+      "ORDER_RETURN_INSPECTION_REQUIRED",
+    );
+    await recordInspectedReturn(
+      fixture.id,
+      fixture.variantId,
+      1,
+      "refund_only",
+    );
     const refunded = await recordPayment(delivered, {
       kind: "refund",
       amountBdt: placed.totalBdt - 30,
@@ -5958,6 +6011,7 @@ describe("COD Orders and checkout", () => {
     expect((await stockFor(variantId)).quantityReserved).toBe(0);
 
     await deliverOrder(fixture.id);
+    await recordInspectedReturn(fixture.id, fixture.variantId, 1, "exchange");
     const created = await createStaffOrder(variantId, preview, {
       exchange,
     }).expect(201);
@@ -6116,9 +6170,13 @@ describe("COD Orders and checkout", () => {
     );
 
     const delivered = await deliverOrder(fixture.id);
-    await recordPayment(delivered, { kind: "refund", amountBdt: 10 }).expect(
-      201,
-    );
+    await recordPayment(delivered, {
+      kind: "refund",
+      amountBdt: 10,
+      refundKind: "money_correction",
+      correctionReason: "Over-collection corrected for dashboard scenario",
+    }).expect(201);
+    await recordInspectedReturn(fixture.id, fixture.variantId, 1, "exchange");
     const creditBdt = 50;
     const variantId = await createVariant(2, 500);
     const preview = (await previewStaffOrder(variantId).expect(200)).body;

@@ -18,6 +18,8 @@ import { CodCollectionService } from "./cod-collection.service.js";
 import { CodReservationController } from "./cod-reservation.controller.js";
 import { CodReservationService } from "./cod-reservation.service.js";
 import { CodReservationExpiryWorker } from "./cod-reservation.worker.js";
+import { ReturnsController } from "./returns.controller.js";
+import { ReturnsService } from "./returns.service.js";
 import { ORDERS_PATHAO_PORT } from "./orders-pathao.port.js";
 
 @Module({
@@ -37,6 +39,7 @@ import { ORDERS_PATHAO_PORT } from "./orders-pathao.port.js";
     CustomersController,
     CodCollectionController,
     CodReservationController,
+    ReturnsController,
   ],
   providers: [
     OrdersService,
@@ -45,6 +48,7 @@ import { ORDERS_PATHAO_PORT } from "./orders-pathao.port.js";
     CheckoutDraftCleanupWorker,
     CodReservationService,
     CodReservationExpiryWorker,
+    ReturnsService,
     { provide: ORDERS_PATHAO_PORT, useExisting: OrdersService },
   ],
   exports: [ORDERS_PATHAO_PORT, OrdersService],

@@ -88,6 +88,7 @@ describe("stock after a corrected delivery", () => {
     await shop.recordOutcome(id, "partially_delivered", [
       { variantId, quantity: 1 },
     ]);
+    await shop.recordInspectedReturn(id, [{ variantId, quantity: 1 }]);
     await shop.orders.restock(id, shop.staff.id, {
       items: [{ variantId, quantity: 1 }],
       expectedRestockedQuantity: 0,
@@ -148,6 +149,9 @@ describe("stock after a corrected combo delivery", () => {
         }),
       );
     expect(await record("incomplete")).toBe("ok");
+    await shop.recordInspectedReturn(id, [
+      { variantId: missing!.variantId, quantity: 1 },
+    ]);
     await shop.orders.restock(id, shop.staff.id, {
       items: [{ variantId: missing!.variantId, quantity: 1 }],
       expectedRestockedQuantity: 0,
@@ -169,9 +173,11 @@ describe("refund before COD is recorded", () => {
   it("is allowed and settles once COD is recorded", async () => {
     const { id, totalBdt } = await deliveredOrder();
     const before = await netPayments();
-    expect(await resultOf(shop.recordPayment(id, "refund", totalBdt))).toBe(
-      "ok",
-    );
+    expect(
+      await resultOf(
+        shop.recordPayment(id, "refund", totalBdt, 0, "money_correction"),
+      ),
+    ).toBe("ok");
     expect((await netPayments()) - before).toBe(-1080);
     await shop.recordCod(id, totalBdt);
     expect((await netPayments()) - before).toBe(0);
@@ -189,6 +195,11 @@ describe("reporting on a day with negative value", () => {
     await shop.recordOutcome(id, "partially_delivered", [
       { variantId, quantity: 2 },
     ]);
+    await shop.recordInspectedReturn(
+      id,
+      [{ variantId, quantity: 1 }],
+      "refund_only",
+    );
     await shop.recordPayment(id, "refund", 1080);
     expect(await reportingStatus()).toBe("ok");
     await shop.recordOutcome(
@@ -206,7 +217,13 @@ describe("reporting on a day with negative value", () => {
     await shop.backdate(id, 50 * DAY);
     await shop.recordCod(id, totalBdt + 200);
     expect(await reportingStatus()).toBe("ok");
-    await shop.recordPayment(id, "refund", totalBdt + 200);
+    await shop.recordPayment(
+      id,
+      "refund",
+      totalBdt + 200,
+      0,
+      "money_correction",
+    );
     expect(await reportingStatus()).toBe("ok");
   });
 });

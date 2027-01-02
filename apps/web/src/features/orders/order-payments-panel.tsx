@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 import type {
   OrderManagementDetail,
   OrderPaymentKind,
+  OrderRefundKind,
 } from "@lkfashionmart/contracts";
 import {
   AlertDialog,
@@ -19,6 +20,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import { formatBdtPrice } from "@/lib/currency";
 import { formatDateTime } from "@/lib/date-time";
 import {
@@ -48,6 +50,9 @@ export function OrderPaymentsPanel({
     OrderManagementDetail["payments"][number] | null
   >(null);
   const [removalReason, setRemovalReason] = useState("");
+  const [refundKind, setRefundKind] =
+    useState<OrderRefundKind>("returned_goods");
+  const [correctionReason, setCorrectionReason] = useState("");
   const maximumBdt =
     formKind === "refund" ? order.refundableBdt : order.codAmountDueBdt;
   const payment = parseOrderPaymentDraft(draft, maximumBdt);
@@ -112,6 +117,11 @@ export function OrderPaymentsPanel({
       recordOrderPayment(order.id, {
         ...payment,
         kind: formKind,
+        refundKind: formKind === "refund" ? refundKind : "returned_goods",
+        correctionReason:
+          formKind === "refund" && refundKind === "money_correction"
+            ? correctionReason.trim()
+            : null,
         expectedPaymentCount: order.payments.length,
       }),
     );
@@ -278,6 +288,44 @@ export function OrderPaymentsPanel({
               setError(null);
             }}
           />
+          {formKind === "refund" && (
+            <div className="grid gap-2">
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  onClick={() => setRefundKind("returned_goods")}
+                  size="sm"
+                  type="button"
+                  variant={
+                    refundKind === "returned_goods" ? "default" : "outline"
+                  }
+                >
+                  Returned goods
+                </Button>
+                <Button
+                  onClick={() => setRefundKind("money_correction")}
+                  size="sm"
+                  type="button"
+                  variant={
+                    refundKind === "money_correction" ? "default" : "outline"
+                  }
+                >
+                  Money correction
+                </Button>
+              </div>
+              <p className="text-sm text-muted-foreground">
+                {refundKind === "returned_goods"
+                  ? "Needs an inspected return that allows money back."
+                  : "For over-collection or prepaid balance fixes; reason is stored and audited."}
+              </p>
+              {refundKind === "money_correction" && (
+                <Input
+                  onChange={(event) => setCorrectionReason(event.target.value)}
+                  placeholder="Correction reason, e.g. courier over-collected"
+                  value={correctionReason}
+                />
+              )}
+            </div>
+          )}
           {formKind === "advance" && (
             <div className="flex justify-between gap-3 border-t border-border pt-2 text-sm">
               <span className="text-muted-foreground">COD due after this</span>
@@ -302,7 +350,17 @@ export function OrderPaymentsPanel({
             >
               Cancel
             </Button>
-            <Button disabled={disabled || pending || !payment} type="submit">
+            <Button
+              disabled={
+                disabled ||
+                pending ||
+                !payment ||
+                (formKind === "refund" &&
+                  refundKind === "money_correction" &&
+                  correctionReason.trim().length < 3)
+              }
+              type="submit"
+            >
               {pending
                 ? "Saving…"
                 : formKind === "refund"
