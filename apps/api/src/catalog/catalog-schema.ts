@@ -507,7 +507,10 @@ export const catalogBulkBatch = catalogSchema.table(
   {
     id: uuid("id").defaultRandom().primaryKey(),
     actorId: text("actor_id").notNull(),
-    mode: text("mode").$type<"create">().notNull().default("create"),
+    mode: text("mode")
+      .$type<"create" | "bulk-action">()
+      .notNull()
+      .default("create"),
     status: text("status")
       .$type<"committed" | "published" | "undone">()
       .notNull()
@@ -528,7 +531,10 @@ export const catalogBulkBatch = catalogSchema.table(
   },
   (table) => [
     uniqueIndex("bulk_batch_input_hash_uidx").on(table.inputHash),
-    check("bulk_batch_mode_check", sql`${table.mode} in ('create')`),
+    check(
+      "bulk_batch_mode_check",
+      sql`${table.mode} in ('create', 'bulk-action')`,
+    ),
     check(
       "bulk_batch_status_check",
       sql`${table.status} in ('committed', 'published', 'undone')`,
