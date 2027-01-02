@@ -1,7 +1,7 @@
 "use client";
 
 import "client-only";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   API_V1_BASE_PATH,
   CodReservationExceptionListSchema,
@@ -19,9 +19,17 @@ import { Switch } from "@/components/ui/switch";
  * Confirmed orders never expire. Defaults (72h / 120h / 168h) apply
  * until staff save a policy here.
  */
-export function CodReservationPanel() {
-  const [data, setData] = useState<CodReservationExceptionList | null>(null);
-  const [draft, setDraft] = useState<CodReservationPolicy | null>(null);
+export function CodReservationPanel({
+  initialData,
+}: {
+  initialData: CodReservationExceptionList | null;
+}) {
+  const [data, setData] = useState<CodReservationExceptionList | null>(
+    initialData,
+  );
+  const [draft, setDraft] = useState<CodReservationPolicy | null>(
+    initialData?.policy ?? null,
+  );
   const [message, setMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -37,12 +45,6 @@ export function CodReservationPanel() {
     setData(parsed);
     setDraft(parsed.policy);
   }
-
-  useEffect(() => {
-    load().catch(() =>
-      setMessage("Reservation expiry policy could not be loaded."),
-    );
-  }, []);
 
   async function save() {
     if (!draft) return;
@@ -82,7 +84,7 @@ export function CodReservationPanel() {
       <section className="mt-8 rounded-2xl border border-border p-6">
         <h2 className="text-lg font-semibold">COD reservation expiry</h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          {message ?? "Loading…"}
+          {message ?? "Reservation expiry policy could not be loaded."}
         </p>
       </section>
     );
