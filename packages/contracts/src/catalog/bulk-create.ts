@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { MAX_CATALOG_MEDIA_UPLOAD_CONCURRENCY } from "./media.js";
+import {
+  MAX_CATALOG_MEDIA_UPLOAD_BYTES,
+  MAX_CATALOG_MEDIA_UPLOAD_CONCURRENCY,
+} from "./media.js";
 import { CatalogAudienceSchema } from "./products.js";
 
 /**
@@ -171,6 +174,60 @@ export const CatalogBulkUndoResultSchema = z.strictObject({
   undone: z.number().int().min(0),
 });
 export type CatalogBulkUndoResult = z.infer<typeof CatalogBulkUndoResultSchema>;
+
+/**
+ * Image selection accumulation. Picking files in several rounds (8 + 8 + 8)
+ * or one large round must accumulate into one list, never silently replace
+ * the previous selection. Duplicates are the same file picked again:
+ * identical name + size + lastModified. Two different files that merely
+ * share a name are kept; filename matching reports them unmatched rather
+ * than guessing.
+ */
+export interface BulkImageFileIdentity {
+  name: string;
+  size: number;
+  lastModified: number;
+}
+
+export interface BulkImageSelectionMerge<T> {
+  files: T[];
+  added: T[];
+  duplicates: T[];
+}
+
+export function bulkImageFileKey(file: BulkImageFileIdentity): string {
+  return `${file.name}\u0000${file.size}\u0000${file.lastModified}`;
+}
+
+export function mergeBulkCreateImageSelection<T extends BulkImageFileIdentity>(
+  existing: readonly T[],
+  incoming: readonly T[],
+): BulkImageSelectionMerge<T> {
+  const seen = new Set(existing.map(bulkImageFileKey));
+  const added: T[] = [];
+  const duplicates: T[] = [];
+  for (const file of incoming) {
+    const key = bulkImageFileKey(file);
+    if (seen.has(key)) {
+      duplicates.push(file);
+    } else {
+      seen.add(key);
+      added.push(file);
+    }
+  }
+  return { files: [...existing, ...added], added, duplicates };
+}
+
+export function removeBulkCreateImageSelection<T extends BulkImageFileIdentity>(
+  existing: readonly T[],
+  remove: BulkImageFileIdentity,
+): T[] {
+  const key = bulkImageFileKey(remove);
+  return existing.filter((file) => bulkImageFileKey(file) !== key);
+}
+
+/** Per-file upload limit, re-exported so the UI warns before upload. */
+export const BULK_CREATE_MAX_IMAGE_BYTES = MAX_CATALOG_MEDIA_UPLOAD_BYTES;
 
 /**
  * Image filename matching. A design name may itself contain a colour word

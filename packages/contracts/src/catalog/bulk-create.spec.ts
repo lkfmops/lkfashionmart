@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import {
   cleanBulkAltText,
   matchBulkCreateImageFiles,
+  mergeBulkCreateImageSelection,
+  removeBulkCreateImageSelection,
   runBulkImageUploads,
 } from "./bulk-create.js";
 
@@ -191,5 +193,98 @@ describe("runBulkImageUploads", () => {
       { sleep: async () => undefined, random: () => 0 },
     );
     expect(results[0]).toMatchObject({ ok: true, attempts: 2 });
+  });
+});
+
+describe("mergeBulkCreateImageSelection", () => {
+  const file = (name: string, size = 100, lastModified = 1) => ({
+    name,
+    size,
+    lastModified,
+  });
+  const round = (design: string) =>
+    colours.map((colour) =>
+      file(
+        `lkfm-kids-${colour}-regular-fit-tshirt-short-pant-set-${design}-print-bangladesh.png`,
+      ),
+    );
+
+  it("accumulates 8 + 8 + 8 picks into one 24-file selection", () => {
+    let selection = mergeBulkCreateImageSelection([], round("giraffe-peeking"));
+    selection = mergeBulkCreateImageSelection(
+      selection.files,
+      round("marvel-avengers"),
+    );
+    selection = mergeBulkCreateImageSelection(
+      selection.files,
+      round("minecraft"),
+    );
+    expect(selection.files).toHaveLength(24);
+    expect(selection.added).toHaveLength(8);
+    expect(selection.duplicates).toEqual([]);
+  });
+
+  it("accepts one large 72-file selection", () => {
+    const incoming = Array.from({ length: 72 }, (_, i) =>
+      file(`design-${i}.png`, 100 + i),
+    );
+    const selection = mergeBulkCreateImageSelection([], incoming);
+    expect(selection.files).toHaveLength(72);
+    expect(selection.duplicates).toEqual([]);
+  });
+
+  it("ignores duplicate picks by name+size+lastModified and counts them", () => {
+    const first = round("giraffe-peeking");
+    const selection = mergeBulkCreateImageSelection(first, [
+      ...first,
+      file("lkfm-kids-white-set-new-design.png"),
+    ]);
+    expect(selection.files).toHaveLength(9);
+    expect(selection.added).toHaveLength(1);
+    expect(selection.duplicates).toHaveLength(8);
+  });
+
+  it("keeps same-name files that differ in size or modified time", () => {
+    const selection = mergeBulkCreateImageSelection(
+      [file("a.png", 100, 1)],
+      [file("a.png", 200, 1), file("a.png", 100, 2)],
+    );
+    expect(selection.files).toHaveLength(3);
+    expect(selection.duplicates).toEqual([]);
+  });
+
+  it("matching works after accumulation across rounds, unmatched listed", () => {
+    let selection = mergeBulkCreateImageSelection(
+      [],
+      colours.map((colour) =>
+        file(`lkfm-kids-${colour}-set-black-cat-stretching.png`),
+      ),
+    );
+    selection = mergeBulkCreateImageSelection(selection.files, [
+      ...colours.map((colour) =>
+        file(`lkfm-kids-${colour}-set-beep-beep-car.png`),
+      ),
+      file("random-photo.png"),
+    ]);
+    const { matched, unmatched } = matchBulkCreateImageFiles(
+      selection.files.map((f) => f.name),
+      [
+        { code: "BCAT", name: "Black Cat Stretch" },
+        { code: "BEEP", name: "Beep Beep Car" },
+      ],
+    );
+    expect(matched.size).toBe(16);
+    expect(unmatched).toEqual(["random-photo.png"]);
+  });
+
+  it("removes one file and clear-all is an empty selection", () => {
+    const files = round("giraffe-peeking");
+    const afterRemove = removeBulkCreateImageSelection(files, files[3]!);
+    expect(afterRemove).toHaveLength(7);
+    expect(afterRemove).not.toContain(files[3]);
+    // Removing a file that is not selected changes nothing.
+    expect(
+      removeBulkCreateImageSelection(afterRemove, file("nope.png")),
+    ).toHaveLength(7);
   });
 });
