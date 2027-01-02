@@ -132,6 +132,11 @@ import {
 import { formatOrderReference } from "./order-reference-audit.js";
 import { buildRefundSignal, refundSignalEnabled } from "./refund-signal.js";
 import {
+  hasMoneyBackReturn,
+  inspectedRestockableQuantities,
+  RETURN_GATE_MESSAGE,
+} from "./returns-gate.js";
+import {
   customerOrder,
   customerOrderLine,
   orderComboGroup,
@@ -142,6 +147,7 @@ import {
   orderConfirmationAttempt,
   orderPayment,
   orderRestock,
+  orderReturn,
   checkoutDraft,
 } from "./orders-schema.js";
 import {
@@ -2875,6 +2881,23 @@ export class OrdersService implements OrdersPathaoPort {
           { errorCode: "ORDER_RESTOCK_EXCEEDS_ITEMS" },
         );
       }
+      // Inspection gate (P2-9): only quantities from an inspected
+      // restockable return may go back into stock.
+      const inspected = inspectedRestockableQuantities(
+        await this.loadReturns(transaction, order.id),
+      );
+      if (
+        input.items.some(
+          (item) =>
+            item.quantity >
+            (inspected.get(item.variantId) ?? 0) -
+              (restocked.get(item.variantId) ?? 0),
+        )
+      ) {
+        throw new UnprocessableEntityException(RETURN_GATE_MESSAGE, {
+          errorCode: "ORDER_RETURN_INSPECTION_REQUIRED",
+        });
+      }
       await transaction.insert(orderRestock).values(
         input.items.map((item) => ({
           ...item,
@@ -2897,6 +2920,20 @@ export class OrdersService implements OrdersPathaoPort {
       });
     });
     return this.getManagementDetail(orderId);
+  }
+
+  private async loadReturns(
+    database: Pick<AuditTransaction, "select">,
+    orderId: string,
+  ) {
+    return database
+      .select({
+        status: orderReturn.status,
+        outcome: orderReturn.outcome,
+        items: orderReturn.items,
+      })
+      .from(orderReturn)
+      .where(eq(orderReturn.orderId, orderId));
   }
 
   private async loadRestockedQuantities(
@@ -3032,6 +3069,15 @@ export class OrdersService implements OrdersPathaoPort {
         payments,
       );
       assertRefundable(amountBdt, advanceBdt || returnBdt);
+      if (advanceBdt === 0) {
+        // Return refund (not advance refund): inspection gate (P2-9).
+        const returns = await this.loadReturns(transaction, order.id);
+        if (!hasMoneyBackReturn(returns)) {
+          throw new UnprocessableEntityException(RETURN_GATE_MESSAGE, {
+            errorCode: "ORDER_RETURN_INSPECTION_REQUIRED",
+          });
+        }
+      }
       await this.savePayment(transaction, order, staffId, {
         amountBdt,
         method,
@@ -3262,6 +3308,11 @@ export class OrdersService implements OrdersPathaoPort {
       await this.loadPayments(transaction, original.id),
     );
     assertRefundable(input.creditBdt, returnBdt);
+    if (!hasMoneyBackReturn(await this.loadReturns(transaction, original.id))) {
+      throw new UnprocessableEntityException(RETURN_GATE_MESSAGE, {
+        errorCode: "ORDER_RETURN_INSPECTION_REQUIRED",
+      });
+    }
     await this.savePayment(transaction, original, staffId, {
       kind: "return_refund",
       amountBdt: input.creditBdt,

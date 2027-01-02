@@ -21,6 +21,10 @@ import {
   OrderPaymentRemoveInputSchema,
   OrderConfirmationAttemptInputSchema,
   OrderRestockInputSchema,
+  OrderReturnInputSchema,
+  OrderReturnInspectionInputSchema,
+  OrderReturnListSchema,
+  OrderReturnSchema,
   OrderSchema,
   OrderStatusUpdateInputSchema,
   ManualOrderCreateInputSchema,
@@ -46,6 +50,10 @@ import {
   type OrderPaymentRemoveInput,
   type OrderConfirmationAttemptInput,
   type OrderRestockInput,
+  type OrderReturn,
+  type OrderReturnInput,
+  type OrderReturnInspectionInput,
+  type OrderReturnList,
   type OrderStatusUpdateInput,
   type CheckoutDraftSave,
   type ManualOrderCreateInput,
@@ -309,6 +317,51 @@ export async function restockOrderItems(
     },
   );
   return readResponse(response, OrderManagementDetailSchema);
+}
+
+export async function listOrderReturns(
+  orderId: string,
+): Promise<OrderReturnList> {
+  const response = await fetch(
+    `${API_V1_BASE_PATH}/orders/manage/${encodeURIComponent(orderId)}/returns`,
+    { cache: "no-store", credentials: "same-origin" },
+  );
+  return readResponse(response, OrderReturnListSchema);
+}
+
+export async function recordOrderReturn(
+  orderId: string,
+  input: OrderReturnInput,
+): Promise<OrderReturn> {
+  const response = await fetch(
+    `${API_V1_BASE_PATH}/orders/manage/${encodeURIComponent(orderId)}/returns`,
+    {
+      method: "POST",
+      cache: "no-store",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(OrderReturnInputSchema.parse(input)),
+    },
+  );
+  return readResponse(response, OrderReturnSchema);
+}
+
+export async function inspectOrderReturn(
+  orderId: string,
+  returnId: string,
+  input: OrderReturnInspectionInput,
+): Promise<OrderReturn> {
+  const response = await fetch(
+    `${API_V1_BASE_PATH}/orders/manage/${encodeURIComponent(orderId)}/returns/${encodeURIComponent(returnId)}/inspect`,
+    {
+      method: "POST",
+      cache: "no-store",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(OrderReturnInspectionInputSchema.parse(input)),
+    },
+  );
+  return readResponse(response, OrderReturnSchema);
 }
 
 export async function recordOrderPayment(

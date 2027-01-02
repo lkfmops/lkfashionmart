@@ -15,6 +15,7 @@ export * from "./confirmation-attempt.js";
 export * from "./cod-collection.js";
 export * from "./cod-reservation.js";
 export * from "./refund-signal.js";
+export * from "./returns.js";
 import {
   CancelReasonCodeSchema,
   HoldReasonCodeSchema,

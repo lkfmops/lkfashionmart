@@ -76,6 +76,7 @@ const runtimeTableGrants = [
   ["orders", "cod_collection_event", ["SELECT", "INSERT"]],
   ["orders", "cod_reservation_policy", ["SELECT", "INSERT", "UPDATE"]],
   ["orders", "order_restock", ["SELECT", "INSERT"]],
+  ["orders", "order_return", ["SELECT", "INSERT", "UPDATE"]],
   ["orders", "idempotency", ["SELECT", "INSERT"]],
   ["orders", "order_reference_counter", ["SELECT", "INSERT", "UPDATE"]],
   // Renumbering runs as the database owner; the API only resolves aliases.

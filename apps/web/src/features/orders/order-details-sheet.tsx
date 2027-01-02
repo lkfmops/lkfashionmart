@@ -30,6 +30,7 @@ import { OrderPaymentsPanel } from "./order-payments-panel";
 import type { OrderItems } from "./order-item-card";
 import { OrderItemsEditor } from "./order-items-editor";
 import { OrderRestockPanel } from "./order-restock-panel";
+import { OrderReturnsPanel } from "./order-returns-panel";
 import { OrderStatusMenu } from "./order-status-menu";
 import { OrderChannelLabel } from "./order-channel-icon";
 import { CancelOrderDialog, HoldOrderDialog } from "./order-status-dialogs";
@@ -681,6 +682,7 @@ function OrderDetailsSheetContent({
               </ul>
             </section>
 
+            <OrderReturnsPanel order={order} />
             <OrderRestockPanel onUpdated={applyUpdatedOrder} order={order} />
 
             <dl className="grid gap-2 border-t border-border pt-4 text-sm">
