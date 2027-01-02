@@ -4,7 +4,10 @@ import { DEFAULT_LIST_PAGE_SIZE } from "@lkfashionmart/contracts";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { getDashboardExceptions } from "@/features/dashboard/dashboard-queries";
 import { CodCollectionPanel } from "@/features/orders/cod-collection-panel";
-import { getCodCollectionEventsForPage } from "@/features/orders/cod-collection-queries";
+import {
+  getCodCollectionEventsForPage,
+  getCodReconciliationForPage,
+} from "@/features/orders/cod-collection-queries";
 import { DeliveryIssuesManager } from "@/features/orders/delivery-issues-manager";
 import {
   getPathaoManagementIssuesForPage,
@@ -66,6 +69,7 @@ export default async function DeliveryIssuesPage({
   }
   const exceptions = await getDashboardExceptions();
   const codCollection = await getCodCollectionEventsForPage();
+  const reconciliation = await getCodReconciliationForPage();
   return (
     <>
       <DeliveryIssuesManager
@@ -90,6 +94,47 @@ export default async function DeliveryIssuesPage({
           </p>
         </section>
       )}
+      {"value" in reconciliation ? (
+        <section
+          aria-labelledby="cod-reconciliation-heading"
+          className="mt-10 grid gap-3"
+        >
+          <h2 className="text-lg font-semibold" id="cod-reconciliation-heading">
+            COD reconciliation exceptions ({reconciliation.value.exceptionCount}
+            )
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Derived from the ledger versus each order&apos;s collection record.
+            Resolve by recording the missing ledger event or correcting the
+            collection; nothing here changes money by itself.
+          </p>
+          {reconciliation.value.rows
+            .filter((row) => row.exceptions.length > 0)
+            .map((row) => (
+              <div
+                className="rounded-xl border border-border p-4 text-sm"
+                key={row.orderId}
+              >
+                <p className="font-medium">
+                  {row.orderReference} — due ৳{row.codAmountDueBdt}, order:{" "}
+                  {row.orderCollectionStatus}
+                  {row.orderCollectedAmountBdt !== null
+                    ? ` ৳${row.orderCollectedAmountBdt}`
+                    : ""}
+                  , ledger stage: {row.ledgerStage ?? "none"}
+                </p>
+                <p className="mt-1 text-muted-foreground">
+                  {row.exceptions.join(", ").replaceAll("_", " ")}
+                </p>
+              </div>
+            ))}
+          {reconciliation.value.exceptionCount === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No exceptions: ledger and orders agree.
+            </p>
+          ) : null}
+        </section>
+      ) : null}
     </>
   );
 }

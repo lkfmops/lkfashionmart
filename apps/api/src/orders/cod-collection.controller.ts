@@ -45,6 +45,12 @@ export class CodCollectionController {
     return this.codCollection.listEvents(query);
   }
 
+  @Get("reconciliation")
+  @Header("Cache-Control", "no-store")
+  reconciliation() {
+    return this.codCollection.reconciliation();
+  }
+
   @Post()
   @Header("Cache-Control", "no-store")
   @HttpCode(201)
