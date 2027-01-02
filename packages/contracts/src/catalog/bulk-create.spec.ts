@@ -124,7 +124,7 @@ describe("runBulkImageUploads", () => {
     let active = 0;
     let peak = 0;
     const attempts = new Map<string, number>();
-    const sleep = vi.fn(async () => undefined);
+    const sleep = vi.fn(async (_ms: number) => undefined);
     const results = await runBulkImageUploads(
       ["a", "b", "c", "d", "e", "f", "g", "h"],
       async (item) => {
@@ -165,7 +165,7 @@ describe("runBulkImageUploads", () => {
   });
 
   it("does not retry final errors and reports per-item failure", async () => {
-    const sleep = vi.fn(async () => undefined);
+    const sleep = vi.fn(async (_ms: number) => undefined);
     const results = await runBulkImageUploads(
       ["bad", "flaky"],
       async (item) =>

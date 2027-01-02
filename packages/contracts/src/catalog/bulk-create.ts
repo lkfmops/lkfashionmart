@@ -407,7 +407,9 @@ export async function runBulkImageUploads<T>(
     options.sleep ??
     ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const random = options.random ?? Math.random;
-  const results: Array<BulkUploadResult<T>> = new Array(items.length);
+  const results: Array<BulkUploadResult<T>> = Array.from({
+    length: items.length,
+  });
   let next = 0;
 
   async function worker(): Promise<void> {
