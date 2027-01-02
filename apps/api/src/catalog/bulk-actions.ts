@@ -254,7 +254,11 @@ function classifyCategory(
 ): BulkActionClassification {
   const target = context.targetCategory;
   if (!target) {
-    return { status: "blocked", reason: "Target category not found.", diff: [] };
+    return {
+      status: "blocked",
+      reason: "Target category not found.",
+      diff: [],
+    };
   }
   if (target.blocker) {
     return { status: "blocked", reason: target.blocker, diff: [] };

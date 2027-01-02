@@ -40,8 +40,10 @@ function state(
 describe("classifyBulkAction", () => {
   it("publishes ready drafts, skips published, blocks with reasons", () => {
     expect(
-      classifyBulkAction({ action: "publish", productIds: [productId] }, state())
-        .status,
+      classifyBulkAction(
+        { action: "publish", productIds: [productId] },
+        state(),
+      ).status,
     ).toBe("ready");
     expect(
       classifyBulkAction(

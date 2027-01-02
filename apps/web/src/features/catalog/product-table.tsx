@@ -286,9 +286,7 @@ export function ProductTable({
           {resolvingSelection && (
             <LoaderCircle aria-hidden="true" className="animate-spin" />
           )}
-          {resolvingSelection
-            ? "Selecting…"
-            : "Select all matching filter"}
+          {resolvingSelection ? "Selecting…" : "Select all matching filter"}
         </Button>
         {selectedIds.size > 0 && (
           <>

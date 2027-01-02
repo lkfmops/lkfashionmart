@@ -313,9 +313,7 @@ export class CatalogBulkActionsService {
         .limit(1);
       if (!batch) throw new NotFoundException("Bulk batch not found");
       if (batch.mode !== "bulk-action") {
-        throw new BadRequestException(
-          "This batch is not a bulk action batch.",
-        );
+        throw new BadRequestException("This batch is not a bulk action batch.");
       }
       const summary = batch.summary as BulkActionBatchSummary;
       const snapshot = summary.snapshot ?? [];
@@ -591,10 +589,11 @@ export class CatalogBulkActionsService {
             variantId: variant.variantId,
             quantityDelta: delta,
             quantityAfter: next,
-            reason: `Bulk stock ${input.mode} ${input.quantity}: ${input.reason} (batch ${batchId})`.slice(
-              0,
-              500,
-            ),
+            reason:
+              `Bulk stock ${input.mode} ${input.quantity}: ${input.reason} (batch ${batchId})`.slice(
+                0,
+                500,
+              ),
             actorId: actor.id,
             commandId: randomUUID(),
           });
@@ -637,9 +636,7 @@ export class CatalogBulkActionsService {
     lock: boolean,
   ): Promise<ClassifiedItem[]> {
     const states = await this.loadStates(transaction, input.productIds, lock);
-    const stateById = new Map(
-      states.map((state) => [state.productId, state]),
-    );
+    const stateById = new Map(states.map((state) => [state.productId, state]));
     const context = await this.actionContext(transaction, input, states);
     return input.productIds.map((productId) => {
       const state = stateById.get(productId) ?? null;
@@ -864,8 +861,7 @@ export class CatalogBulkActionsService {
           sku: variant.sku,
           priceBdt: variant.priceBdt,
           compareAtPriceBdt: variant.compareAtPriceBdt,
-          quantityOnHand:
-            balanceByVariant.get(variant.id)?.quantityOnHand ?? 0,
+          quantityOnHand: balanceByVariant.get(variant.id)?.quantityOnHand ?? 0,
           quantityReserved:
             balanceByVariant.get(variant.id)?.quantityReserved ?? 0,
         }),
@@ -961,8 +957,7 @@ function previewFrom(
   classified: ClassifiedItem[],
 ): CatalogBulkActionPreview {
   const counts = {
-    ready: classified.filter((entry) => entry.item.status === "ready")
-      .length,
+    ready: classified.filter((entry) => entry.item.status === "ready").length,
     blocked: classified.filter((entry) => entry.item.status === "blocked")
       .length,
     already: classified.filter((entry) => entry.item.status === "already")

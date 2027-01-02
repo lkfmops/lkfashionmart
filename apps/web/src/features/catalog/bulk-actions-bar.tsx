@@ -145,8 +145,7 @@ export function BulkActionsBar({
     () =>
       categoryOptions.filter(
         (category) =>
-          category.isLeaf &&
-          (category.membershipRule ?? "manual") === "manual",
+          category.isLeaf && (category.membershipRule ?? "manual") === "manual",
       ),
     [categoryOptions],
   );
@@ -472,8 +471,7 @@ export function BulkActionsBar({
           </div>
           {result.replayed && (
             <p className="mt-1 text-sm text-muted-foreground">
-              This batch was already applied earlier; nothing was applied
-              twice.
+              This batch was already applied earlier; nothing was applied twice.
             </p>
           )}
           {result.failures.length > 0 && (
@@ -508,8 +506,8 @@ export function BulkActionsBar({
                     ))}
                   {undoResult.failures.length > MAX_RENDERED_ROWS && (
                     <li className="text-muted-foreground">
-                      …and {undoResult.failures.length - MAX_RENDERED_ROWS}{" "}
-                      more undo failures not shown.
+                      …and {undoResult.failures.length - MAX_RENDERED_ROWS} more
+                      undo failures not shown.
                     </li>
                   )}
                 </ul>
