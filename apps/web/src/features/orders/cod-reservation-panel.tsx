@@ -112,7 +112,12 @@ export function CodReservationPanel() {
         </div>
         {fields.map(([key, label]) => (
           <div key={key} className="grid gap-1">
-            <label htmlFor={`reservation-${key}`} className="text-sm font-medium">{label}</label>
+            <label
+              htmlFor={`reservation-${key}`}
+              className="text-sm font-medium"
+            >
+              {label}
+            </label>
             <Input
               id={`reservation-${key}`}
               type="number"
