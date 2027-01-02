@@ -18,7 +18,7 @@ const applicationSchemas = [
   "whatsapp",
 ] as const;
 
-const runtimeTableGrants = [
+export const runtimeTableGrants = [
   ["identity", "user", ["SELECT", "INSERT", "UPDATE"]],
   ["identity", "account", ["SELECT", "INSERT", "UPDATE", "DELETE"]],
   ["identity", "session", ["SELECT", "INSERT", "UPDATE", "DELETE"]],
@@ -40,6 +40,8 @@ const runtimeTableGrants = [
   ["catalog", "slug_redirect", ["SELECT", "INSERT", "UPDATE", "DELETE"]],
   ["catalog", "review_request", ["SELECT", "INSERT", "UPDATE"]],
   ["catalog", "review_setting", ["SELECT", "INSERT", "UPDATE"]],
+  // Bulk-create batch audit/idempotency/undo record: never deleted.
+  ["catalog", "bulk_batch", ["SELECT", "INSERT", "UPDATE"]],
   ["inventory", "stock_balance", ["SELECT", "INSERT", "UPDATE"]],
   ["inventory", "stock_movement", ["SELECT", "INSERT"]],
   ["inventory", "stock_reservation", ["SELECT", "INSERT", "UPDATE"]],
