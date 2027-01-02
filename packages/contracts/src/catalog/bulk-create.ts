@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_CATALOG_MEDIA_UPLOAD_CONCURRENCY } from "./media.js";
 import { CatalogAudienceSchema } from "./products.js";
 
 /**
@@ -170,3 +171,287 @@ export const CatalogBulkUndoResultSchema = z.strictObject({
   undone: z.number().int().min(0),
 });
 export type CatalogBulkUndoResult = z.infer<typeof CatalogBulkUndoResultSchema>;
+
+/**
+ * Image filename matching. A design name may itself contain a colour word
+ * ("black cat", "red cherry", "white dot"), so a colour only counts as the
+ * garment colour when it sits in the garment-colour segment of the filename:
+ * immediately after a "kids" token (lkfm-kids-<colour>-...-<design>-...),
+ * at the start of the filename, or directly beside the design name/code.
+ * Any other colour word belongs to the design name and must never steal a
+ * cell. Ambiguous or duplicate files are reported unmatched, never guessed.
+ */
+export interface BulkImageMatchDesign {
+  code: string;
+  name: string;
+}
+
+export interface BulkImageMatchResult {
+  /** `${designCode}/${colourCode}` -> filename */
+  matched: Map<string, string>;
+  unmatched: string[];
+}
+
+function filenameTokens(filename: string): string[] {
+  return filename
+    .toLowerCase()
+    .replace(/\.[a-z0-9]+$/i, "")
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+function tokenMatches(filenameToken: string, designToken: string): boolean {
+  if (filenameToken === designToken) return true;
+  // Design "Black Cat Stretch" vs filename "black-cat-stretching-...".
+  return (
+    designToken.length >= 4 &&
+    filenameToken.startsWith(designToken) &&
+    ["ing", "ed", "es", "s"].includes(filenameToken.slice(designToken.length))
+  );
+}
+
+function tokenSequence(tokens: string[], sequence: string[]): number[] {
+  const starts: number[] = [];
+  if (sequence.length === 0) return starts;
+  for (let i = 0; i + sequence.length <= tokens.length; i += 1) {
+    if (
+      sequence.every((token, offset) =>
+        tokenMatches(tokens[i + offset] ?? "", token),
+      )
+    ) {
+      starts.push(i);
+    }
+  }
+  return starts;
+}
+
+/** Longest colour code whose tokens start exactly at `start`, if any. */
+function colourAt(tokens: string[], start: number): string | null {
+  const byLength = [...BULK_CREATE_COLOURS].sort(
+    (a, b) => b.code.split("-").length - a.code.split("-").length,
+  );
+  for (const colour of byLength) {
+    const parts = colour.code.split("-");
+    if (parts.every((part, offset) => tokens[start + offset] === part)) {
+      return colour.code;
+    }
+  }
+  return null;
+}
+
+function garmentColour(
+  tokens: string[],
+  designSpans: Array<{ start: number; end: number }>,
+): string | null {
+  const overlapsDesign = (start: number, colour: string) =>
+    designSpans.some(
+      (span) =>
+        start < span.end && start + colour.split("-").length > span.start,
+    );
+  // 1. lkfm-kids-<colour>-... segment.
+  for (let i = 0; i < tokens.length; i += 1) {
+    if (tokens[i] === "kids") {
+      const colour = colourAt(tokens, i + 1);
+      if (colour && !overlapsDesign(i + 1, colour)) return colour;
+    }
+  }
+  // 2. Filename starts with the garment colour, e.g. white-black-cat.png.
+  //    A leading colour that is part of the design name does not count.
+  const leading = colourAt(tokens, 0);
+  if (leading && !overlapsDesign(0, leading)) return leading;
+  // 3. Colour directly beside the design name/code, e.g.
+  //    black-cat-stretch-white.png or BCAT-white.png.
+  const beside = new Set<string>();
+  for (const span of designSpans) {
+    const after = colourAt(tokens, span.end);
+    if (after) beside.add(after);
+    for (const colour of BULK_CREATE_COLOURS) {
+      const parts = colour.code.split("-");
+      const start = span.start - parts.length;
+      if (start >= 0 && colourAt(tokens, start) === colour.code) {
+        beside.add(colour.code);
+      }
+    }
+  }
+  if (beside.size === 1) return [...beside][0] ?? null;
+  if (beside.size > 1) return null;
+  // 4. Exactly one colour occurrence outside the design name.
+  const outside = new Set<string>();
+  for (let i = 0; i < tokens.length; i += 1) {
+    if (designSpans.some((span) => i >= span.start && i < span.end)) {
+      continue;
+    }
+    const colour = colourAt(tokens, i);
+    if (colour) outside.add(colour);
+  }
+  return outside.size === 1 ? ([...outside][0] ?? null) : null;
+}
+
+export function matchBulkCreateImageFiles(
+  filenames: string[],
+  designs: BulkImageMatchDesign[],
+): BulkImageMatchResult {
+  const matched = new Map<string, string>();
+  const unmatched: string[] = [];
+  const duplicates = new Set<string>();
+
+  for (const filename of filenames) {
+    const tokens = filenameTokens(filename);
+    // Longest design name/code match wins; a tie between designs is
+    // ambiguous and stays unmatched.
+    let best: {
+      design: BulkImageMatchDesign;
+      spans: Array<{ start: number; end: number }>;
+      length: number;
+    } | null = null;
+    let tied = false;
+    for (const design of designs) {
+      const spans: Array<{ start: number; end: number }> = [];
+      let length = 0;
+      for (const sequence of [
+        filenameTokens(design.name),
+        filenameTokens(design.code),
+      ]) {
+        for (const start of tokenSequence(tokens, sequence)) {
+          spans.push({ start, end: start + sequence.length });
+          length = Math.max(length, sequence.length);
+        }
+      }
+      if (spans.length === 0) continue;
+      if (!best || length > best.length) {
+        best = { design, spans, length };
+        tied = false;
+      } else if (length === best.length && design.code !== best.design.code) {
+        tied = true;
+      }
+    }
+    const colour = best && !tied ? garmentColour(tokens, best.spans) : null;
+    if (!best || tied || !colour) {
+      unmatched.push(filename);
+      continue;
+    }
+    const key = `${best.design.code}/${colour}`;
+    if (matched.has(key)) {
+      // Two files claim one cell: neither is silently preferred.
+      duplicates.add(key);
+      unmatched.push(filename);
+      continue;
+    }
+    matched.set(key, filename);
+  }
+  for (const key of duplicates) {
+    const filename = matched.get(key);
+    if (filename) unmatched.push(filename);
+    matched.delete(key);
+  }
+  return { matched, unmatched };
+}
+
+/**
+ * Alt text hygiene: dimensions ("4000x4000") and file extensions are
+ * filename junk, never descriptive alt text.
+ */
+export function cleanBulkAltText(text: string): string {
+  return text
+    .replace(/\b\d{2,5}\s*[x×]\s*\d{2,5}\b/gi, " ")
+    .replace(/\.(?:jpe?g|png|webp|gif|avif)\b/gi, " ")
+    .replace(/\s+([,.;:!?])/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export interface BulkUploadOutcome {
+  ok: boolean;
+  status?: number;
+  error?: string;
+}
+
+export interface BulkUploadResult<T> {
+  item: T;
+  ok: boolean;
+  attempts: number;
+  error?: string;
+}
+
+export interface BulkUploadOptions<T> {
+  concurrency?: number;
+  maxAttempts?: number;
+  baseDelayMs?: number;
+  sleep?: (ms: number) => Promise<void>;
+  random?: () => number;
+  onResult?: (result: BulkUploadResult<T>) => void;
+}
+
+/**
+ * Bounded-concurrency uploads with retry/backoff. Concurrency defaults to
+ * the media pipeline's own limit: exceeding it only earns 429 capacity
+ * rejections. Capacity (429), server (5xx) and network failures retry;
+ * other failures are final. Callers must reuse a stable idempotency key
+ * per item across attempts so a retry cannot duplicate media.
+ */
+export async function runBulkImageUploads<T>(
+  items: T[],
+  upload: (item: T) => Promise<BulkUploadOutcome>,
+  options: BulkUploadOptions<T> = {},
+): Promise<Array<BulkUploadResult<T>>> {
+  const concurrency = Math.max(
+    1,
+    Math.min(
+      options.concurrency ?? MAX_CATALOG_MEDIA_UPLOAD_CONCURRENCY,
+      MAX_CATALOG_MEDIA_UPLOAD_CONCURRENCY,
+    ),
+  );
+  const maxAttempts = Math.max(1, options.maxAttempts ?? 4);
+  const baseDelayMs = options.baseDelayMs ?? 1_000;
+  const sleep =
+    options.sleep ??
+    ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const random = options.random ?? Math.random;
+  const results: Array<BulkUploadResult<T>> = Array.from({
+    length: items.length,
+  });
+  let next = 0;
+
+  async function worker(): Promise<void> {
+    for (;;) {
+      const index = next;
+      next += 1;
+      const item = items[index];
+      if (item === undefined) return;
+      let attempts = 0;
+      let outcome: BulkUploadOutcome = { ok: false, error: "Not attempted." };
+      while (attempts < maxAttempts) {
+        attempts += 1;
+        try {
+          outcome = await upload(item);
+        } catch (error) {
+          outcome = {
+            ok: false,
+            error: error instanceof Error ? error.message : "Upload failed.",
+          };
+        }
+        if (outcome.ok) break;
+        const retryable =
+          outcome.status === undefined ||
+          outcome.status === 429 ||
+          outcome.status >= 500;
+        if (!retryable || attempts >= maxAttempts) break;
+        const backoff = baseDelayMs * 2 ** (attempts - 1);
+        await sleep(backoff + Math.floor(random() * baseDelayMs));
+      }
+      const result: BulkUploadResult<T> = {
+        item,
+        ok: outcome.ok,
+        attempts,
+        ...(outcome.ok ? {} : { error: outcome.error ?? "Upload failed." }),
+      };
+      results[index] = result;
+      options.onResult?.(result);
+    }
+  }
+
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, items.length) }, () => worker()),
+  );
+  return results;
+}

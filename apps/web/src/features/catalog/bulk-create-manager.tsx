@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BULK_CREATE_COLOURS,
   BULK_CREATE_DEFAULT_SIZES,
   CatalogBulkCreateCommitResultSchema,
   CatalogBulkCreatePreviewSchema,
   CatalogBulkPublishResultSchema,
+  matchBulkCreateImageFiles,
+  runBulkImageUploads,
   type CatalogBulkCreateCommitResult,
   type CatalogBulkCreateInput,
   type CatalogBulkCreatePreview,
@@ -49,18 +51,11 @@ const initialDefaults: Defaults = {
   sizes: BULK_CREATE_DEFAULT_SIZES.join(", "),
   titleTemplate: "{design} Baby Boys Set - {colour}",
   descriptionTemplate:
-    "Boys oversized t-shirt and short pant set with {design} print in {colour}. Sizes 3-12 years. Cash on delivery across Bangladesh.",
+    "Boys t-shirt and short pant set with {design} print in {colour}. Sizes 3-12 years. Cash on delivery across Bangladesh.",
   altTemplate: "LKFM {design} baby boys set {colour} Bangladesh",
   designs: "BEEP, Beep Beep Car",
   colours: BULK_CREATE_COLOURS.slice(0, 8).map((colour) => colour.code),
 };
-
-function slugify(value: string): string {
-  return value
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
 
 function parseDesigns(text: string) {
   return text
@@ -121,6 +116,8 @@ export function BulkCreateManager({
   const [status, setStatus] = useState<string>("");
   const [busy, setBusy] = useState(false);
   const [uploaded, setUploaded] = useState(0);
+  const [imageStatus, setImageStatus] = useState<Record<string, string>>({});
+  const commandIds = useRef(new Map<string, string>());
 
   useEffect(() => {
     try {
@@ -146,19 +143,19 @@ export function BulkCreateManager({
   const cellKey = (designCode: string, colourCode: string) =>
     `${designCode}/${colourCode}`;
 
-  const matchedFile = (
-    designCode: string,
-    designName: string,
-    colourCode: string,
-  ) => {
-    const designSlug = slugify(designName);
-    return files.find((file) => {
-      const name = file.name.toLowerCase();
-      return (
-        name.includes(colourCode) &&
-        (name.includes(designCode.toLowerCase()) || name.includes(designSlug))
-      );
-    });
+  // Exact garment-colour segment matching: a colour word inside the design
+  // name ("black cat") never steals another colour's cell.
+  const imageMatch = useMemo(
+    () =>
+      matchBulkCreateImageFiles(
+        files.map((file) => file.name),
+        designs,
+      ),
+    [files, designs],
+  );
+  const matchedFile = (designCode: string, colourCode: string) => {
+    const filename = imageMatch.matched.get(`${designCode}/${colourCode}`);
+    return filename ? files.find((file) => file.name === filename) : undefined;
   };
 
   const selectedCells = designs.flatMap((design) =>
@@ -169,8 +166,7 @@ export function BulkCreateManager({
       .map((colourCode) => ({ design, colourCode })),
   );
   const missingImages = selectedCells.filter(
-    ({ design, colourCode }) =>
-      !matchedFile(design.code, design.name, colourCode),
+    ({ design, colourCode }) => !matchedFile(design.code, colourCode),
   );
   const totalUnits =
     selectedCells.length * sizes.length * defaults.stockPerVariant;
@@ -199,7 +195,7 @@ export function BulkCreateManager({
       cells: selectedCells.map(({ design, colourCode }) => ({
         designCode: design.code,
         colourCode,
-        imageFilename: matchedFile(design.code, design.name, colourCode)!.name,
+        imageFilename: matchedFile(design.code, colourCode)!.name,
       })),
     };
   }
@@ -228,6 +224,82 @@ export function BulkCreateManager({
     }
   }
 
+  type CreatedEntry = CatalogBulkCreateCommitResult["created"][number];
+
+  // Bounded to the media pipeline limit with retry/backoff on capacity
+  // errors. A stable commandId per product makes retries idempotent.
+  async function uploadEntries(entries: CreatedEntry[]): Promise<string[]> {
+    setImageStatus((current) => ({
+      ...current,
+      ...Object.fromEntries(entries.map((entry) => [entry.slug, "uploading"])),
+    }));
+    const results = await runBulkImageUploads(entries, async (entry) => {
+      const file = files.find((f) => f.name === entry.imageFilename);
+      if (!file) return { ok: false, status: 400, error: "image file missing" };
+      let commandId = commandIds.current.get(entry.productId);
+      if (!commandId) {
+        commandId = crypto.randomUUID();
+        commandIds.current.set(entry.productId, commandId);
+      }
+      const upload = await uploadCatalogProductMedia(
+        entry.productId,
+        {
+          commandId,
+          altText: entry.altText,
+          reason: "Bulk create product image",
+        },
+        file,
+      );
+      return upload.ok
+        ? { ok: true }
+        : {
+            ok: false,
+            status: upload.status,
+            error: await errorMessage(upload),
+          };
+    });
+    setImageStatus((current) => ({
+      ...current,
+      ...Object.fromEntries(
+        results.map((result) => [
+          result.item.slug,
+          result.ok ? "done" : `failed: ${result.error ?? "upload failed"}`,
+        ]),
+      ),
+    }));
+    setUploaded(
+      (current) => current + results.filter((result) => result.ok).length,
+    );
+    return results
+      .filter((result) => !result.ok)
+      .map((result) => `${result.item.slug}: ${result.error ?? "failed"}`);
+  }
+
+  const failedEntries = commit
+    ? commit.created.filter((entry) =>
+        (imageStatus[entry.slug] ?? "").startsWith("failed"),
+      )
+    : [];
+
+  async function runRetryMissing() {
+    if (!commit || failedEntries.length === 0) return;
+    setBusy(true);
+    try {
+      setStatus(`Retrying ${failedEntries.length} missing image(s)…`);
+      const failures = await uploadEntries(failedEntries);
+      await revalidateCatalogCache(commit.created.map((entry) => entry.slug));
+      setStatus(
+        failures.length
+          ? `Image failures remain: ${failures.join("; ")}. Fix and retry missing images before publishing.`
+          : "All images uploaded. Spot-check, then Publish all.",
+      );
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Retry failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function runCommit() {
     const input = buildInput();
     if (!input || !preview) return;
@@ -246,41 +318,16 @@ export function BulkCreateManager({
       if (!parsed.success) throw new Error("Commit response was invalid.");
       setCommit(parsed.data);
 
-      const failures: string[] = [];
-      let done = 0;
-      const queue = [...parsed.data.created];
-      async function worker() {
-        for (;;) {
-          const entry = queue.shift();
-          if (!entry) return;
-          const file = files.find((f) => f.name === entry.imageFilename);
-          if (!file) {
-            failures.push(`${entry.slug}: image file missing`);
-            continue;
-          }
-          const upload = await uploadCatalogProductMedia(
-            entry.productId,
-            {
-              commandId: crypto.randomUUID(),
-              altText: entry.altText,
-              reason: "Bulk create product image",
-            },
-            file,
-          );
-          if (!upload.ok) {
-            failures.push(`${entry.slug}: ${await errorMessage(upload)}`);
-          }
-          done += 1;
-          setUploaded(done);
-        }
-      }
-      await Promise.all([worker(), worker(), worker(), worker()]);
+      setStatus(
+        `Created ${parsed.data.created.length} drafts; uploading images…`,
+      );
+      const failures = await uploadEntries(parsed.data.created);
       await revalidateCatalogCache(
         parsed.data.created.map((entry) => entry.slug),
       );
       setStatus(
         failures.length
-          ? `Created ${parsed.data.created.length} drafts; image failures: ${failures.join("; ")}`
+          ? `Created ${parsed.data.created.length} drafts; image failures: ${failures.join("; ")}. Use Retry missing images before publishing.`
           : `Created ${parsed.data.created.length} draft products with images. Spot-check, then Publish all.`,
       );
     } catch (error) {
@@ -482,11 +529,7 @@ export function BulkCreateManager({
                   {defaults.colours.map((colourCode) => {
                     const key = cellKey(design.code, colourCode);
                     const enabled = !disabledCells.has(key);
-                    const file = matchedFile(
-                      design.code,
-                      design.name,
-                      colourCode,
-                    );
+                    const file = matchedFile(design.code, colourCode);
                     return (
                       <td key={colourCode} className="p-2">
                         <label className="flex items-center gap-2">
@@ -532,9 +575,11 @@ export function BulkCreateManager({
       <section className="mt-6 rounded-2xl border border-border bg-card/70 p-5">
         <h2 className="text-lg font-semibold">Images</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Drop all product images at once. Files match a cell when the filename
-          contains the colour code and the design name/code, e.g.
-          lkfm-kids-white-…-beep-beep-car-….png
+          Drop all product images at once. The garment colour is read from the
+          colour segment of the filename, e.g.
+          lkfm-kids-white-…-black-cat-stretching-….png — a colour word inside
+          the design name never steals another cell. Ambiguous files stay
+          unmatched below instead of being guessed.
         </p>
         <Input
           className="mt-3"
@@ -544,8 +589,27 @@ export function BulkCreateManager({
           onChange={(event) => setFiles(Array.from(event.target.files ?? []))}
         />
         <p className="mt-2 text-sm text-muted-foreground">
-          {files.length} file(s) selected
+          {files.length} file(s) selected · {imageMatch.matched.size} matched
+          {imageMatch.unmatched.length > 0
+            ? ` · ${imageMatch.unmatched.length} unmatched`
+            : ""}
         </p>
+        {imageMatch.unmatched.length > 0 ? (
+          <ul className="mt-2 list-disc pl-5 text-sm text-destructive">
+            {imageMatch.unmatched.map((filename) => (
+              <li key={filename}>Unmatched: {filename}</li>
+            ))}
+          </ul>
+        ) : null}
+        {commit && Object.keys(imageStatus).length > 0 ? (
+          <ul className="mt-3 grid gap-1 text-sm">
+            {commit.created.map((entry) => (
+              <li key={entry.slug}>
+                {entry.slug}: {imageStatus[entry.slug] ?? "pending"}
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </section>
 
       <div className="mt-6 flex flex-wrap gap-3">
@@ -564,7 +628,17 @@ export function BulkCreateManager({
         >
           Commit as Draft
         </Button>
-        <Button disabled={busy || !commit} onClick={runPublish}>
+        <Button
+          disabled={busy || !commit || failedEntries.length === 0}
+          onClick={runRetryMissing}
+        >
+          Retry missing images
+          {failedEntries.length > 0 ? ` (${failedEntries.length})` : ""}
+        </Button>
+        <Button
+          disabled={busy || !commit || failedEntries.length > 0}
+          onClick={runPublish}
+        >
           Publish all
         </Button>
         <Button

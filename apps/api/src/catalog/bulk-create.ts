@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   BULK_CREATE_COLOURS,
+  cleanBulkAltText,
   type BulkCreateColour,
   type CatalogBulkCreateInput,
 } from "@lkfashionmart/contracts";
@@ -173,10 +174,10 @@ export function expandBulkCreate(input: CatalogBulkCreateInput): BulkExpansion {
         designName,
         colour.name,
       ),
-      altText: renderTemplate(input.altTemplate, designName, colour.name).slice(
-        0,
-        500,
-      ),
+      // Alt hygiene: strip dimensions/extensions a template may inject.
+      altText: cleanBulkAltText(
+        renderTemplate(input.altTemplate, designName, colour.name),
+      ).slice(0, 500),
       imageFilename: cell.imageFilename,
       variants,
     });

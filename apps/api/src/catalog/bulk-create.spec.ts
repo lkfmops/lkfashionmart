@@ -94,6 +94,16 @@ describe("expandBulkCreate", () => {
     expect(bulkCreateInputHash(reordered)).toBe(bulkCreateInputHash(base));
   });
 
+  it("alt text never carries dimensions or file extensions", () => {
+    const { products } = expandBulkCreate({
+      ...base,
+      altTemplate: "LKFM {design} set {colour} Bangladesh 4000x4000.png",
+    });
+    expect(products[0]?.altText).toBe(
+      "LKFM Beep Beep Car set White Bangladesh",
+    );
+  });
+
   it("size SKU codes are compact and stable", () => {
     expect(bulkSizeSkuCode("3-4 Years")).toBe("3-4Y");
     expect(bulkSizeSkuCode("10-12 Years")).toBe("10-12Y");
