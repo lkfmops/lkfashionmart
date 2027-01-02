@@ -46,8 +46,11 @@ export class StorefrontFeedsController {
   async getMetaCatalog(
     @Res({ passthrough: true }) response: Response,
   ): Promise<string> {
-    return this.buildFeed(response, "text/csv; charset=utf-8", (items) =>
-      serializeMetaCatalog(items),
+    return this.buildFeed(
+      response,
+      "meta-catalog.csv",
+      "text/csv; charset=utf-8",
+      (items) => serializeMetaCatalog(items),
     );
   }
 
@@ -61,6 +64,7 @@ export class StorefrontFeedsController {
     const shipping = await this.delivery.getPublicTariff();
     return this.buildFeed(
       response,
+      "google-products.xml",
       "application/xml; charset=utf-8",
       (items, options) =>
         serializeGoogleProductFeed(items, { ...options, shipping }),
@@ -72,8 +76,11 @@ export class StorefrontFeedsController {
   async getTikTokCatalog(
     @Res({ passthrough: true }) response: Response,
   ): Promise<string> {
-    return this.buildFeed(response, "text/csv; charset=utf-8", (items) =>
-      serializeTikTokCatalog(items),
+    return this.buildFeed(
+      response,
+      "tiktok-catalog.csv",
+      "text/csv; charset=utf-8",
+      (items) => serializeTikTokCatalog(items),
     );
   }
 
@@ -106,13 +113,17 @@ export class StorefrontFeedsController {
 
   private async buildFeed(
     response: Response,
+    // Cache key is the feed route/name, never the content type: Meta and
+    // TikTok are both text/csv, so keying by content type made whichever
+    // feed built last answer for both within the cache window (P1-13).
+    feedName: string,
     contentType: string,
     serialize: (
       items: readonly ProductFeedItem[],
       options: { origin: string; brand: string },
     ) => string,
   ): Promise<string> {
-    const cached = this.feedCache.get(contentType);
+    const cached = this.feedCache.get(feedName);
     if (cached && cached.expiresAt > Date.now()) {
       response.setHeader("Content-Type", contentType);
       response.setHeader("Cache-Control", "public, max-age=300");
@@ -140,7 +151,7 @@ export class StorefrontFeedsController {
       );
     }
     const body = serialize(feed.items, options);
-    this.feedCache.set(contentType, {
+    this.feedCache.set(feedName, {
       body,
       expiresAt: Date.now() + 300_000,
     });
