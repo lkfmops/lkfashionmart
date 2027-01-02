@@ -48,6 +48,7 @@ import {
   type OrderRestockableItem,
   type Order,
   type OrderManagementDetail,
+  type OrderRefundSignal,
   type OrderAddress,
   type OrderCreated,
   type OrderDispatchInput,
@@ -129,6 +130,7 @@ import {
   toOrderConfirmationAttempt,
 } from "./confirmation-attempt.js";
 import { formatOrderReference } from "./order-reference-audit.js";
+import { buildRefundSignal, refundSignalEnabled } from "./refund-signal.js";
 import {
   customerOrder,
   customerOrderLine,
@@ -182,6 +184,7 @@ type CheckoutReplayOrder = Pick<
   | "fulfillmentStatus"
   | "createdAt"
   | "guestAccessExpiresAt"
+  | "isTest"
   | "customerId"
   | "guestCartHash"
   | "guestAccessTokenHash"
@@ -199,6 +202,7 @@ type OrderCreatedRow = Pick<
   | "fulfillmentStatus"
   | "createdAt"
   | "guestAccessExpiresAt"
+  | "isTest"
   | "cartRevision"
 >;
 type OrderItemMutationRow = Pick<
@@ -229,6 +233,7 @@ type ManagedOrderListRecord = Pick<
   | "deliverySnapshot"
   | "status"
   | "channel"
+  | "isTest"
   | "fulfillmentStatus"
   | "collectionStatus"
   | "deliveryProvider"
@@ -270,6 +275,7 @@ const MANAGED_ORDER_LIST_SELECTION = {
   deliverySnapshot: customerOrder.deliverySnapshot,
   status: customerOrder.status,
   channel: customerOrder.channel,
+  isTest: customerOrder.isTest,
   fulfillmentStatus: customerOrder.fulfillmentStatus,
   collectionStatus: customerOrder.collectionStatus,
   deliveryProvider: customerOrder.deliveryProvider,
@@ -293,6 +299,7 @@ type PersistOrderSnapshotInput = {
   createdByStaffId?: string;
   manualDiscountBdt?: number;
   freeDelivery?: boolean;
+  isTest?: boolean;
   channel: "website" | "whatsapp" | "messenger" | "phone" | "other";
   utmSource?: string | null;
   utmMedium?: string | null;
@@ -326,6 +333,7 @@ async function persistOrderSnapshot(
       sourceDraftId: input.sourceDraftId ?? null,
       createdByStaffId: input.createdByStaffId ?? null,
       channel: input.channel,
+      isTest: input.isTest ?? false,
       utmSource: input.utmSource ?? null,
       utmMedium: input.utmMedium ?? null,
       utmCampaign: input.utmCampaign ?? null,
@@ -582,6 +590,7 @@ export class OrdersService implements OrdersPathaoPort {
         combos: input.combos,
         manualDiscountBdt: input.manualDiscountBdt,
         freeDelivery: input.freeDelivery,
+        isTest: input.isTest,
         advance: input.advance,
         exchange: input.exchange,
         acceptedTotalBdt: input.acceptedTotalBdt,
@@ -695,6 +704,7 @@ export class OrdersService implements OrdersPathaoPort {
         channel: input.channel,
         manualDiscountBdt: input.manualDiscountBdt,
         freeDelivery: input.freeDelivery,
+        isTest: input.isTest,
       });
       await tx.insert(orderIdempotency).values({
         ownerHash: staffOwnerHash,
@@ -1038,6 +1048,7 @@ export class OrdersService implements OrdersPathaoPort {
               fulfillmentStatus: customerOrder.fulfillmentStatus,
               createdAt: customerOrder.createdAt,
               guestAccessExpiresAt: customerOrder.guestAccessExpiresAt,
+              isTest: customerOrder.isTest,
               cartRevision: customerOrder.cartRevision,
             },
             requestFingerprint: orderIdempotency.requestFingerprint,
@@ -1547,6 +1558,7 @@ export class OrdersService implements OrdersPathaoPort {
           ],
           status: row.status,
           channel: row.channel,
+          isTest: row.isTest,
           fulfillmentStatus: row.fulfillmentStatus,
           collectionStatus: row.collectionStatus,
           deliveryProvider: row.deliveryProvider,
@@ -2900,6 +2912,94 @@ export class OrdersService implements OrdersPathaoPort {
       .where(eq(orderRestock.orderId, orderId))
       .groupBy(orderRestock.variantId);
     return new Map(rows.map((row) => [row.variantId, row.quantity]));
+  }
+
+  /**
+   * Mark/unmark an order as a test order. Test orders never report
+   * Purchase (checkout guard) and never produce refund signals, so
+   * staff verification orders stop polluting measurement.
+   */
+  async setTestFlag(
+    orderId: string,
+    staffId: string,
+    isTest: boolean,
+  ): Promise<OrderManagementDetail> {
+    await this.database.db.transaction(async (transaction) => {
+      const [row] = await transaction
+        .select({ id: customerOrder.id, isTest: customerOrder.isTest })
+        .from(customerOrder)
+        .where(eq(customerOrder.id, orderId))
+        .for("update")
+        .limit(1);
+      if (!row) throw orderNotFound();
+      if (row.isTest === isTest) return;
+      await transaction
+        .update(customerOrder)
+        .set({ isTest, updatedAt: sql`clock_timestamp()` })
+        .where(eq(customerOrder.id, orderId));
+      await this.audit.append(transaction, {
+        actorType: "user",
+        actorId: staffId,
+        eventType: "commerce.order_test_flag_changed",
+        subjectType: "order",
+        subjectId: orderId,
+        reason: isTest
+          ? "Marked as a test order; Purchase reporting suppressed."
+          : "Test-order mark removed.",
+        metadata: { isTest },
+      });
+    });
+    return this.getManagementDetail(orderId);
+  }
+
+  /**
+   * Privacy-gated refund signal for server-side GA4/Meta import.
+   * Dark (404) until ANALYTICS_REFUND_SIGNAL_ENABLED=true; payload
+   * carries reference/value/SKUs only, never customer PII.
+   */
+  async getRefundSignal(orderId: string): Promise<OrderRefundSignal> {
+    if (!refundSignalEnabled()) {
+      throw new NotFoundException("Refund signal is not enabled.", {
+        errorCode: "REFUND_SIGNAL_DISABLED",
+      });
+    }
+    const [row] = await this.database.db
+      .select({
+        id: customerOrder.id,
+        reference: customerOrder.reference,
+        isTest: customerOrder.isTest,
+      })
+      .from(customerOrder)
+      .where(eq(customerOrder.id, orderId))
+      .limit(1);
+    if (!row) throw orderNotFound();
+    const [payments, lines] = await Promise.all([
+      this.loadPayments(this.database.db, row.id),
+      this.database.db
+        .select({
+          variantId: customerOrderLine.variantId,
+          quantity: customerOrderLine.quantity,
+          sku: catalogProductVariant.sku,
+          comboGroupId: customerOrderLine.comboGroupId,
+        })
+        .from(customerOrderLine)
+        .innerJoin(
+          catalogProductVariant,
+          eq(catalogProductVariant.id, customerOrderLine.variantId),
+        )
+        .where(eq(customerOrderLine.orderId, row.id)),
+    ]);
+    const items = new Map<string, number>();
+    for (const line of lines) {
+      if (line.comboGroupId !== null) continue;
+      items.set(line.sku, (items.get(line.sku) ?? 0) + line.quantity);
+    }
+    return buildRefundSignal({
+      reference: row.reference,
+      isTest: row.isTest,
+      payments,
+      lines: [...items].map(([itemId, quantity]) => ({ itemId, quantity })),
+    });
   }
 
   async recordPayment(
@@ -5133,6 +5233,7 @@ export class OrdersService implements OrdersPathaoPort {
           fulfillmentStatus: customerOrder.fulfillmentStatus,
           createdAt: customerOrder.createdAt,
           guestAccessExpiresAt: customerOrder.guestAccessExpiresAt,
+          isTest: customerOrder.isTest,
           customerId: customerOrder.customerId,
           guestCartHash: customerOrder.guestCartHash,
           guestAccessTokenHash: customerOrder.guestAccessTokenHash,
@@ -5269,6 +5370,7 @@ export class OrdersService implements OrdersPathaoPort {
           ? row.codAmountDueBdt
           : await this.loadAmountPayable(database, row),
       channel: row.channel,
+      isTest: row.isTest,
       utmSource: row.utmSource,
       utmMedium: row.utmMedium,
       utmCampaign: row.utmCampaign,
@@ -5727,6 +5829,7 @@ function toCreated(row: OrderCreatedRow, replayed: boolean): OrderCreated {
     fulfillmentStatus: row.fulfillmentStatus,
     createdAt: row.createdAt.toISOString(),
     guestAccessExpiresAt: row.guestAccessExpiresAt?.toISOString() ?? null,
+    isTest: row.isTest,
     replayed,
   });
 }

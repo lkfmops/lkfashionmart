@@ -80,6 +80,7 @@ export const ManualOrderInputSchema = z
       .max(Number.MAX_SAFE_INTEGER)
       .default(0),
     freeDelivery: z.boolean().default(false),
+    isTest: z.boolean().default(false),
   })
   .check(checkOrderItems);
 export type ManualOrderInput = z.infer<typeof ManualOrderInputSchema>;

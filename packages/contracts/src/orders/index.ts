@@ -14,6 +14,7 @@ import { OrderConfirmationAttemptSchema } from "./confirmation-attempt.js";
 export * from "./confirmation-attempt.js";
 export * from "./cod-collection.js";
 export * from "./cod-reservation.js";
+export * from "./refund-signal.js";
 import {
   CancelReasonCodeSchema,
   HoldReasonCodeSchema,
@@ -386,6 +387,8 @@ export const OrderSchema = z.strictObject({
     .default(0),
   comboGroups: z.array(OrderComboGroupSchema).max(MAX_ORDER_LINES).default([]),
   channel: OrderChannelSchema.default("other"),
+  /** Test orders never report Purchase and never produce refund signals. */
+  isTest: z.boolean().default(false),
   utmSource: z.string().max(120).nullable().default(null),
   utmMedium: z.string().max(120).nullable().default(null),
   utmCampaign: z.string().max(120).nullable().default(null),
@@ -439,6 +442,7 @@ export const OrderCreatedSchema = z.strictObject({
   ]),
   createdAt: z.iso.datetime(),
   guestAccessExpiresAt: z.iso.datetime().nullable(),
+  isTest: z.boolean().default(false),
   replayed: z.boolean(),
 });
 export type OrderCreated = z.infer<typeof OrderCreatedSchema>;
@@ -474,6 +478,8 @@ export const OrderManagementListSchema = z.strictObject({
         .max(MAX_ORDER_COMPONENT_LINES),
       status: OrderStatusSchema,
       channel: OrderChannelSchema.default("other"),
+      /** Test orders never report Purchase and never produce refund signals. */
+      isTest: z.boolean().default(false),
       fulfillmentStatus: z.enum([
         "not_started",
         "awaiting_dispatch",

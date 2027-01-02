@@ -112,6 +112,7 @@ test("customer order details do not emit Purchase", async ({ page }) => {
     amountPayableBdt: 330,
     codAmountDueBdt: 330,
     channel: "website",
+    isTest: false,
     utmSource: null,
     utmMedium: null,
     utmCampaign: null,

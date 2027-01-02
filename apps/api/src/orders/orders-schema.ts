@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   check,
   index,
   integer,
@@ -108,6 +109,10 @@ export const customerOrder = ordersSchema.table(
       .$type<"website" | "whatsapp" | "messenger" | "phone" | "other">()
       .notNull()
       .default("other"),
+    // Test orders (staff verification, measurement checks) must never
+    // report Purchase or pollute refund signals. Set at manual creation
+    // or by staff afterwards; checkout orders default to real.
+    isTest: boolean("is_test").notNull().default(false),
     utmSource: text("utm_source"),
     utmMedium: text("utm_medium"),
     utmCampaign: text("utm_campaign"),

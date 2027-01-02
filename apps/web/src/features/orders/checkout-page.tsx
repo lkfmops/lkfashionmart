@@ -1029,11 +1029,17 @@ function describeVariant(name: string, color: string, sizeLabel: string) {
  * opened again all lead here; only the first report is sent.
  */
 function trackCreatedOrderPurchase(
-  order: Pick<OrderCreated, "id" | "reference">,
+  order: Pick<OrderCreated, "id" | "reference" | "isTest">,
   quoteId: string,
   snapshot: CheckoutPurchaseSnapshot,
 ) {
   try {
+    // Test orders never report Purchase (P1-5): a staff verification
+    // order must not enter GA4/Meta as revenue.
+    if (order.isTest) {
+      removeCheckoutPurchaseSnapshot(quoteId);
+      return;
+    }
     if (!claimPurchaseReport(order.id)) return;
     sendEcommerceEvent(
       "purchase",
