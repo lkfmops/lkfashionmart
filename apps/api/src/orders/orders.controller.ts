@@ -49,6 +49,7 @@ import {
   OrderIdSchema,
   OrderListQuerySchema,
   OrderStatusUpdateInputSchema,
+  OrderTestFlagInputSchema,
   type CreateOrderInput,
   type OrderItemsUpdateInput,
   type OrderManualDiscountUpdateInput,
@@ -65,6 +66,7 @@ import {
   type OrderComboFulfillmentOutcomeInput,
   type OrderListQuery,
   type OrderStatusUpdateInput,
+  type OrderTestFlagInput,
   type ManualOrderCreateInput,
   type ManualOrderInput,
 } from "@lkfashionmart/contracts";
@@ -479,6 +481,29 @@ export class OrdersController {
     @Body({ schema: OrderCollectionInputSchema }) input: OrderCollectionInput,
   ) {
     return this.orders.recordCodCollection(orderId, session.user.id, input);
+  }
+
+  @Patch("manage/:orderId/test-flag")
+  @ApiCookieAuth()
+  @Header("Cache-Control", "no-store")
+  @Can(OrdersPolicy, "manage")
+  @UseGuards(CookieMutationGuard)
+  setTestFlag(
+    @Session() session: UserSession,
+    @Param("orderId", { schema: OrderIdSchema }) orderId: string,
+    @Body({ schema: OrderTestFlagInputSchema }) input: OrderTestFlagInput,
+  ) {
+    return this.orders.setTestFlag(orderId, session.user.id, input.isTest);
+  }
+
+  @Get("manage/:orderId/refund-signal")
+  @ApiCookieAuth()
+  @Header("Cache-Control", "no-store")
+  @Can(OrdersPolicy, "manage")
+  getRefundSignal(
+    @Param("orderId", { schema: OrderIdSchema }) orderId: string,
+  ) {
+    return this.orders.getRefundSignal(orderId);
   }
 
   @Get(":orderId")

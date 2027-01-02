@@ -240,6 +240,7 @@ export async function startShop() {
       lines,
       combos: extras.combos ?? [],
       manualDiscountBdt: extras.discount ?? 0,
+      isTest: false,
       freeDelivery: extras.freeDelivery ?? false,
     };
     const preview = await orders.previewManualOrder(input);
